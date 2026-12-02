@@ -490,7 +490,7 @@ test("the flight log shows tach and Hobbs hours on a phone, without overflow", a
   const firstRow = main.locator("li button").first();
   await expect(firstRow).toContainText(/tach/);
   await expect(firstRow).toContainText(/Hobbs/);
-  await expect(main.getByText("Hours / month", { exact: true }).locator("..")).toContainText(
+  await expect(main.getByText("Total hours", { exact: true }).locator("..")).toContainText(
     /Hobbs/
   );
 
