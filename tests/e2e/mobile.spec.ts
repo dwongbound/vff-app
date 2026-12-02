@@ -448,8 +448,9 @@ test("the flight log fits a phone: three stats in a row, + Add flight at the rig
     timeout: 60_000,
   });
 
-  // Three stat tiles on ONE row, not two and one.
-  const tiles = main.getByText(/^(Hours|Flights|Landings) \/ month$/);
+  // Three stat tiles on ONE row, not two and one. The log opens on Mine,
+  // whose tiles are all-time totals.
+  const tiles = main.getByText(/^Total (hours|flights|landings)$/);
   await expect(tiles).toHaveCount(3);
   const tops = await tiles.evaluateAll((els) =>
     els.map((el) => Math.round(el.getBoundingClientRect().top))
@@ -490,7 +491,7 @@ test("the flight log shows tach and Hobbs hours on a phone, without overflow", a
   const firstRow = main.locator("li button").first();
   await expect(firstRow).toContainText(/tach/);
   await expect(firstRow).toContainText(/Hobbs/);
-  await expect(main.getByText("Hours / month", { exact: true }).locator("..")).toContainText(
+  await expect(main.getByText("Total hours", { exact: true }).locator("..")).toContainText(
     /Hobbs/
   );
 

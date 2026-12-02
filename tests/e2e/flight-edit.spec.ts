@@ -105,7 +105,7 @@ test("the estimated cost explains its own arithmetic", async ({ page }) => {
   // multiplication finds a figure that looks wrong until they read this.
   await modal.getByRole("button", { name: /How Est\. cost is worked out/i }).click();
   await expect(page.getByText(/tach hr ×/)).toBeVisible();
-  await expect(page.getByText("Total")).toBeVisible();
+  await expect(page.getByText("Total", { exact: true })).toBeVisible();
 
   await page.request.delete(`/api/flights/${flight.id}`);
 });
