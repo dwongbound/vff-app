@@ -301,3 +301,56 @@ test("an unfinished flight is one tap from wherever the member is", async ({ pag
   await gotoTab(page, "/log", "Flight log");
   await expect(banner).toHaveCount(0);
 });
+
+test("an OLD flight that was never closed still gets a banner, which opens it in the log", async ({
+  page,
+}) => {
+  await clearOpenSessions(page);
+  const aircraft = await fleet(page);
+  const card = await completeCard(page, aircraft.id, "PREFLIGHT", {
+    "cockpit.meters.tach": Number(((aircraft.lastTach ?? 1000) + 0.1).toFixed(2)),
+    "cockpit.time.at": "09:00",
+  });
+  expect(card.flightId).toBeTruthy();
+
+  // A session opened three days ago, without waiting three days: the real
+  // answer, with its opening moved back past the 24-hour window.
+  const threeDaysAgo = new Date(Date.now() - 3 * 24 * 3_600_000).toISOString();
+  await page.route("**/api/flights/active", async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { flight: { openedAt: string } | null };
+    if (body.flight) body.flight.openedAt = threeDaysAgo;
+    await route.fulfill({ response: res, json: body });
+  });
+
+  try {
+    // On any page — the cards' own pages included, since they can't finish it.
+    await gotoTab(page, "/reservations", "Reservations");
+    const banner = page.getByRole("link", { name: /isn't closed out/ });
+    await expect(banner).toContainText(aircraft.tailNumber, { timeout: 60_000 });
+    await expect(banner).toContainText("close it out");
+    await expect(page.getByRole("link", { name: /is out with you/ })).toHaveCount(0);
+
+    // It opens that entry in the log, where "File this flight" closes it.
+    await banner.click();
+    await expect(page).toHaveURL(/\/log$/, { timeout: 60_000 });
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible({ timeout: 60_000 });
+    await expect(dialog).toContainText(/In progress/);
+  } finally {
+    await page.unroute("**/api/flights/active");
+    await clearOpenSessions(page);
+  }
+});
+
+test("Mine totals are all time; the club's are this month", async ({ page }) => {
+  await gotoTab(page, "/log", "Flight log");
+  const main = page.getByRole("main");
+  // Opens on Mine.
+  await expect(main.getByText("Total hours", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(main.getByText("Total flights", { exact: true })).toBeVisible();
+  await expect(main.getByText("Total landings", { exact: true })).toBeVisible();
+  await main.getByRole("button", { name: "Club", exact: true }).click();
+  await expect(main.getByText("Hours / month", { exact: true })).toBeVisible();
+  await expect(main.getByText("Total hours", { exact: true })).toHaveCount(0);
+});

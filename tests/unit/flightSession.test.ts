@@ -11,6 +11,9 @@ import {
   missingMeters,
   resolveTimes,
   resumePoint,
+  isResumable,
+  closeOutHref,
+  showsCloseOutBanner,
   sessionState,
   showsResumeBanner,
   sortFlightLog,
@@ -335,6 +338,31 @@ describe("showsResumeBanner", () => {
   it("shows everywhere else", () => {
     for (const page of ["/reservations", "/status", "/preflight", "/log"]) {
       expect(showsResumeBanner(page)).toBe(true);
+    }
+  });
+});
+
+describe("isResumable", () => {
+  const now = new Date("2026-12-02T20:00:00Z");
+  it("is true inside the session window and false past it", () => {
+    expect(isResumable("2026-12-02T08:00:00Z", now)).toBe(true);
+    expect(isResumable("2026-12-01T20:00:01Z", now)).toBe(true);
+    expect(isResumable("2026-12-01T20:00:00Z", now)).toBe(false);
+    expect(isResumable("2026-11-25T09:00:00Z", now)).toBe(false);
+  });
+});
+
+describe("closeOutHref", () => {
+  it("opens the entry in the log", () => {
+    expect(closeOutHref("abc123")).toBe("/log?open=abc123");
+  });
+});
+
+describe("showsCloseOutBanner", () => {
+  it("shows an old open flight everywhere but sign-in, the resume pages included", () => {
+    expect(showsCloseOutBanner("/login")).toBe(false);
+    for (const page of ["/runway", "/postflight", "/quick-log", "/log", "/reservations"]) {
+      expect(showsCloseOutBanner(page)).toBe(true);
     }
   });
 });

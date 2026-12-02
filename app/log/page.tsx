@@ -16,6 +16,7 @@
 // The airplane's squawk list lives on this page rather than in a tab of its
 // own: a squawk is something you read about a flight, and the grounded banner
 // in the navbar already links here.
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Badge from "@/components/common/Badge";
 import Button from "@/components/common/Button";
@@ -63,10 +64,9 @@ import { SM_UP, useMediaQuery } from "@/components/useMediaQuery";
 
 type Filter = "all" | "mine";
 
-// The Suspense boundary is kept even though the page no longer reads a search
-// param (it did, for the squawk panel's ?squawks=all): this is the top of a
-// tab that fetches on mount, and the boundary is what keeps a future hook that
-// suspends from turning into a build error in a file nobody was touching.
+// The Suspense boundary is what `useSearchParams` needs: `?open=<flightId>`
+// opens one entry on arrival — where the app-wide banner sends a member to
+// close out an old flight that was never filed.
 export default function FlightLogPage() {
   return (
     <Suspense>
@@ -95,6 +95,8 @@ function FlightLog() {
   // button beside the switch flips it to read forwards from the start.
   const [order, setOrder] = useState<LogOrder>("newest");
   const [openFlight, setOpenFlight] = useState<ApiFlight | null>(null);
+  const router = useRouter();
+  const openParam = useSearchParams().get("open");
   const [rulesOpen, setRulesOpen] = useState(false);
   // Adding a flight the app never saw — a page of the paper log being caught
   // up. See FlightEntryModal for why that isn't the Post-flight form.
@@ -189,6 +191,10 @@ function FlightLog() {
       yearHobbs: totalHobbsHours(inRange(visible, yearStart, nextMonth)),
       flights: visible.length,
       landings: totalLandings(visible),
+      // All time: the Mine view's tiles are a logbook's totals, not a month's
+      // (Dylan, 2026-12-02 — the club view stays per month).
+      allHours: totalTachHours(visible),
+      allHobbs: totalHobbsHours(visible),
     };
   }, [visible]);
 
@@ -222,6 +228,24 @@ function FlightLog() {
       setOpenFlight((current) => (current?.id === detail.id ? detail : current));
     }
   }
+
+  // `?open=<id>` (the close-out banner): open that entry once the log has
+  // loaded, then drop the param so a refresh or Back doesn't reopen it. Read
+  // straight from the API rather than from the list, which is capped and
+  // per-airplane — the entry is the member's own either way.
+  const loaded = flights !== null;
+  useEffect(() => {
+    if (!openParam || !loaded) return;
+    let cancelled = false;
+    (async () => {
+      const detail = await fetchJsonObject<ApiFlight>(`/api/flights/${openParam}`);
+      if (!cancelled && detail) setOpenFlight(detail);
+      router.replace("/log");
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [openParam, loaded, router]);
 
   async function deleteFlight(flight: ApiFlight) {
     const result = await sendJson(`/api/flights/${flight.id}`, "DELETE");
@@ -346,13 +370,9 @@ function FlightLog() {
           </>
         ) : (
           <>
-            <HoursStat
-              label="Hours / month"
-              tach={stats.monthHours}
-              hobbs={stats.monthHobbs}
-            />
-            <Stat label="Flights / month" value={String(stats.monthFlights)} />
-            <Stat label="Landings / month" value={String(stats.monthLandings)} />
+            <HoursStat label="Total hours" tach={stats.allHours} hobbs={stats.allHobbs} />
+            <Stat label="Total flights" value={String(stats.flights)} />
+            <Stat label="Total landings" value={String(stats.landings)} />
           </>
         )}
       </div>

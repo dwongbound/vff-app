@@ -341,3 +341,30 @@ const RESUME_PAGES = ["/runway", "/postflight", "/quick-log", "/login"];
 export function showsResumeBanner(pathname: string): boolean {
   return !RESUME_PAGES.includes(pathname);
 }
+
+/**
+ * Can the cards and the post-flight form still pick this flight up?
+ *
+ * Only inside `SESSION_WINDOW_HOURS` of it opening — the same window
+ * `findOpenSession` joins on. An older open flight is still NOT closed, and
+ * the banner still says so on every page (Dylan, 2026-12-02: "anytime you have
+ * a flight that's not closed"), but it can only be finished from the log, so
+ * the banner points there instead of at a form that would start a new entry.
+ */
+export function isResumable(openedAt: string | Date, now: Date = new Date()): boolean {
+  return now.getTime() - new Date(openedAt).getTime() < SESSION_WINDOW_HOURS * 3_600_000;
+}
+
+/** The log, opened on one entry — where an old open flight is closed out. */
+export function closeOutHref(flightId: string): string {
+  return `/log?open=${encodeURIComponent(flightId)}`;
+}
+
+/**
+ * Pages where the banner for an OLD open flight stays off. Only /login: the
+ * resume pages can't finish it (they'd start a new entry), so unlike a young
+ * session it's worth saying there too.
+ */
+export function showsCloseOutBanner(pathname: string): boolean {
+  return pathname !== "/login";
+}
