@@ -563,8 +563,8 @@ owns the only splash in the app.
   open it inserts, which is the post-flight-without-preflight entry. Requires
   `tachEnd` and not `tachStart`. Also advances the aircraft's meters; both
   routes read `turnoffAnswers` and re-derive the put-away flags) ·
-  `flights/active` (GET — the caller's newest OPEN session on any airplane,
-  inside `SESSION_WINDOW_HOURS`, with the cards signed against it; feeds
+  `flights/active` (GET — the caller's newest OPEN (unfiled) flight on any
+  airplane, of ANY age, with the cards signed against it; feeds
   `ActiveFlightBanner`) ·
   `flights/[id]` (PATCH stamps `editedAt` — except on a write-up-only edit, see
   the gotcha; reads every meter and time through `in body` so they can be
@@ -918,7 +918,10 @@ owns the only splash in the app.
   interpolated string escaped), `invoiceAddress`. The EMAIL carries NO money
   (Dylan, 2026-11-16): what's attached, `PAYMENT_INSTRUCTIONS` ("Please Zelle
   to the club account or bring a check to the finance officer(s)."), the app
-  link and who to reply to. Every figure is in the PDF. ✅tested
+  link and who to reply to. A CREDIT statement (the club owes the member) says
+  `PAYBACK_INSTRUCTIONS` instead ("The finance officer will pay this back to
+  you."), and the PDF's box reads "Getting paid back" — `paymentNote(dueCents)`
+  picks one. Every figure is in the PDF. ✅tested
 - `invoicePdf.ts` — the statement PDF: orange band, an Amount Due box (a
   credit reads "The club owes you", never "-$40 due"), the lines (grouped by
   month for "all", paginated with the header repeated), How to pay, totals.
@@ -1035,7 +1038,9 @@ operating rules as a popover opened from that currency card). For an
 instructor-only account that second tab is **Teaching** instead: they have no
 flying of their own here, so it lists the lessons they're named on and leads
 with what's awaiting their signature. A CFI who is ALSO a member keeps the
-ordinary Mine — they have flying to look at.
+ordinary Mine — they have flying to look at. The tiles follow the switch:
+Club reads "Hours / month", "Flights / month", "Landings / month"; Mine reads
+ALL TIME — "Total hours", "Total flights", "Total landings" (Dylan, 2026-12-02).
 
 Feature: `AppShell` (the frame: top bar + rail + content column), `Navbar` (a
 full-width top bar — club name at the left, then airplane chip /
@@ -1056,7 +1061,13 @@ SELECTS that airplane first, since the cards act on the selected one. Off on
 the pages that are the way to finish (`showsResumeBanner`: runway, post-flight,
 Quick Log), off while that flight is queued in the outbox, re-asked on every
 navigation, on returning to the foreground and when the outbox lands
-something; ✕ hides it for the visit only),
+something; ✕ hides it for the visit only. An open flight OLDER than
+`SESSION_WINDOW_HOURS` still gets a banner, amber, on every page but /login
+(Dylan, 2026-12-02: any flight not closed) — "N8318B flight from Tue, Nov 25
+isn't closed out — close it out →" — pointing at `/log?open=<id>`
+(`isResumable` / `closeOutHref` / `showsCloseOutBanner`), since the cards and
+the post-flight form can't join it any more; the log opens that entry, where
+"File this flight" closes it),
 `SwipePager`/`SwipeProvider`
 (touch tab swipe, PHONES ONLY — off from the `md` breakpoint up, where the rail
 is there to tap (`swipeEnabledAt`); the page never moves sideways; a clearly
