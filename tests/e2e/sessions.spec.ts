@@ -307,9 +307,13 @@ test("an OLD flight that was never closed still gets a banner, which opens it in
 }) => {
   await clearOpenSessions(page);
   const aircraft = await fleet(page);
+  // A part-full dip, like a real walk: the W&B tool opens its fuel box at the
+  // last preflights' dip, and tools.spec expects one that isn't full tanks.
   const card = await completeCard(page, aircraft.id, "PREFLIGHT", {
     "cockpit.meters.tach": Number(((aircraft.lastTach ?? 1000) + 0.1).toFixed(2)),
     "cockpit.time.at": "09:00",
+    "consumables.dip.left": 10,
+    "consumables.dip.right": 9.5,
   });
   expect(card.flightId).toBeTruthy();
 
