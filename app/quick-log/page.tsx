@@ -28,10 +28,10 @@
 //     session (see lib/flightSession.ts) and this page closes that one out
 //     rather than opening a second row — the same rule the post-flight form
 //     follows, and the server enforces it either way.
-//   • The start meters prefill from the best thing the app knows, in the same
-//     order the post-flight form uses: the open session's own columns, then
-//     today's preflight walk, then where the last filed flight left the
-//     airplane. Each box says which, and stops following the moment you type.
+//   • The start meters prefill in the same order the post-flight form uses
+//     (`pickStartReading`): where the last FILED flight left the airplane,
+//     then the open session's own columns, then today's preflight walk. Each
+//     box says which, and stops following the moment you type.
 //   • The meters are validated by the same `validateMeters` — a tach end below
 //     its start, a twelve-hour flight, half a Hobbs pair.
 //   • It prices the flight live, off the same `flightCostCents` the log uses.
@@ -69,6 +69,7 @@ import {
   type QuickLogForm,
 } from "@/lib/quickLogDraft";
 import { fetchJsonArray } from "@/lib/api";
+import { useLastFiledFlight } from "@/components/useLastFiledFlight";
 import FuelFields from "@/components/FuelFields";
 import { EMPTY_FUEL, editFuel, fuelPayload, hasFuel, restoreFuel, type FuelField } from "@/lib/fuel";
 import { QUEUED_NOTICE } from "@/lib/offline";
@@ -84,6 +85,7 @@ import {
   validateMeters,
 } from "@/lib/hours";
 import type { ApiCheckout, ApiFlightSummary } from "@/lib/types";
+import { lastFiledReading, pickStartReading } from "@/lib/flightSession";
 import { FlightTypeSelect } from "@/components/FlightType";
 import { isPurpose, type Purpose } from "@/lib/constants";
 
@@ -122,7 +124,6 @@ export default function QuickLogPage() {
   // meter reading with no name and no date on it is a number you can't decide
   // whether to trust: "1509.0, Alex Rivera, Tuesday" tells you at a glance
   // whether anything has happened to the airplane since.
-  const [lastFiled, setLastFiled] = useState<ApiFlightSummary | null>(null);
   const [todaysPreflight, setTodaysPreflight] = useState<ApiCheckout | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -167,26 +168,8 @@ export default function QuickLogPage() {
     loadSession();
   }, [loadSession]);
 
-  // The last FILED flight, for the prefill hints below.
-  //
-  // `filedAt` is filtered for rather than trusted to ordering: the list is
-  // newest first, and an OPEN session is today's, so `flights[0]` is often "the
-  // airplane is out" rather than "the last flight" — the trap Plane Status fell into.
-  // Asking for a few and picking the first filed one is the cheap fix.
-  const loadLastFiled = useCallback(async () => {
-    if (!aircraftId) {
-      setLastFiled(null);
-      return;
-    }
-    const rows = await fetchJsonArray<ApiFlightSummary>(
-      `/api/flights?aircraftId=${aircraftId}&limit=5`
-    );
-    setLastFiled(rows.find((r) => r.filedAt != null) ?? null);
-  }, [aircraftId]);
-
-  useEffect(() => {
-    loadLastFiled();
-  }, [loadLastFiled]);
+  // The last FILED flight: the first choice for the start meters below.
+  const { lastFiled, reload: loadLastFiled } = useLastFiledFlight(aircraftId);
   // A queued filing just reached the club: it's the last filed flight now,
   // and the session it closed is closed.
   useOutboxSent(() => {
@@ -325,12 +308,18 @@ export default function QuickLogPage() {
 
   const walkedTach = todaysPreflight?.values["cockpit.meters.tach"];
   const walkedHobbs = todaysPreflight?.values["cockpit.meters.hobbs"];
-  const startTach =
-    session?.tachStart ??
-    (typeof walkedTach === "number" ? walkedTach : selected?.lastTach ?? null);
-  const startHobbs =
-    session?.hobbsStart ??
-    (typeof walkedHobbs === "number" ? walkedHobbs : selected?.lastHobbs ?? null);
+  const tachPick = pickStartReading(
+    lastFiledReading(selected?.lastTach, lastFiled?.tachEnd),
+    session?.tachStart,
+    walkedTach
+  );
+  const hobbsPick = pickStartReading(
+    lastFiledReading(selected?.lastHobbs, lastFiled?.hobbsEnd),
+    session?.hobbsStart,
+    walkedHobbs
+  );
+  const startTach = tachPick?.value ?? null;
+  const startHobbs = hobbsPick?.value ?? null;
 
   useEffect(() => {
     if (startTach != null && !edited.tachStart) setTachStart(String(startTach));
@@ -352,17 +341,10 @@ export default function QuickLogPage() {
    */
   function startHint(box: "tachStart" | "hobbsStart"): string | undefined {
     if (edited[box]) return undefined;
-    const onSession =
-      box === "tachStart" ? session?.tachStart != null : session?.hobbsStart != null;
-    if (onSession) return "from the flight you have open";
-
-    const walked = box === "tachStart" ? walkedTach : walkedHobbs;
-    if (typeof walked === "number") {
-      const who = todaysPreflight?.user?.name;
-      return who
-        ? `from ${who}'s preflight walk today`
-        : "from today's preflight walk";
-    }
+    const pick = box === "tachStart" ? tachPick : hobbsPick;
+    if (!pick) return undefined;
+    if (pick.source === "session") return "from the flight you have open";
+    if (pick.source === "walk") return "from today's preflight";
 
     if (!lastFiled) return "from the last filed flight";
     const who = lastFiled.pilot?.name;
