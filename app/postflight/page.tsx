@@ -10,9 +10,9 @@
 // It is usually FINISHING something rather than starting one. Signing off the
 // preflight card opens a flight session — a log row carrying the meters and the
 // clock that walk read — and this form closes it out. The page loads that
-// session as it opens and says so, so a member can see that the numbers in the
-// start boxes are the ones they wrote at the airplane rather than a guess off
-// the last filed flight. With no session open (nobody walked a card, or it was
+// session as it opens and says so. The start boxes open where the last FILED
+// flight left the airplane (Dylan, 2026-12-02), falling back to the session's
+// own reading and then today's walk only when nothing is filed. With no session open (nobody walked a card, or it was
 // walked yesterday) the form files a fresh entry exactly as it always did, and
 // the start boxes may be left EMPTY — a row with an end and no start is a real
 // record of a flight, and better than none. See lib/flightSession.ts.
@@ -49,7 +49,8 @@ import {
   type Values,
 } from "@/lib/checkouts";
 import { clubDateKey, formatDay, formatTime, formatTimeRange, toDateInputValue } from "@/lib/dates";
-import { endFollowsCard } from "@/lib/flightSession";
+import { endFollowsCard, lastFiledReading, pickStartReading } from "@/lib/flightSession";
+import { useLastFiledFlight } from "@/components/useLastFiledFlight";
 import { landingFeeFor, landingFeeInputFor } from "@/lib/landingFees";
 import LandedAtInput, { landedAtCodes } from "@/components/LandedAtInput";
 import { useLandingFees } from "@/components/useLandingFees";
@@ -218,9 +219,12 @@ export default function PostflightPage() {
   }, [loadSession]);
   // A flight filed with no signal just reached the club: the session it closed
   // is closed now, and its booking is spoken for.
+  // The last FILED flight: the first choice for the start meters below.
+  const { lastFiled, reload: loadLastFiled } = useLastFiledFlight(aircraftId);
   useOutboxSent(() => {
     void loadSession();
     void loadBookings();
+    void loadLastFiled();
   });
 
   // Today's preflight walk, for the start meters below. Only TODAY's: a reading
@@ -292,25 +296,25 @@ export default function PostflightPage() {
     landingFee: false,
   });
 
-  // START, in order of how much the number knows about THIS flight:
-  //   1. the open session — the reading the preflight walk wrote into the log
-  //      entry this form is closing out. First because it is that entry's own
-  //      column: whatever else changed since, this is where the flight began.
-  //   2. today's preflight card, for a walk whose session has since been closed
-  //      out or which never opened one.
-  //   3. where the last filed flight left the airplane, which is what this page
-  //      used before any of this existed and is still right when nobody walked
-  //      a card today.
-  // A disagreement between the last two usually means somebody flew and didn't
-  // file, which is worth seeing rather than smoothing over.
+  // START, in the order `pickStartReading` gives (Dylan, 2026-12-02):
+  //   1. where the last FILED flight left the airplane — the club's record,
+  //      including a flight closed out from the log;
+  //   2. the open session's own start, for an airplane with nothing filed;
+  //   3. today's preflight card.
   const walkedTach = todaysPreflight?.values["cockpit.meters.tach"];
   const walkedHobbs = todaysPreflight?.values["cockpit.meters.hobbs"];
-  const lastTach = selected?.lastTach ?? null;
-  const lastHobbs = selected?.lastHobbs ?? null;
-  const startTach =
-    session?.tachStart ?? (typeof walkedTach === "number" ? walkedTach : lastTach);
-  const startHobbs =
-    session?.hobbsStart ?? (typeof walkedHobbs === "number" ? walkedHobbs : lastHobbs);
+  const tachPick = pickStartReading(
+    lastFiledReading(selected?.lastTach, lastFiled?.tachEnd),
+    session?.tachStart,
+    walkedTach
+  );
+  const hobbsPick = pickStartReading(
+    lastFiledReading(selected?.lastHobbs, lastFiled?.hobbsEnd),
+    session?.hobbsStart,
+    walkedHobbs
+  );
+  const startTach = tachPick?.value ?? null;
+  const startHobbs = hobbsPick?.value ?? null;
   useEffect(() => {
     if (startTach != null && !edited.tachStart) setTachStart(String(startTach));
   }, [startTach, edited.tachStart]);
@@ -520,19 +524,16 @@ export default function PostflightPage() {
   /**
    * What to say under a meter box: where the number in it came from.
    *
-   * Written as four plain branches rather than a nested ternary in the JSX.
-   * They ARE nearly the same shape twice over, and saying so twice is cheaper
-   * to read than one clever expression that says it once.
+   * Plain branches on the source `pickStartReading` chose, rather than a
+   * nested ternary in the JSX.
    */
   function startHint(box: "tachStart" | "hobbsStart"): string | undefined {
-    const walked = box === "tachStart" ? walkedTach : walkedHobbs;
-    const fromSession =
-      box === "tachStart" ? session?.tachStart != null : session?.hobbsStart != null;
     if (edited[box]) return undefined;
-    if (fromSession) return "from the flight you opened at the airplane";
-    if (typeof walked === "number") return "from today's preflight walk";
-    if (box === "tachStart") return "from the last filed flight";
-    return undefined;
+    const pick = box === "tachStart" ? tachPick : hobbsPick;
+    if (!pick) return undefined;
+    if (pick.source === "session") return "from the flight you opened at the airplane";
+    if (pick.source === "walk") return "from today's preflight";
+    return "from the last filed flight";
   }
 
   function endHint(box: "tachEnd" | "hobbsEnd"): string | undefined {

@@ -29,6 +29,7 @@ import {
   clearOpenSessions,
   gotoTab,
   openMeters,
+  settledTachStart,
   signIn,
 } from "./helpers";
 
@@ -134,16 +135,21 @@ test("the preflight opens the log entry and the post-flight form finishes it", a
   await gotoTab(page, "/postflight", "Post-flight");
   await expect(main.getByText(/Closing out the flight you opened/)).toBeVisible();
 
-  // The start reading is the one the walk wrote, not a guess off the airplane.
+  // The start opens where the last FILED flight left the airplane, not at the
+  // walk's reading (Dylan, 2026-12-02), and says so.
   await openMeters(page);
-  await expect(page.getByLabel("Tach start")).toHaveValue(String(tachStart));
-  await expect(page.getByText(/from the flight you opened at the airplane/)).toBeVisible();
+  const startBox = page.getByLabel("Tach start");
+  const filedStart = await settledTachStart(page);
+  expect(Number(filedStart)).toBeGreaterThanOrEqual(aircraft.lastTach ?? 0);
+  await expect(startBox).toHaveValue(filedStart);
+  await expect(page.getByText(/from the last filed flight/)).toBeVisible();
 
   // 1.4 rather than a rounder figure on purpose: `photos.spec.ts` finds its own
   // freshly filed entry by looking for a row reading 1.2, and a second 1.2-hour
   // flight sitting above it in the log breaks that spec rather than this one.
   // The suite shares one database, so an hours figure is effectively a name.
-  await page.getByLabel("Tach end").fill((tachStart + 1.4).toFixed(2));
+  const tachEnd = Number((Number(filedStart) + 1.4).toFixed(2));
+  await page.getByLabel("Tach end").fill(String(tachEnd));
   await page.getByRole("button", { name: "File" }).click();
   await expect(page.getByText(/Filed 1.4 hours/)).toBeVisible({ timeout: 60_000 });
 
@@ -156,8 +162,8 @@ test("the preflight opens the log entry and the post-flight form finishes it", a
     tachEnd: number;
   };
   expect(entry.filedAt).not.toBeNull();
-  expect(entry.tachStart).toBe(tachStart);
-  expect(entry.tachEnd).toBe(Number((tachStart + 1.4).toFixed(2)));
+  expect(entry.tachStart).toBe(Number(filedStart));
+  expect(entry.tachEnd).toBe(tachEnd);
 });
 
 test("the runway card opens an entry on its own when the preflight was skipped", async ({

@@ -288,8 +288,8 @@ export async function pullDown(
 /**
  * Read a form's "Tach start" box once it has SETTLED.
  *
- * The start box follows the best reading the app knows — your open flight,
- * then today's preflight walk, then the last filed flight — until it's typed
+ * The start box follows the best reading the app knows — the last filed
+ * flight, then your open flight, then today's preflight — until it's typed
  * in, and those answers arrive at different moments. Read too early and the
  * box changes under the test afterwards, so the flight files a different span
  * than the test typed ("Filed 1.3 hours" for a 1.2 it meant). Waiting for the
