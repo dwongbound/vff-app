@@ -14,6 +14,8 @@ import {
   isResumable,
   closeOutHref,
   showsCloseOutBanner,
+  lastFiledReading,
+  pickStartReading,
   sessionState,
   showsResumeBanner,
   sortFlightLog,
@@ -364,5 +366,41 @@ describe("showsCloseOutBanner", () => {
     for (const page of ["/runway", "/postflight", "/quick-log", "/log", "/reservations"]) {
       expect(showsCloseOutBanner(page)).toBe(true);
     }
+  });
+});
+
+describe("lastFiledReading", () => {
+  it("takes the higher of the airplane's reading and the last filed flight's end", () => {
+    // A flight closed out from the log doesn't move the airplane's meters.
+    expect(lastFiledReading(1500.2, 1501.4)).toBe(1501.4);
+    expect(lastFiledReading(1502, 1501.4)).toBe(1502);
+  });
+
+  it("uses whichever one is known, and null when neither is", () => {
+    expect(lastFiledReading(null, 1501.4)).toBe(1501.4);
+    expect(lastFiledReading(1500.2, undefined)).toBe(1500.2);
+    expect(lastFiledReading(null, null)).toBeNull();
+  });
+});
+
+describe("pickStartReading", () => {
+  it("prefers the last filed reading over the session and today's walk", () => {
+    expect(pickStartReading(1500.2, 1500.5, 1500.6)).toEqual({
+      value: 1500.2,
+      source: "filed",
+    });
+  });
+
+  it("falls back to the session, then the walk", () => {
+    expect(pickStartReading(null, 1500.5, 1500.6)).toEqual({
+      value: 1500.5,
+      source: "session",
+    });
+    expect(pickStartReading(null, null, 1500.6)).toEqual({ value: 1500.6, source: "walk" });
+  });
+
+  it("ignores a walk value that isn't a number, and gives null with nothing known", () => {
+    expect(pickStartReading(null, null, "1500")).toBeNull();
+    expect(pickStartReading(null, undefined, undefined)).toBeNull();
   });
 });

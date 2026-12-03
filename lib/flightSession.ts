@@ -368,3 +368,48 @@ export function closeOutHref(flightId: string): string {
 export function showsCloseOutBanner(pathname: string): boolean {
   return pathname !== "/login";
 }
+
+/** Where a prefilled START meter reading came from. */
+export type StartMeterSource = "filed" | "session" | "walk";
+
+/**
+ * The airplane's last FILED reading on one meter: the higher of what the
+ * aircraft row holds and what the newest filed flight ended on.
+ *
+ * Both, because they can disagree in one direction: `lastTach`/`lastHobbs`
+ * only move when the post-flight form or Quick Log files (POST), while a
+ * flight closed out from the log ("File this flight", a PATCH) leaves them
+ * where they were. A meter only counts up, so the higher filed figure is the
+ * later one.
+ */
+export function lastFiledReading(
+  aircraftLast: number | null | undefined,
+  lastFlightEnd: number | null | undefined
+): number | null {
+  const known = [aircraftLast, lastFlightEnd].filter(
+    (v): v is number => typeof v === "number"
+  );
+  if (known.length === 0) return null;
+  return Math.max(...known);
+}
+
+/**
+ * Which reading a START meter box opens at (Dylan, 2026-12-02: the last filed
+ * flight first). In order:
+ *   1. where the last FILED flight left the airplane — the club's record;
+ *   2. the open session's own start, for an airplane with nothing filed yet;
+ *   3. today's preflight walk.
+ * The walk and the session are somebody's reading off the panel before the
+ * flight; the filed figure is the one the club has already billed against, so
+ * a span starting there can't overlap or leave a gap in the log.
+ */
+export function pickStartReading(
+  filed: number | null,
+  session: number | null | undefined,
+  walked: unknown
+): { value: number; source: StartMeterSource } | null {
+  if (filed != null) return { value: filed, source: "filed" };
+  if (typeof session === "number") return { value: session, source: "session" };
+  if (typeof walked === "number") return { value: walked, source: "walk" };
+  return null;
+}
