@@ -147,9 +147,13 @@ export async function advanceMeters(args: {
  *   RUNWAY with nothing open    → open one anyway. Skipping the preflight card
  *                                 is a thing members do, and the flight still
  *                                 wants a row; it just starts with no meters.
- *   RUNWAY with one open        → join it, and take the flight timer's start
- *                                 time, which is a truer "off" than the
- *                                 preflight's reading at the wing.
+ *   RUNWAY with one open        → join it, and fill in the start time only
+ *                                 if the preflight left it blank. The out time
+ *                                 is when the walk began (Dylan, 2026-12-02):
+ *                                 the runway card is often signed off after
+ *                                 landing, and its timer then opens at "now",
+ *                                 which used to replace a 9:05 walk with the
+ *                                 11:33 it was filed at.
  */
 export async function attachCheckoutToSession(args: {
   checkoutId: string;
@@ -177,9 +181,9 @@ export async function attachCheckoutToSession(args: {
   let flightId: string;
 
   if (existing) {
-    // Fill the gaps only — except for the runway card's timer, which is
-    // allowed to replace the preflight's clock reading because it is the same
-    // fact measured better. See the header comment.
+    // Fill the gaps only, the start time included: the preflight's clock is
+    // the flight's out time, and a runway card can't move it. See the header
+    // comment for why.
     const data: Record<string, unknown> = {};
     if (existing.tachStart == null && start.tachStart != null) {
       data.tachStart = start.tachStart;
@@ -187,9 +191,8 @@ export async function attachCheckoutToSession(args: {
     if (existing.hobbsStart == null && start.hobbsStart != null) {
       data.hobbsStart = start.hobbsStart;
     }
-    if (start.startedAt != null) {
-      const better = args.kind === "RUNWAY" || existing.startedAt == null;
-      if (better) data.startedAt = start.startedAt;
+    if (existing.startedAt == null && start.startedAt != null) {
+      data.startedAt = start.startedAt;
     }
     if (Object.keys(data).length > 0) {
       await prisma.flight.update({ where: { id: existing.id }, data });

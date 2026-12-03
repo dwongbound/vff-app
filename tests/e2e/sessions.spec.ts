@@ -60,8 +60,22 @@ async function fleet(page: Page): Promise<Aircraft> {
 /** My open session, or null. The same query the post-flight form makes. */
 async function openSession(page: Page) {
   const res = await page.request.get("/api/flights?mine=1&open=1&limit=1");
-  const rows = (await res.json()) as { id: string; tachStart: number | null }[];
+  const rows = (await res.json()) as {
+    id: string;
+    tachStart: number | null;
+    startedAt: string | null;
+  }[];
   return rows[0] ?? null;
+}
+
+/** An ISO instant as the club's wall clock, "HH:mm" — how the cards write times. */
+function clubClock(iso: string | null): string | null {
+  if (iso == null) return null;
+  return new Date(iso).toLocaleTimeString("en-GB", {
+    timeZone: "America/Los_Angeles",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 /**
@@ -122,6 +136,11 @@ test("the preflight opens the log entry and the post-flight form finishes it", a
     "starting.timer.at": "09:41",
   });
   expect(runway.flightId).toBe(preflight.flightId);
+
+  // The out time stays the walk's 09:15: the runway card's 09:41 only fills a
+  // blank (Dylan, 2026-12-02 — signed after landing, it used to replace it).
+  const joined = await openSession(page);
+  expect(clubClock(joined!.startedAt)).toBe("09:15");
 
   // The log shows it as unfinished, with no hours claimed for it.
   await gotoTab(page, "/log", "Flight log");
