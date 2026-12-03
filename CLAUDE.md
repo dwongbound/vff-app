@@ -307,7 +307,8 @@ the preflight card or nothing. It keeps the
 checkout pages' smarts that make it four numbers instead of eight — it finds
 your open session and CLOSES THAT OUT rather than inserting (so it deliberately
 does not send `standalone`, unlike `FlightEntryModal`), prefills the start
-meters from the session ▸ today's preflight walk ▸ the last filed flight and
+meters from the last FILED flight ▸ the session ▸ today's preflight (Dylan,
+2026-12-02; `pickStartReading` in lib/flightSession.ts) and
 names WHOSE reading each is and when, and validates through the same
 `validateMeters`. Landings are entered as a list of AIRPORTS rather than a
 count (`lib/landingAirports.ts`), and it can file an INCOMPLETE entry — see the
@@ -369,8 +370,11 @@ row is the app's answer to that and can't be scrolled past.
 `postflight` is usually FINISHING something rather than starting one: signing
 off the preflight card OPENS the flight's log entry (see the Flight model), and
 this form closes it out. It loads the member's open session as it opens, says
-so in a line above the card, and prefills the start meters from that entry's
-own columns rather than from the airplane's last filed reading. The start boxes
+so in a line above the card, and prefills the start meters the same way Quick
+Log does: where the last FILED flight left the airplane first (the higher of
+`lastTach` and the newest filed flight's end, `lastFiledReading`, so a
+close-out from the log counts), then the session's own columns, then today's
+preflight. The start boxes
 may be left EMPTY — a row with an end and no start is a real record of a flight
 — and only the tach END is required to file. The turn-off
 checkout is the TOP of `postflight`, rendered by the same `CheckoutList` the
@@ -1415,9 +1419,10 @@ hover: brushing past a control that changes a stored value shouldn't open it.
   `lastTach`/`lastHobbs` where the last POST left them — long-standing
   behaviour, not something the session work changed. It's most visible on the
   new "File this flight" control, which closes an open entry out from the log:
-  the entry is filed and billed, and the next pilot's prefill still reads off
-  the last flight filed through the post-flight form. Worth knowing before
-  concluding the button is broken.
+  the entry is filed and billed. The start-meter prefill copes by taking the
+  higher of `lastTach` and the newest filed flight's end (`lastFiledReading`),
+  but the airplane row itself (Plane Status, the preflight card's meter
+  prefill) still reads off the last POST.
 - **Only a FILED flight moves the airplane's meters.** The preflight card reads
   the panel, so advancing `lastTach` from it is tempting and is a trap: the
   airplane hasn't flown yet, and one member's fat-fingered `15070.5` would

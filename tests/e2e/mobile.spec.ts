@@ -179,8 +179,8 @@ test("Quick Log is reachable from the pill and files from a phone", async ({
   ).toBeVisible({ timeout: 60_000 });
 
   const main = page.getByRole("main");
-  // The start box FOLLOWS the best reading the app knows — the open flight,
-  // then today's preflight walk, then the last filed flight — until it's typed
+  // The start box FOLLOWS the best reading the app knows — the last filed
+  // flight, then the open flight, then today's preflight — until it's typed
   // in, and those answers arrive at different moments. Read it only once the
   // page has stopped asking, or the box can change under the test after it
   // has read it (and the flight files with a different span than it typed).
@@ -242,8 +242,8 @@ test("a flight filed offline shows one short line, then sends itself", async ({
   await clearOpenSessions(page);
   await page.goto("/quick-log");
   const main = page.getByRole("main");
-  // The start box FOLLOWS the best reading the app knows — the open flight,
-  // then today's preflight walk, then the last filed flight — until it's typed
+  // The start box FOLLOWS the best reading the app knows — the last filed
+  // flight, then the open flight, then today's preflight — until it's typed
   // in, and those answers arrive at different moments. Read it only once the
   // page has stopped asking, or the box can change under the test after it
   // has read it (and the flight files with a different span than it typed).
