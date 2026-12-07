@@ -160,8 +160,10 @@ export function startFromPreflight(values: Values, day: string): SessionStart {
  * What a signed-off RUNWAY card contributes.
  *
  * Only a time, and only the one the card actually starts: the flight timer goes
- * on as the engine does, which is a truer "off" time than the preflight's
- * clock reading twenty minutes earlier at the wing. Nothing else on this card
+ * on as the engine does. It is a FALLBACK for a flight with no preflight time
+ * — the preflight's clock is the out time, and the join never lets this one
+ * replace it (the card is often signed after landing, timer still at "now").
+ * Nothing else on this card
  * is a log column — there is no meter on it, because the meters were read
  * before the walk and will be read again at shutdown.
  */
