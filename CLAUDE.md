@@ -771,9 +771,11 @@ owns the only splash in the app.
   that can complete a run) and `advanceMeters`. The invariant it holds: A MEMBER
   HAS AT MOST ONE OPEN SESSION PER AIRPLANE — the same shape as the checkout
   cleanup's "at most one open run per card", and for the same reason.
-  Joining fills GAPS rather than overwriting, with one exception: the runway
-  card's flight timer replaces the preflight's clock, because it is the same
-  fact measured better.
+  Joining fills GAPS rather than overwriting, the start time included: the
+  preflight's clock is the flight's OUT time, and the runway card's timer only
+  fills it when the walk left none (Dylan, 2026-12-02 — a runway card signed
+  after landing opens its timer at "now" and used to make Out → In read
+  11:33 → 11:33).
 - `markdown.ts` — the flight log's write-up, as text the club owns. A small
   subset (bold, italic, bullet and numbered lists), hand-written for the same
   reason `xlsx.ts` and `ics.ts` are — a markdown dependency brings a parser
