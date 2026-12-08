@@ -27,7 +27,7 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   `test-results/shards/`, traces in `test-results/shard-N/`. The speed-up is
   capped by Docker Desktop's CPU allowance, not the Mac's: at Docker's default
   4 CPUs three shards (three `next dev`s compiling at once) were SLOWER than
-  one — give Docker ~2 CPUs per shard. CI splits the desktop leg into two
+  one — give Docker ~2 CPUs per shard. CI splits the desktop leg into three
   shards on separate runners, where there's no such contention.
   They are NOT all the same browser engine: desktop is Chromium, but the iPad
   and iPhone presets are Safari device profiles and run on **webkit**. CI runs
@@ -278,7 +278,7 @@ it lands. Paid turns a row green and Void strikes it through, both on the
 spot; only Delete confirms. Lines are a TABLE from `sm` up and a
 stacked LIST below it — one or the other via `useIsWide`, never both in the
 DOM. Money is added through ONE "+" ("Add transaction") — the floating
-`components/common/AddFab.tsx`, bottom-LEFT on every device (Dylan,
+`components/common/AddFab.tsx`, bottom-RIGHT on every device (Dylan,
 2026-12-07; Reservations' "New reservation" and the log's "Add flight" are the
 same button, and none of the three pages has a header add button any more) →
 `components/finances/AddMoneyModal.tsx`: a member gets Reimburse (their own
@@ -583,7 +583,11 @@ owns the only splash in the app.
   `flights/active` (GET — the caller's newest OPEN (unfiled) flight on any
   airplane, of ANY age, with the cards signed against it; feeds
   `ActiveFlightBanner`) ·
-  `flights/[id]` (PATCH stamps `editedAt` — except on a write-up-only edit, see
+  `flights/[id]` (GET also returns `charges`: the flight's own statement lines
+  — tach time, landing fee, fuel credit — filtered by `visibleFlightCharges`
+  in lib/flightCharges.ts to what the viewer could read in Finances, drawn as
+  the detail modal's Charges list; Finances links each such line back with
+  `/log?open=<flightId>`, Dylan 2026-12-07. PATCH stamps `editedAt` — except on a write-up-only edit, see
   the gotcha; reads every meter and time through `in body` so they can be
   CLEARED as well as set; `{ filed: true }` closes out an open session from the
   log) · `flights/[id]/sign` (POST/DELETE — the instructor's endorsement, its

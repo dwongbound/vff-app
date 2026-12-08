@@ -2,6 +2,7 @@
 // (Date objects, every column); these describe what actually crosses the wire
 // after JSON.stringify — dates as ISO strings, relations flattened to what the
 // UI needs.
+import type { ApiFlightCharge } from "./flightCharges";
 import type { CheckoutKind, Values } from "./checkouts";
 import type { Purpose } from "./constants";
 import type { MaintenanceCategory } from "./maintenance";
@@ -253,6 +254,11 @@ export interface ApiActiveFlight {
 export interface ApiFlight extends ApiFlightSummary {
   photos: ApiPhoto[];
   squawks: ApiSquawk[];
+  /**
+   * The flight's statement lines the viewer may see (lib/flightCharges.ts).
+   * Only `GET /api/flights/[id]` fills it; absent elsewhere.
+   */
+  charges?: ApiFlightCharge[];
 }
 
 export interface ApiSquawk {
