@@ -98,9 +98,9 @@ async function unsettled(page: Page): Promise<number> {
   return match[1] === "owes" ? -cents : cents;
 }
 
-/** Open the dashed "+" panel's modal (officer label; a member's differs). */
+/** Open the floating "+"'s modal (officer label; a member's differs). */
 async function openAdd(page: Page, label = "Add transaction") {
-  await page.getByRole("main").getByRole("button", { name: label, exact: true }).click();
+  await page.getByRole("button", { name: label, exact: true }).click();
   const modal = page.getByRole("dialog");
   await expect(modal).toBeVisible();
   return modal;

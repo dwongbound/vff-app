@@ -410,7 +410,7 @@ export async function expectFormsFitTouchScreen(page: Page) {
   await page.getByRole("dialog").getByRole("button", { name: "Close dialog" }).click();
 
   await page.goto("/log");
-  await main.getByRole("button", { name: /Add flight/ }).filter({ visible: true }).first().click();
+  await page.getByRole("button", { name: "Add flight" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await check("add-flight sheet");
 
