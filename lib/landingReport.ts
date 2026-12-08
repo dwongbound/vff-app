@@ -10,9 +10,9 @@
 // (Dylan, 2026-12-07: "don't do assumed, just do it based off what people
 // have logged"). `Flight.landingAirports` first — one entry per landing,
 // KTOA → KSMO → KTOA being three landings at two fields. An entry that predates
-// that list is read off the ROUTE its pilot typed, the stops after the
-// departure field each counting one landing ("KTOA -> KLGB -> KTOA" is KLGB
-// and KTOA). An entry with neither says nowhere, so it adds nothing here: the
+// that list is read off the ROUTE its pilot typed, exactly as if it had been
+// typed into Landed at — Dylan: "that's the same thing as landed at" — so
+// "KTOA -> KLGB -> KTOA" is three landings, KTOA twice. An entry with neither says nowhere, so it adds nothing here: the
 // report never puts a landing at an airport nobody wrote down.
 import { parseLandingAirports } from "./landingAirports";
 import { periodOf, type Period } from "./finance";
@@ -58,16 +58,15 @@ const IDENTIFIER = /^[A-Z0-9]{3,5}$/;
 
 /**
  * Where one flight's landings were, one airport per landing, from what the
- * pilot logged: the Landed-at list, else the route's stops after the first
- * (a one-field route is that field). Anything in a route that isn't an
- * identifier is skipped. Nothing logged ⇒ no landings here.
+ * pilot logged: the Landed-at list, else every airport in the route, read
+ * the same way. Anything in a route that isn't an identifier is skipped. Nothing logged ⇒ no landings here.
  */
 export function landingsOf(flight: LandingReportFlight): string[] {
   if (flight.landingAirports.length > 0) return flight.landingAirports;
   const codes = parseLandingAirports(flight.route ?? "").codes.filter((code) =>
     IDENTIFIER.test(code)
   );
-  return codes.length > 1 ? codes.slice(1) : codes;
+  return codes;
 }
 
 /**

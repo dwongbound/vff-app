@@ -49,7 +49,7 @@ import FuelSummary from "@/components/FuelSummary";
 import { editFuel, fuelEntryFor, fuelPayload, type FuelEntry } from "@/lib/fuel";
 import type { Purpose } from "@/lib/constants";
 import { landingAirportsError } from "@/lib/landingAirports";
-import LandedAtInput, { landedAtCodes } from "@/components/LandedAtInput";
+import LandedAtInput, { landedAtCodes, landedAtRoute } from "@/components/LandedAtInput";
 
 /** The editable half of a log entry, as the inputs hold it (strings). */
 interface EditForm {
@@ -67,7 +67,6 @@ interface EditForm {
   nightLandings: string;
   departure: string;
   arrival: string;
-  route: string;
   /** Gallons, price and total — any two give the third (lib/fuel.ts). */
   fuel: FuelEntry;
   landingFeeDollars: string;
@@ -99,7 +98,6 @@ function formFor(flight: ApiFlight): EditForm {
     nightLandings: text(flight.nightLandings),
     departure: flight.departure ?? "",
     arrival: flight.arrival ?? "",
-    route: flight.route ?? "",
     fuel: fuelEntryFor(flight),
     landingFeeDollars: money(flight.landingFeeCents),
     oilAddedQts: text(flight.oilAddedQts),
@@ -256,7 +254,11 @@ export default function FlightDetailModal({
       nightLandings: numeric(form.nightLandings) ?? 0,
       departure: form.departure.trim() || null,
       arrival: form.arrival.trim() || null,
-      route: form.route.trim() || null,
+      // The Landed at line is the route; an untouched one leaves the stored
+      // route alone (an older entry's typed route stays as it was).
+      ...(form.landedAt !== formFor(flight).landedAt
+        ? { route: landedAtRoute(form.landedAt) }
+        : {}),
       // Gallons and the total — the two columns stored; the price is only a
       // way of arriving at the total.
       ...fuelPayload(form.fuel),
@@ -520,11 +522,6 @@ export default function FlightDetailModal({
                   : undefined
               }
             />
-            <Input
-              label="Route"
-              value={form.route}
-              onChange={(e) => set({ route: e.target.value })}
-            />
 
             <FuelFields
               entry={form.fuel}
@@ -675,27 +672,14 @@ export default function FlightDetailModal({
               )}
             </section>
 
-            {/* Skipped when it's the route word for word (a Quick Log entry
-                writes its route from this same list). */}
-            {flight.landingAirports.length > 0 &&
-              flight.landingAirports.join(" → ") !== flight.route && (
+            {/* One line: the Landed at list, or for an entry that predates it
+                the route its pilot typed — the same thing (Dylan, 2026-12-07). */}
+            {landedAtLine(flight) && (
               <section>
                 <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
                   Landed at
                 </h3>
-                <p className="text-sm">{flight.landingAirports.join(" → ")}</p>
-              </section>
-            )}
-
-            {(flight.departure || flight.arrival || flight.route) && (
-              <section>
-                <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-                  Route
-                </h3>
-                <p className="text-sm">
-                  {flight.route ??
-                    [flight.departure, flight.arrival].filter(Boolean).join(" → ")}
-                </p>
+                <p className="text-sm">{landedAtLine(flight)}</p>
               </section>
             )}
 
@@ -1026,4 +1010,12 @@ function entryTitle(args: {
   if (tach != null) return `${formatHours(tach)} tach hours · ${tailNumber}`;
   if (inProgress) return `In progress · ${tailNumber}`;
   return `Hours not recorded · ${tailNumber}`;
+}
+
+/** What the view's "Landed at" line reads: the list, else the typed route. */
+function landedAtLine(flight: ApiFlight): string | null {
+  if (flight.landingAirports.length > 0) return flight.landingAirports.join(" → ");
+  if (flight.route) return flight.route;
+  const ends = [flight.departure, flight.arrival].filter(Boolean);
+  return ends.length ? ends.join(" → ") : null;
 }

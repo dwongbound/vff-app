@@ -28,7 +28,7 @@ import { toDateInputValue } from "@/lib/dates";
 import { formatHours, tachHours, validateMeters } from "@/lib/hours";
 import { landingFeeFor, landingFeeInputFor } from "@/lib/landingFees";
 import { landingAirportsError } from "@/lib/landingAirports";
-import LandedAtInput, { landedAtCodes } from "@/components/LandedAtInput";
+import LandedAtInput, { landedAtCodes, landedAtRoute } from "@/components/LandedAtInput";
 import { useLandingFees } from "@/components/useLandingFees";
 import { newRequestId } from "@/lib/outbox";
 import type { ApiAircraft, ApiFlight, ApiMember } from "@/lib/types";
@@ -90,7 +90,6 @@ export default function FlightEntryModal({
   }, [open, instructors]);
   const [departure, setDeparture] = useState("");
   const [arrival, setArrival] = useState("");
-  const [route, setRoute] = useState("");
   // Gallons, price and total — any two give the third (lib/fuel.ts).
   const [fuel, setFuel] = useState(EMPTY_FUEL);
   const [oilAddedQts, setOilAddedQts] = useState("");
@@ -180,7 +179,7 @@ export default function FlightEntryModal({
       purpose: purpose || null,
       departure: departure.trim() || null,
       arrival: arrival.trim() || null,
-      route: route.trim() || null,
+      route: landedAtRoute(landedAt),
       ...fuelPayload(fuel),
       oilAddedQts: numeric(oilAddedQts),
       landingFeeDollars: numeric(landingFeeDollars),
@@ -398,12 +397,6 @@ export default function FlightEntryModal({
               }
             }
           }}
-        />
-        <Input
-          label="Route"
-          value={route}
-          onChange={(e) => setRoute(e.target.value)}
-          placeholder="KTOA → KCMA → KTOA"
         />
 
         <FuelFields

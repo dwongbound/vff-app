@@ -27,13 +27,9 @@ describe("landingsOf", () => {
     ]);
   });
 
-  it("reads an unlisted entry's route, the departure field left out", () => {
-    expect(landingsOf(flight({ route: "KTOA->KLGB->KTOA" }))).toEqual(["KLGB", "KTOA"]);
-    expect(landingsOf(flight({ route: "Ktoa KLGB KTOA" }))).toEqual(["KLGB", "KTOA"]);
-  });
-
-  it("takes a one-field route as that field", () => {
-    expect(landingsOf(flight({ route: "KTOA" }))).toEqual(["KTOA"]);
+  it("reads an unlisted entry's route as its Landed at line", () => {
+    expect(landingsOf(flight({ route: "KTOA->KLGB->KTOA" }))).toEqual(["KTOA", "KLGB", "KTOA"]);
+    expect(landingsOf(flight({ route: "Ktoa KLGB" }))).toEqual(["KTOA", "KLGB"]);
   });
 
   it("never invents an airport: nothing logged is nothing counted", () => {
@@ -65,12 +61,12 @@ describe("landingReport", () => {
   it("adds a month up by airport, busiest first", () => {
     const oct = report[1];
     expect(oct.airports.map((a) => a.airport)).toEqual(["KTOA", "KLGB", "KSMO"]);
-    expect(oct.airports[0]).toEqual({ airport: "KTOA", landings: 9, flights: 3, feeCents: 600 });
+    expect(oct.airports[0]).toEqual({ airport: "KTOA", landings: 10, flights: 3, feeCents: 600 });
     expect(oct.airports[1]).toMatchObject({ landings: 1, flights: 1, feeCents: 0 });
   });
 
   it("counts a flight once in the month's total, and skips one that logged nowhere", () => {
-    expect(report[1]).toMatchObject({ landings: 11, flights: 3, feeCents: 600 });
+    expect(report[1]).toMatchObject({ landings: 12, flights: 3, feeCents: 600 });
   });
 
   it("charges a fee to the field the flight ended at", () => {
