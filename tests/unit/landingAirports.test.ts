@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { landingAirportsError, parseLandingAirports } from "@/lib/landingAirports";
+import {
+  landingAirportsError,
+  parseLandingAirports,
+  requiredLandingAirportsError,
+} from "@/lib/landingAirports";
 
 describe("parseLandingAirports", () => {
   it("turns a comma-separated line into codes, a count and a route", () => {
@@ -69,5 +73,20 @@ describe("landingAirportsError", () => {
     expect(error).toMatch(/PRACTICE/);
     expect(landingAirportsError("KT")).toMatch(/"KT"/);
     expect(landingAirportsError("KTOARONNE")).toMatch(/KTOARONNE/);
+  });
+});
+
+describe("requiredLandingAirportsError", () => {
+  it("refuses an empty or blank box — a new flight needs at least one airport", () => {
+    expect(requiredLandingAirportsError("")).toMatch(/at least one airport/);
+    expect(requiredLandingAirportsError("  ,  ")).toMatch(/at least one airport/);
+  });
+
+  it("names an unreadable token before complaining about the count", () => {
+    expect(requiredLandingAirportsError("KTOA, PRACTICE")).toMatch(/PRACTICE/);
+  });
+
+  it("accepts one airport", () => {
+    expect(requiredLandingAirportsError("ktoa")).toBeNull();
   });
 });

@@ -75,7 +75,12 @@ import { EMPTY_FUEL, editFuel, fuelPayload, hasFuel, restoreFuel, type FuelField
 import { QUEUED_NOTICE } from "@/lib/offline";
 import { flightJob, hasPending } from "@/lib/outbox";
 import { clubDateKey, formatDay, toDateInputValue } from "@/lib/dates";
-import { landingAirportsError, parseLandingAirports } from "@/lib/landingAirports";
+import {
+  LANDED_AT_HINT,
+  landingAirportsError,
+  parseLandingAirports,
+  requiredLandingAirportsError,
+} from "@/lib/landingAirports";
 import {
   flightCostCents,
   formatCents,
@@ -395,7 +400,7 @@ export default function QuickLogPage() {
     // The error takes the slot instead; two messages under one box is noise.
     if (airportsError) return undefined;
     if (landed.landings === 0) {
-      return "Every field you landed at, in order — list one twice if you landed twice";
+      return LANDED_AT_HINT;
     }
     const plural = landed.landings === 1 ? "landing" : "landings";
     return `${landed.landings} ${plural} · ends at ${landed.arrival}`;
@@ -423,6 +428,13 @@ export default function QuickLogPage() {
       setError(meterError);
       return;
     }
+    // Before the tach-gap question: no point asking about a missing reading
+    // on an entry that can't be filed anyway.
+    const landedAtProblem = requiredLandingAirportsError(airports);
+    if (landedAtProblem) {
+      setError(landedAtProblem);
+      return;
+    }
     if (tachStart === "" || tachEnd === "") {
       setConfirmingGap(true);
       return;
@@ -445,8 +457,9 @@ export default function QuickLogPage() {
       setError(meterError);
       return;
     }
-    if (airportsError) {
-      setError(airportsError);
+    const landedAtProblem = requiredLandingAirportsError(airports);
+    if (landedAtProblem) {
+      setError(landedAtProblem);
       return;
     }
 
@@ -651,7 +664,7 @@ export default function QuickLogPage() {
               setEdited((p) => ({ ...p, tachStart: true }));
               setTachEnd(e.target.value);
             }}
-            hint="Off the panel at shutdown — the one reading this page needs"
+            hint="Off the panel at shutdown"
           />
           <Input
             label="Hobbs start"
@@ -690,6 +703,7 @@ export default function QuickLogPage() {
         <div className="grid gap-3 sm:grid-cols-2">
           <Input
             label="Landed at"
+            required
             value={airports}
             onChange={(e) => setAirports(e.target.value)}
             placeholder="KTOA, KSMO, KTOA"
@@ -698,6 +712,7 @@ export default function QuickLogPage() {
           />
           <Input
             label="Date flown"
+            required
             type="date"
             value={flownOn}
             onChange={(e) => setFlownOn(e.target.value)}

@@ -7,6 +7,7 @@ import {
   settledTachStart,
   signIn,
   waitForCheckoutSaved,
+  fillLandedAt,
 } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
@@ -128,8 +129,7 @@ test("filing a flight adds it to the log and advances the tach", async ({ page }
   const tachStart = await settledTachStart(page);
   const end = (Number(tachStart) + 1.5).toFixed(2);
   await page.getByLabel("Tach end").fill(end);
-  await openPostflightSection(page, /The flight/);
-  await page.getByLabel("Landings", { exact: true }).fill("2");
+  await fillLandedAt(page, "KTOA, KTOA");
   await page.getByLabel("Night landings").fill("1");
 
   await expect(page.getByText("1.5 hr")).toBeVisible();
@@ -349,9 +349,10 @@ test("a flight can be added to the log by hand", async ({ page }) => {
   const tachStart = await settledTachStart(page, modal);
   expect(tachStart).not.toBe("");
   await modal.getByLabel("Tach end").fill((Number(tachStart) + 2.3).toFixed(1));
-  await modal.getByLabel("Landings", { exact: true }).fill("4");
   await modal.getByLabel("From", { exact: true }).fill("KTOA");
-  await modal.getByLabel("To", { exact: true }).fill("KCMA");
+  // Required now, and it's what fills Landings and To.
+  await modal.getByLabel("Landed at", { exact: true }).fill("KCMA, KCMA, KCMA, KCMA");
+  await expect(modal.getByLabel("Landings", { exact: true })).toHaveValue("4");
 
   // The same arithmetic the log will show, before you commit to it.
   await expect(modal.getByText("2.3 tach hours")).toBeVisible();

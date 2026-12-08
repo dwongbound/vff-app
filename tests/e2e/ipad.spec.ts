@@ -101,8 +101,8 @@ test("Finances keeps its table on a tablet, with a floating + in the corner", as
   await expect(main.getByRole("table").first()).toBeVisible();
   // The dashed panel is the desktop's; a tablet gets the floating "+", like
   // Reservations', pinned in the bottom-right corner (no bottom pill here).
-  await expect(main.getByRole("button", { name: "Add money", exact: true })).toHaveCount(0);
-  const fab = page.getByRole("button", { name: "Add money", exact: true });
+  await expect(main.getByRole("button", { name: "Add transaction", exact: true })).toHaveCount(0);
+  const fab = page.getByRole("button", { name: "Add transaction", exact: true });
   await expect(fab).toBeVisible();
   const box = (await fab.boundingBox())!;
   const view = page.viewportSize()!;

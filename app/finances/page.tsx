@@ -150,7 +150,7 @@ export default function FinancesPage() {
   const canClaim = me?.capabilities.includes("finance:claim-own") ?? false;
   // Any flying member may charge or split with others (lib/positions.ts).
   const canCharge = me?.capabilities.includes("finance:charge") ?? false;
-  // More than the claim on offer, so the way in says "Add money".
+  // More than the claim on offer, so the way in says "Add transaction".
   const addsMoney = canManage || canCharge;
 
   const [view, setView] = useState<View>("mine");
@@ -810,7 +810,7 @@ function AddFab({ officer, onOpen }: { officer: boolean; onOpen: () => void }) {
     <button
       type="button"
       onClick={onOpen}
-      aria-label={officer ? "Add money" : "Claim reimbursement"}
+      aria-label={officer ? "Add transaction" : "Claim reimbursement"}
       className="fixed right-5 bottom-26 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-indigo-600 text-white shadow-lg transition active:scale-95 md:right-6 md:bottom-6"
     >
       <svg
@@ -839,7 +839,7 @@ function AddPanel({ officer, onOpen }: { officer: boolean; onOpen: () => void })
     <button
       type="button"
       onClick={onOpen}
-      aria-label={officer ? "Add money" : "Claim reimbursement"}
+      aria-label={officer ? "Add transaction" : "Claim reimbursement"}
       className="group flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-300 px-4 py-2 text-gray-500 transition-colors hover:border-indigo-400 hover:bg-indigo-50/50 hover:text-indigo-700 focus-visible:border-indigo-500 focus-visible:outline-none dark:border-gray-600 dark:text-gray-400 dark:hover:border-indigo-500 dark:hover:bg-indigo-900/10 dark:hover:text-indigo-300"
     >
       <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-100 transition-colors group-hover:bg-indigo-100 dark:bg-gray-700/60 dark:group-hover:bg-indigo-900/40">
@@ -848,7 +848,7 @@ function AddPanel({ officer, onOpen }: { officer: boolean; onOpen: () => void })
         </svg>
       </span>
       <span className="text-sm font-medium">
-        {officer ? "Add money" : "Claim reimbursement"}
+        {officer ? "Add transaction" : "Claim reimbursement"}
       </span>
     </button>
   );
@@ -1154,8 +1154,8 @@ function MonthList({
                   size="sm"
                   variant="secondary"
                   onClick={() => onAdd(m.period)}
-                  aria-label={`Add money in ${formatPeriod(m.period)}`}
-                  title={`Add money in ${formatPeriod(m.period)}`}
+                  aria-label={`Add transaction in ${formatPeriod(m.period)}`}
+                  title={`Add transaction in ${formatPeriod(m.period)}`}
                 >
                   +
                 </Button>

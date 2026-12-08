@@ -8,6 +8,7 @@ import {
   openPostflightSection,
   settledTachStart,
   signIn,
+  fillLandedAt,
 } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
@@ -54,8 +55,7 @@ test("three landings today clears the member for solo", async ({ page }) => {
   await openMeters(page);
   const tachStart = await settledTachStart(page);
   await page.getByLabel("Tach end").fill((Number(tachStart) + 0.9).toFixed(1));
-  await openPostflightSection(page, /The flight/);
-  await page.getByLabel("Landings", { exact: true }).fill("3");
+  await fillLandedAt(page, "KTOA, KTOA, KTOA");
   await page.getByRole("button", { name: "File" }).click();
   await expect(page.getByText(/Filed 0.9 hours/)).toBeVisible({ timeout: 60_000 });
 
