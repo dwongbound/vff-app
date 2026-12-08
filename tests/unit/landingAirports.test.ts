@@ -28,7 +28,7 @@ describe("parseLandingAirports", () => {
     expect(withoutDeparture(["KTOA", "KLGB", "KTOA"])).toEqual(["KLGB", "KTOA"]);
     expect(withoutDeparture(["TOA", "KLGB"])).toEqual(["KLGB"]);
     expect(withoutDeparture(["KLGB", "KTOA"])).toEqual(["KLGB", "KTOA"]);
-    expect(withoutDeparture(["KTOA", "KTOA"])).toEqual(["KTOA", "KTOA"]);
+    expect(withoutDeparture(["KTOA", "KTOA"])).toEqual(["KTOA"]);
     expect(withoutDeparture(["KTOA"])).toEqual(["KTOA"]);
   });
 
