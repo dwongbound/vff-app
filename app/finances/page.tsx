@@ -120,7 +120,7 @@ const PAGE_MONTHS = 3;
  * and the undo is right there on the same row. Delete is the one that asks,
  * because it's the one you can't take back.
  */
-type LineAction = "paid" | "unpaid" | "void" | "restore" | "delete";
+type LineAction = "paid" | "unpaid" | "void" | "restore" | "edit" | "delete";
 
 interface Ledger {
   /** Which scope these months were read for — Mine, or the whole club. */
@@ -193,6 +193,8 @@ export default function FinancesPage() {
   const [deleting, setDeleting] = useState<ApiCharge | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  // The line the pencil opened, for correcting its amount, wording or dates.
+  const [editing, setEditing] = useState<ApiCharge | null>(null);
   // Lines with a write in flight: their buttons lock until it lands, so a
   // double tap can't send Paid twice or race a Paid against its own undo.
   const [inFlight, setInFlight] = useState<ReadonlySet<string>>(new Set());
@@ -413,7 +415,7 @@ export default function FinancesPage() {
   }
 
   /** The line as it will stand once `action` lands — drawn before it does. */
-  function predicted(charge: ApiCharge, action: Exclude<LineAction, "delete">): ApiCharge {
+  function predicted(charge: ApiCharge, action: Exclude<LineAction, "delete" | "edit">): ApiCharge {
     switch (action) {
       case "paid":
         return {
@@ -440,6 +442,10 @@ export default function FinancesPage() {
     if (action === "delete") {
       setDeleteError(null);
       setDeleting(charge);
+      return;
+    }
+    if (action === "edit") {
+      setEditing(charge);
       return;
     }
     if (inFlight.has(charge.id)) return;
@@ -686,6 +692,21 @@ export default function FinancesPage() {
             </>
           )}
         </>
+      )}
+
+      {editing && (
+        <EditLineModal
+          charge={editing}
+          onSaved={async (after) => {
+            const before = editing;
+            setEditing(null);
+            // A new date can move the line to another month; the cheapest
+            // honest redraw of that is reading the loaded months again.
+            if (after.period !== before.period) await reloadLoaded();
+            else applyChange(before, after);
+          }}
+          onClose={() => setEditing(null)}
+        />
       )}
 
       {deleting && (
@@ -1563,7 +1584,8 @@ function amountTone(charge: ApiCharge): string {
  *             not both — unpay first if it should never have stood).
  *   voided  — Restore is the undo; Paid is greyed out.
  *
- * Only the trash can asks first — it's the one action with no undo.
+ * The pencil opens Edit (amount, wording, date, paid date). Only the trash
+ * can asks first — it's the one action with no undo.
  */
 function LineActions({
   charge,
@@ -1619,6 +1641,16 @@ function LineActions({
       )}
       <button
         type="button"
+        onClick={() => onAction("edit", charge)}
+        disabled={busy}
+        aria-label="Edit"
+        title="Edit"
+        className="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+      >
+        <PencilIcon />
+      </button>
+      <button
+        type="button"
         onClick={() => onAction("delete", charge)}
         disabled={busy}
         aria-label="Delete"
@@ -1628,6 +1660,129 @@ function LineActions({
         <TrashIcon />
       </button>
     </div>
+  );
+}
+
+function PencilIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-4 w-4">
+      <path d="M2.695 14.763l-1.262 3.154a.5.5 0 0 0 .65.65l3.155-1.262a4 4 0 0 0 1.343-.885L17.5 5.5a2.121 2.121 0 0 0-3-3L3.58 13.42a4 4 0 0 0-.885 1.343Z" />
+    </svg>
+  );
+}
+
+/** A stored instant as the date box's "YYYY-MM-DD", on the club's calendar. */
+function dateBoxValue(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/**
+ * The pencil: correct a line's amount, wording, date and — once it's paid —
+ * the day it was paid. The DIRECTION is a switch rather than a minus sign
+ * (a lost "-" would bill somebody instead of crediting them, the same reason
+ * the payback rule takes a flag). Changing the date to another month moves
+ * the line there; a monthly dues line is held to its own month by the server.
+ */
+function EditLineModal({
+  charge,
+  onSaved,
+  onClose,
+}: {
+  charge: ApiCharge;
+  onSaved: (after: ApiCharge) => void | Promise<void>;
+  onClose: () => void;
+}) {
+  const club = isClubLine(charge);
+  const paid = isPaid(charge);
+  const [description, setDescription] = useState(charge.description);
+  const [amount, setAmount] = useState((Math.abs(charge.amountCents) / 100).toFixed(2));
+  const [negative, setNegative] = useState(charge.amountCents < 0);
+  const [day, setDay] = useState(dateBoxValue(charge.incurredOn));
+  const [paidDay, setPaidDay] = useState(charge.paidAt ? dateBoxValue(charge.paidAt) : "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    const cents = parseDollars(amount);
+    if (!cents) {
+      setError("Enter an amount.");
+      return;
+    }
+    const signed = negative ? -Math.abs(cents) : Math.abs(cents);
+    // Only what changed, so an untouched field can't trip a rule it never
+    // meant to (a dues line's date, say).
+    const body: Record<string, unknown> = {};
+    if (description.trim() !== charge.description) body.description = description;
+    if (signed !== charge.amountCents) body.amountDollars = (signed / 100).toFixed(2);
+    if (day !== dateBoxValue(charge.incurredOn)) body.incurredOn = day;
+    if (paid && charge.paidAt && paidDay !== dateBoxValue(charge.paidAt)) body.paidOn = paidDay;
+    if (Object.keys(body).length === 0) {
+      onClose();
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    const result = await sendJson<ApiCharge>(`/api/finances/charges/${charge.id}`, "PATCH", body);
+    setBusy(false);
+    if (!result.ok || !result.data) {
+      setError(result.error ?? "Couldn't save that line.");
+      return;
+    }
+    await onSaved(result.data);
+  }
+
+  return (
+    <ConfirmModal
+      open
+      title="Edit line"
+      subtitle={charge.member?.name ?? "Club"}
+      confirmLabel="Save"
+      tone="primary"
+      busy={busy}
+      error={error}
+      onConfirm={save}
+      onCancel={onClose}
+    >
+      <div className="space-y-3">
+        <Input
+          label="What for"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+        <Toggle
+          label="Direction"
+          checked={negative}
+          onChange={setNegative}
+          offLabel={club ? "Money in" : "Charge"}
+          onLabel={club ? "Money out" : "Credit"}
+        />
+        <div className="grid grid-cols-2 gap-3">
+          <MoneyInput label="Amount" value={amount} onChange={setAmount} placeholder="0.00" />
+          <Input
+            label="Date"
+            type="date"
+            value={day}
+            onChange={(e) => setDay(e.target.value)}
+          />
+        </div>
+        {paid && (
+          <Input
+            label="Paid on"
+            type="date"
+            value={paidDay}
+            onChange={(e) => setPaidDay(e.target.value)}
+          />
+        )}
+        {!isHandEntered(charge.kind) && (
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            This line is worked out from {REBUILT_FROM[charge.kind] ?? "its source"}; a later
+            change there writes it again.
+          </p>
+        )}
+      </div>
+    </ConfirmModal>
   );
 }
 

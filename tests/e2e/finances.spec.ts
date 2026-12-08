@@ -734,6 +734,46 @@ test("the trash can deletes a hand-entered line after confirming", async ({ page
   await expect(main.getByRole("row").filter({ hasText: label })).toHaveCount(0);
 });
 
+test("the pencil corrects a line's amount, wording and paid date", async ({ page }) => {
+  const label = unique("Pencil line");
+  const fixed = unique("Pencil fixed");
+  await signIn(page, "robin@vffclub.test");
+  await addCharge(page, {
+    memberId: await memberId(page, "Alex Rivera"),
+    description: label,
+    amountDollars: 9,
+  });
+  await gotoTab(page, "/finances", "Finances");
+  await openView(page, "Club (by person)");
+  const main = page.getByRole("main");
+  const row = main.getByRole("row").filter({ hasText: label });
+  await expect(row).toBeVisible({ timeout: 30_000 });
+
+  await row.getByRole("button", { name: "Edit" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Edit line")).toBeVisible();
+  await dialog.getByLabel("What for").fill(fixed);
+  await dialog.getByLabel("Amount").fill("12.34");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  const edited = main.getByRole("row").filter({ hasText: fixed });
+  await expect(edited).toContainText("$12.34");
+
+  // Once it's paid, the pencil also says WHEN.
+  await edited.getByRole("button", { name: "Paid" }).click();
+  await expect(edited).toHaveAttribute("data-state", "paid");
+  await edited.getByRole("button", { name: "Edit" }).click();
+  await dialog.getByLabel("Paid on").fill("2026-01-05");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+
+  const ledger = await (await page.request.get("/api/finances/ledger?all=1&months=1")).json();
+  const line = ledger.months
+    .flatMap((m: { charges: { description: string; paidAt: string | null }[] }) => m.charges)
+    .find((c: { description: string }) => c.description === fixed);
+  expect(new Date(line.paidAt).getDate()).toBe(5);
+});
+
 test("deleting a DERIVED line sticks — the month's next read doesn't rebuild it", async ({
   page,
 }) => {

@@ -6,27 +6,25 @@
 // them and the fees pilots recorded, and it exports as the spreadsheet that
 // goes with the claim.
 //
-// Where each landing was comes from `Flight.landingAirports` — one entry per
-// landing, KTOA → KSMO → KTOA being three landings at two fields. Older
-// entries, and any form left blank, don't have that list. Those landings are
-// not dropped (the club did make them) and not silently given an airport
-// either: they're counted at the flight's arrival field, or at the airplane's
-// home base when there's no arrival, and flagged ASSUMED, so whoever files the
-// claim can see which numbers are the pilots' and which are this file's.
-// That's the same rule the rest of the app follows — a gap is shown as a gap,
-// never quietly filled.
+// Where each landing was comes from what the pilot LOGGED, and nothing else
+// (Dylan, 2026-12-07: "don't do assumed, just do it based off what people
+// have logged"). `Flight.landingAirports` first — one entry per landing,
+// KTOA → KSMO → KTOA being three landings at two fields. An entry that predates
+// that list is read off the ROUTE its pilot typed, the stops after the
+// departure field each counting one landing ("KTOA -> KLGB -> KTOA" is KLGB
+// and KTOA). An entry with neither says nowhere, so it adds nothing here: the
+// report never puts a landing at an airport nobody wrote down.
+import { parseLandingAirports } from "./landingAirports";
 import { periodOf, type Period } from "./finance";
 
 /** The columns of one flight this report reads. */
 export interface LandingReportFlight {
   /** The calendar day flown (local midnight / midday — see `periodOf`). */
   flownOn: Date | string;
-  landings: number;
   /** One entry per landing, in order; empty when the pilot didn't say. */
   landingAirports: string[];
-  arrival: string | null;
-  /** The airplane's home field, for an entry with no airport at all. */
-  homeBase: string | null;
+  /** The route as the pilot typed it, read when there's no list. */
+  route: string | null;
   /** What the pilot recorded paying to land, in cents. Null = nothing recorded. */
   landingFeeCents: number | null;
 }
@@ -34,10 +32,8 @@ export interface LandingReportFlight {
 /** One airport's line inside a month. */
 export interface AirportLandings {
   airport: string;
-  /** Every landing counted here, assumed ones included. */
+  /** Every landing logged here. */
   landings: number;
-  /** How many of `landings` came from an entry that didn't list its airports. */
-  assumed: number;
   /** Flights that landed here at least once. */
   flights: number;
   /** Landing fees recorded on flights that ENDED here, in cents. */
@@ -50,48 +46,28 @@ export interface LandingMonth {
   /** Busiest airport first, then alphabetical. */
   airports: AirportLandings[];
   landings: number;
-  assumed: number;
   flights: number;
   feeCents: number;
 }
 
-/** What an airport is called when nothing at all says where the airplane was. */
+/** Where a fee goes when its flight logged no airport at all. */
 export const UNKNOWN_AIRPORT = "Not recorded";
 
-/**
- * Where one flight's landings were, as (airport, assumed) pairs — one per
- * landing.
- *
- * The listed airports when there are any. Otherwise every landing at the
- * arrival field, then the home base, then `UNKNOWN_AIRPORT`, all marked
- * assumed. A flight with zero landings contributes nothing.
- */
-export function landingsOf(
-  flight: LandingReportFlight
-): { airport: string; assumed: boolean }[] {
-  if (flight.landingAirports.length > 0) {
-    return flight.landingAirports.map((airport) => ({ airport, assumed: false }));
-  }
-  const count = Math.max(0, flight.landings);
-  const airport = clean(flight.arrival) ?? clean(flight.homeBase) ?? UNKNOWN_AIRPORT;
-  return Array.from({ length: count }, () => ({ airport, assumed: true }));
-}
-
-/** Upper-cased and trimmed, or null when there's nothing there. */
-function clean(code: string | null): string | null {
-  const trimmed = (code ?? "").trim().toUpperCase();
-  return trimmed || null;
-}
+/** An airport identifier, loosely — the same shape the Landed-at box takes. */
+const IDENTIFIER = /^[A-Z0-9]{3,5}$/;
 
 /**
- * The airport a flight's landing fee belongs to: where it ended up.
- *
- * The fee box on every form sits beside the arrival field and is prefilled
- * from it (lib/landingFees.ts), so that's the desk the pilot paid at.
+ * Where one flight's landings were, one airport per landing, from what the
+ * pilot logged: the Landed-at list, else the route's stops after the first
+ * (a one-field route is that field). Anything in a route that isn't an
+ * identifier is skipped. Nothing logged ⇒ no landings here.
  */
-function feeAirport(flight: LandingReportFlight): string {
-  const listed = flight.landingAirports[flight.landingAirports.length - 1];
-  return clean(listed ?? null) ?? clean(flight.arrival) ?? clean(flight.homeBase) ?? UNKNOWN_AIRPORT;
+export function landingsOf(flight: LandingReportFlight): string[] {
+  if (flight.landingAirports.length > 0) return flight.landingAirports;
+  const codes = parseLandingAirports(flight.route ?? "").codes.filter((code) =>
+    IDENTIFIER.test(code)
+  );
+  return codes.length > 1 ? codes.slice(1) : codes;
 }
 
 /**
@@ -109,7 +85,7 @@ export function landingReport(flights: LandingReportFlight[]): LandingMonth[] {
     }
     let line = month.get(airport);
     if (!line) {
-      line = { airport, landings: 0, assumed: 0, flights: 0, feeCents: 0 };
+      line = { airport, landings: 0, flights: 0, feeCents: 0 };
       month.set(airport, line);
     }
     return line;
@@ -118,17 +94,20 @@ export function landingReport(flights: LandingReportFlight[]): LandingMonth[] {
   for (const flight of flights) {
     const period = periodOf(new Date(flight.flownOn));
     const seen = new Set<string>();
-    for (const landing of landingsOf(flight)) {
-      const line = lineFor(period, landing.airport);
+    const airports = landingsOf(flight);
+    for (const airport of airports) {
+      const line = lineFor(period, airport);
       line.landings += 1;
-      if (landing.assumed) line.assumed += 1;
-      if (!seen.has(landing.airport)) {
+      if (!seen.has(airport)) {
         line.flights += 1;
-        seen.add(landing.airport);
+        seen.add(airport);
       }
     }
+    // The fee box sits beside the arrival field and is prefilled from it
+    // (lib/landingFees.ts), so a fee belongs to the last field landed at.
     if (flight.landingFeeCents != null && flight.landingFeeCents > 0) {
-      lineFor(period, feeAirport(flight)).feeCents += flight.landingFeeCents;
+      const last = airports[airports.length - 1] ?? UNKNOWN_AIRPORT;
+      lineFor(period, last).feeCents += flight.landingFeeCents;
     }
   }
 
@@ -149,7 +128,6 @@ export function landingReport(flights: LandingReportFlight[]): LandingMonth[] {
         period,
         airports,
         landings: sum(airports, (line) => line.landings),
-        assumed: sum(airports, (line) => line.assumed),
         flights: flightsPerMonth.get(period) ?? 0,
         feeCents: sum(airports, (line) => line.feeCents),
       };
