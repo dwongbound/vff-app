@@ -736,6 +736,8 @@ export default function FinancesPage() {
           canCharge={canCharge}
           me={{ id: me.id, name: me.name }}
           period={addFor}
+          // A member filtered on the Club view is who the charge is for.
+          presetMemberIds={filter ? [filter] : []}
           onClose={() => setAddFor(null)}
           onSaved={async () => {
             setAddFor(null);

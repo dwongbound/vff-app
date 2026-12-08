@@ -473,6 +473,34 @@ test("the Finance Officer can reimburse any member", async ({ page }) => {
   await expect(row.getByText("-$60.00")).toBeVisible({ timeout: 30_000 });
 });
 
+test("with a member filtered, a month's + charges that member", async ({ page }) => {
+  await signIn(page, "robin@vffclub.test");
+  await gotoTab(page, "/finances", "Finances");
+  await openView(page, "Club");
+  const main = page.getByRole("main");
+
+  // Unfiltered, the charge opens on everyone.
+  const section = main.getByRole("region", { name: monthName(1) });
+  await section.getByRole("button", { name: `Add money in ${monthName(1)}` }).click();
+  const modal = page.getByRole("dialog");
+  await expect(modal.getByRole("button", { name: /^Everyone/ })).toHaveAttribute("aria-pressed", "true");
+  await modal.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(modal).toBeHidden();
+
+  // Narrowed to Alex, it opens on Alex alone.
+  await main.getByRole("button", { name: /^Alex Rivera / }).click();
+  await expect(main.getByRole("button", { name: /^Clear filter: Alex Rivera/ })).toBeVisible({
+    timeout: 30_000,
+  });
+  await main
+    .getByRole("region", { name: monthName(1) })
+    .getByRole("button", { name: `Add money in ${monthName(1)}` })
+    .click();
+  await expect(modal.getByRole("button", { name: "Choose people" })).toHaveAttribute("aria-pressed", "true");
+  await expect(modal.getByRole("checkbox", { name: "Alex Rivera" })).toBeChecked();
+  await expect(modal.getByRole("checkbox", { checked: true })).toHaveCount(1);
+});
+
 test("the month header's + adds a line to THAT month", async ({ page }) => {
   const label = unique("Back-dated checkout fee");
   await signIn(page, "robin@vffclub.test");
