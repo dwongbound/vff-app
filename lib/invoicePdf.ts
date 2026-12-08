@@ -18,8 +18,12 @@ export const PAYMENT_INSTRUCTIONS =
 /** What a CREDIT statement says instead: there is nothing for the member to pay (Dylan, 2026-11-22). */
 export const PAYBACK_INSTRUCTIONS = "The finance officer will pay this back to you.";
 
+/** What a statement that asks for nothing says: every member gets one, even at $0.00 (Dylan, 2026-12-07). */
+export const NOTHING_DUE_INSTRUCTIONS = "Nothing to pay this time. Thanks for keeping your account square.";
+
 /** The box beside the totals: how to pay when the member owes, how they get paid when the club owes them. */
 export function paymentNote(dueCents: number): { heading: string; text: string } {
+  if (dueCents === 0) return { heading: "Nothing due", text: NOTHING_DUE_INSTRUCTIONS };
   if (dueCents < 0) return { heading: "Getting paid back", text: PAYBACK_INSTRUCTIONS };
   return { heading: "How to pay", text: PAYMENT_INSTRUCTIONS };
 }
@@ -214,6 +218,12 @@ export function statementPdf(s: Statement): Uint8Array<ArrayBuffer> {
   };
 
   tableHeader();
+  // A $0.00 statement still goes out (every member gets one), so an empty
+  // table says so rather than leaving a bare header.
+  if (s.rows.length === 0) {
+    doc.text(COL_WHAT, y + 18, "No lines on this statement.", { size: 10.5, color: MUTED });
+    y += ROW_H;
+  }
   let lastMonth: string | null = null;
   s.rows.forEach((row, i) => {
     const needsGroup = s.grouped && row.month !== lastMonth;

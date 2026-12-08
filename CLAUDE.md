@@ -463,7 +463,8 @@ owns the only splash in the app.
   rule's months since the earliest rule started (`ensureRecurringChargesFor`,
   one createMany) — a running balance over months nobody opened would
   otherwise be missing their dues — and returns the `summary`: each member's
-  outstanding across ALL months (member lines only) and `paidCents`, the
+  outstanding across ALL months (member lines only; club-wide, every club
+  member is listed even at $0.00, Dylan 2026-12-07) and `paidCents`, the
   club's WORTH: paid member lines plus every standing club line
   (`balanceContribution`). There is NO running balance column — the headline
   is the balance. "Club balance" is `paidCents`, with what members still owe
@@ -502,8 +503,9 @@ owns the only splash in the app.
 - `finances/invoices` (GET `?scope=YYYY-MM|all` = the preview, POST
   `{ scope, memberIds? }` = send; both `finance:manage`, both built by
   `prepareInvoices` in `lib/invoiceRun.ts` so the window shows exactly what
-  goes out). Materialises the month's dues first, skips members with nothing
-  in scope or no address (and says so), sends one Resend batch, records an
+  goes out). Materialises the month's dues first, sends EVERY club member one —
+  a $0.00 statement says "Nothing due" (Dylan, 2026-12-07) — skipping only a
+  member with no address (and says so), sends one Resend batch, records an
   `InvoiceSend` per email that went. 503 with the reason when `emailStatus()`
   says email isn't set up. The button lives on the club summary card
   (`BalanceSummary`'s `onSendInvoices`), and the window confirms before it

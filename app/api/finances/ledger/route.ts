@@ -141,8 +141,13 @@ export async function GET(req: Request) {
     });
     const memberIds = sums.flatMap((s) => (s.memberId ? [s.memberId] : []));
     const memberSums = sums.filter((s) => s.memberId !== null);
+    // Everyone in the club is listed, even at $0.00 (Dylan, 2026-12-07), plus
+    // anybody else who still has money outstanding (a removed member's last
+    // bill). A member reading their own books sees only themselves.
     const people = await prisma.user.findMany({
-      where: { id: { in: memberIds } },
+      where: clubWide
+        ? { OR: [{ id: { in: memberIds } }, { clubMember: true, removedAt: null }] }
+        : { id: { in: memberIds } },
       select: { id: true, name: true, email: true },
       orderBy: { name: "asc" },
     });

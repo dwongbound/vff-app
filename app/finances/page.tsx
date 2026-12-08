@@ -849,9 +849,11 @@ function BalanceSummary({
   const { owedToClubCents, owedByClubCents } = clubPosition(
     members.map((m) => m.outstandingCents)
   );
-  const owing = members
-    .filter((m) => m.outstandingCents !== 0)
-    .sort((a, b) => b.outstandingCents - a.outstandingCents);
+  // Every member is listed, $0.00 included (Dylan, 2026-12-07): who owes
+  // what first, then the settled, then those the club owes, by name within.
+  const owing = [...members].sort(
+    (a, b) => b.outstandingCents - a.outstandingCents || a.member.name.localeCompare(b.member.name)
+  );
   // The balance is money that has MOVED: a paid member charge adds, a paid
   // credit subtracts, a club line (no member) counts at once, and an unpaid
   // member line changes nothing until it's met. What members still owe, or
