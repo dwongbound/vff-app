@@ -475,6 +475,15 @@ test("the Finance Officer can reimburse any member", async ({ page }) => {
 
 test("with a member filtered, a month's + charges that member", async ({ page }) => {
   await signIn(page, "robin@vffclub.test");
+  // Alex needs a line last month, or narrowing to Alex leaves no such month
+  // (and so no header "+") on screen.
+  const alex = await memberId(page, "Alex Rivera");
+  await addCharge(page, {
+    memberId: alex,
+    description: unique("Filtered-month line"),
+    amountDollars: 5,
+    incurredOn: dayIn(1),
+  });
   await gotoTab(page, "/finances", "Finances");
   await openView(page, "Club");
   const main = page.getByRole("main");
@@ -696,12 +705,9 @@ test("Mark all paid settles a whole month in one tap", async ({ page }) => {
   }
   // Nothing left open in that month, so the button goes.
   await expect(section.getByRole("button", { name: "Mark all paid" })).toHaveCount(0);
-  // The month header AND each member's card now read "$0.00 unpaid": a card
-  // counts only what is still owed, the same figure as that member's Mine view.
+  // The month header now reads "$0.00 unpaid" — it counts only what is still
+  // owed. (There are no per-member cards any more: one Club view.)
   await expect(section.getByText("$0.00 unpaid").first()).toBeVisible();
-  await expect
-    .poll(() => section.getByText("$0.00 unpaid").count())
-    .toBeGreaterThanOrEqual(2);
   // And the club's worth went up by at least the two lines we know about.
   expect(await figure(page, "Club balance")).toBeGreaterThanOrEqual(worthBefore + 4000);
 
@@ -958,15 +964,10 @@ test("a member chip narrows both club views to that member, with a loader while 
   await expect(chip).toHaveAttribute("aria-pressed", "true");
   await expect(main.getByRole("button", { name: "Clear filter: Alex Rivera" })).toBeVisible();
 
-  // By person: every member card is Alex's.
-  const names = await main.locator("section h3").allTextContents();
-  expect(names.length).toBeGreaterThan(0);
-  expect(new Set(names)).toEqual(new Set(["Alex Rivera"]));
   // The summary stays club-wide — it's what the chips come from.
   await expect(main.getByRole("button", { name: /^Robin Patel / })).toBeVisible();
 
-  // By month keeps the filter: every member cell is Alex.
-  await openView(page, "Club");
+  // The months narrow: every member cell is Alex.
   await expect(main.getByRole("status", { name: "Filtering" })).toBeHidden({ timeout: 30_000 });
   const cells = main.getByRole("row").locator("td:nth-child(2)");
   await expect(cells.first()).toBeVisible();
