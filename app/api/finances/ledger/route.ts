@@ -30,7 +30,7 @@ import {
   shiftPeriod,
   type Period,
 } from "@/lib/finance";
-import { ensureRecurringChargesFor } from "@/lib/ledger";
+import { clubBalanceCents, ensureRecurringChargesFor } from "@/lib/ledger";
 import { can } from "@/lib/positions";
 import { prisma } from "@/lib/prisma";
 import { serializeCharge, serializeUser } from "@/lib/serialize";
@@ -141,35 +141,43 @@ export async function GET(req: Request) {
     });
     const memberIds = sums.flatMap((s) => (s.memberId ? [s.memberId] : []));
     const memberSums = sums.filter((s) => s.memberId !== null);
+    // Everyone in the club is listed, even at $0.00 (Dylan, 2026-12-07), plus
+    // anybody else who still has money outstanding (a removed member's last
+    // bill). A member reading their own books sees only themselves.
     const people = await prisma.user.findMany({
-      where: { id: { in: memberIds } },
+      where: clubWide
+        ? { OR: [{ id: { in: memberIds } }, { clubMember: true, removedAt: null }] }
+        : { id: { in: memberIds } },
       select: { id: true, name: true, email: true },
       orderBy: { name: "asc" },
     });
     const byId = new Map(memberSums.map((s) => [s.memberId, s._sum.amountCents ?? 0]));
-    // The club's worth — `balanceContribution`'s rule: member lines once
-    // they're PAID, plus every standing club line (no member) whatever its
-    // paid flag says, since there is nobody whose paying it would be.
-    const paid = await prisma.charge.aggregate({
-      where: { ...scope, voided: false, paidAt: { not: null }, memberId: { not: null } },
-      _sum: { amountCents: true },
-    });
-    const clubLines = clubWide
-      ? await prisma.charge.aggregate({
-          where: { deletedAt: null, voided: false, memberId: null },
+    // A club-wide reader sees the club's worth (`clubBalanceCents`); a member
+    // reading their own books sees what of theirs has been paid.
+    const paid = clubWide
+      ? null
+      : await prisma.charge.aggregate({
+          where: { ...scope, voided: false, paidAt: { not: null } },
           _sum: { amountCents: true },
-        })
-      : null;
+        });
+    const paidCents = paid ? (paid._sum.amountCents ?? 0) : await clubBalanceCents();
     summary = {
       members: people.map((p) => ({
         member: serializeUser(p),
         outstandingCents: byId.get(p.id) ?? 0,
       })),
-      paidCents: (paid._sum.amountCents ?? 0) + (clubLines?._sum.amountCents ?? 0),
+      paidCents,
     };
   }
 
-  const payload: ApiLedgerPage = { clubWide, months: page, nextBefore, summary };
+  const payload: ApiLedgerPage = {
+    clubWide,
+    months: page,
+    nextBefore,
+    newestPeriod: newest,
+    oldestPeriod: oldest,
+    summary,
+  };
   return NextResponse.json(payload);
 }
 

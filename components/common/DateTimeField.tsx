@@ -46,6 +46,8 @@ interface DateTimeFieldProps {
   min?: string;
   max?: string;
   disabled?: boolean;
+  /** A red "*" after the label, as `Input`'s `required` draws it. */
+  required?: boolean;
 }
 
 export default function DateTimeField({
@@ -58,6 +60,7 @@ export default function DateTimeField({
   min,
   max,
   disabled,
+  required = false,
 }: DateTimeFieldProps) {
   const datetime = mode === "datetime";
   // The label is tied to the input with htmlFor rather than by wrapping it.
@@ -184,6 +187,11 @@ export default function DateTimeField({
         className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300"
       >
         {label}
+        {required ? (
+          <span aria-hidden="true" className="ml-0.5 text-red-600 dark:text-red-400">
+            *
+          </span>
+        ) : null}
       </label>
       <div className="relative" ref={wrapRef}>
         <input
@@ -195,6 +203,7 @@ export default function DateTimeField({
           min={min}
           max={max}
           aria-invalid={error ? true : undefined}
+          aria-required={required ? true : undefined}
           // `no-native-picker` hides the browser's own calendar button (see
           // globals.css) so desktop doesn't show two of them. On touch we
           // leave it alone — that button IS the good picker.

@@ -34,10 +34,10 @@ test("files a flight from four numbers, and counts the airports as landings", as
   const start = Number(await tachStart.inputValue());
 
   await main.getByLabel("Tach end", { exact: true }).fill(String(start + 1.2));
-  // Three landings at two fields — the count comes off the LIST, and the
-  // repeat is counted rather than collapsed.
-  await main.getByLabel("Landed at", { exact: true }).fill("KTOA, KSMO, KTOA");
-  await expect(main.getByText("3 landings · ends at KTOA")).toBeVisible();
+  // Two landings — the count comes off the LIST. The box shows the KTOA
+  // departure fixed in front, so it isn't typed.
+  await main.getByLabel("Landed at", { exact: true }).fill("KSMO, KTOA");
+  await expect(main.getByText("2 landings · ends at KTOA")).toBeVisible();
 
   // Read the id off the POST rather than off "the newest flight" — see the
   // incomplete test below. `?limit=1` hands back whichever the list sorts
@@ -56,14 +56,17 @@ test("files a flight from four numbers, and counts the airports as landings", as
     arrival: string | null;
     route: string | null;
     landingAirports: string[];
+    landingFeeCents: number | null;
     tachEnd: number | null;
     filedAt: string | null;
   };
-  expect(flight.landings).toBe(3);
+  expect(flight.landings).toBe(2);
   expect(flight.arrival).toBe("KTOA");
   expect(flight.route).toBe("KTOA → KSMO → KTOA");
   // …and the list itself is kept, for the landings-by-airport report.
-  expect(flight.landingAirports).toEqual(["KTOA", "KSMO", "KTOA"]);
+  expect(flight.landingAirports).toEqual(["KSMO", "KTOA"]);
+  // One fee per landing at a field with one: KTOA's $6, KSMO has none.
+  expect(flight.landingFeeCents).toBe(600);
   expect(flight.filedAt).not.toBeNull();
 });
 
@@ -176,6 +179,7 @@ test("the card toggle is visible up front and decides the reimbursement", async 
   await expect(toggle).toHaveAttribute("aria-checked", "true");
 
   await expect(main.getByLabel("Tach start", { exact: true })).not.toHaveValue("");
+  await main.getByLabel("Landed at", { exact: true }).fill("KTOA");
   // No tach end is typed here, so File asks first — this test is about the
   // card toggle, so it answers "File anyway".
   await main.getByRole("button", { name: "File", exact: true }).click();
@@ -281,4 +285,21 @@ test("on a computer, File sits at the right of the form", async ({ page }) => {
   // Flush right, and a button's width rather than the column's.
   expect(Math.abs(box.x + box.width - edges.right)).toBeLessThan(2);
   expect(box.width).toBeLessThan((edges.right - edges.left) / 3);
+});
+
+// "Landed at" is required (Dylan, 2026-12-07): the landings report counts only
+// what pilots log. Starred, and File refuses an empty line before it asks
+// anything else.
+test("File refuses an entry with no airport landed at", async ({ page }) => {
+  const main = page.getByRole("main");
+  const file = main.getByRole("button", { name: "File", exact: true });
+  await expect(file).toBeVisible({ timeout: 60_000 });
+  await expect(main.getByLabel("Landed at", { exact: true })).toHaveAttribute(
+    "aria-required",
+    "true"
+  );
+  await expect(main.getByText("All airports landed at, 1 minimum")).toBeVisible();
+  await file.click();
+  await expect(main.getByText("Add at least one airport you landed at.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });

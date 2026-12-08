@@ -270,16 +270,17 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
 `log` · `reservations` · `members` ·
 `finances` (every month in one scroll, sticky month headers carrying "Mark
 all paid" for officers, older months lazy-loaded off an IntersectionObserver
-on `#app-scroll`; views Mine / Club (by person) — each card headed by that member's UNPAID figure, the same number as their Mine view, with a "+" on each month's
-header / Club (by month); an Everything/Outstanding switch beside the view
-switch filters all three (Everything by default); the club summary's member
+on `#app-scroll`; views Me / Club (one list per month across members, a "+" on each month's
+header; Club (by person) was removed 2026-12-07 as "the same thing"); an Everything/Outstanding switch beside the view
+switch filters both (Everything by default); the club summary's member
 chips narrow the club views to one member, server-side, with a loader while
 it lands. Paid turns a row green and Void strikes it through, both on the
 spot; only Delete confirms. Lines are a TABLE from `sm` up and a
 stacked LIST below it — one or the other via `useIsWide`, never both in the
-DOM. Money is added through ONE "+" — a dashed panel on a desktop, a
-floating corner button like Reservations' on a phone or tablet
-(`TOUCH_LAYOUT` in components/useMediaQuery.ts, never both in the DOM) →
+DOM. Money is added through ONE "+" ("Add transaction") — the floating
+`components/common/AddFab.tsx`, bottom-LEFT on every device (Dylan,
+2026-12-07; Reservations' "New reservation" and the log's "Add flight" are the
+same button, and none of the three pages has a header add button any more) →
 `components/finances/AddMoneyModal.tsx`: a member gets Reimburse (their own
 claim) / Charge members (charge or split with anyone, lands at once —
 `finance:charge`, Dylan 2026-11-22); an officer gets Reimburse / Charge members / Club funds /
@@ -374,18 +375,18 @@ so in a line above the card, and prefills the start meters the same way Quick
 Log does: where the last FILED flight left the airplane first (the higher of
 `lastTach` and the newest filed flight's end, `lastFiledReading`, so a
 close-out from the log counts), then the session's own columns, then today's
-preflight. The start boxes
-may be left EMPTY — a row with an end and no start is a real record of a flight
-— and only the tach END is required to file. The turn-off
+preflight. There are NO meter boxes on this form (Dylan, 2026-12-07: "that
+information can already be found in Shutdown"): the turn-off card's
+`shutdown.tach` item IS the end readings, the chosen start is shown as a hint
+under its Tach box ("Start 1592.31 · from the last filed flight · 1.2 hr"), and
+a wrong start is corrected from the log entry. Only the tach END is required to
+file (a flight with no start at all is filed from Quick Log). The turn-off
 checkout is the TOP of `postflight`, rendered by the same `CheckoutList` the
 other two use — no wrapper card, no heading of its own — and the form's own
-groups (Meter readings, The flight, Servicing, Squawks) carry on the SAME
+groups (The flight, Servicing, Squawks) carry on the SAME
 numbered accordion beneath it through `CollapsibleSection`. One piece of state
 owns the whole run (`CheckoutList`'s `openSectionId`/`onOpenSection`), so "one
-section open at a time" is true of the PAGE rather than true twice over — which
-does mean the meters and the shutdown card can't be on screen together, and
-that's fine: you write the reading on the shutdown item at the airplane and find
-it already in the meter box when you reach it. That page AUTOSAVES too (device
+section open at a time" is true of the PAGE rather than true twice over. That page AUTOSAVES too (device
 only — see `lib/postflightDraft.ts`), and its draft bar rides in the sticky
 strip's `status` slot exactly as the checkout pages' does.
 `layout.tsx` = pre-hydration theme script + Vercel Analytics + `AppShell`
@@ -463,7 +464,8 @@ owns the only splash in the app.
   rule's months since the earliest rule started (`ensureRecurringChargesFor`,
   one createMany) — a running balance over months nobody opened would
   otherwise be missing their dues — and returns the `summary`: each member's
-  outstanding across ALL months (member lines only) and `paidCents`, the
+  outstanding across ALL months (member lines only; club-wide, every club
+  member is listed even at $0.00, Dylan 2026-12-07) and `paidCents`, the
   club's WORTH: paid member lines plus every standing club line
   (`balanceContribution`). There is NO running balance column — the headline
   is the balance. "Club balance" is `paidCents`, with what members still owe
@@ -487,16 +489,27 @@ owns the only splash in the app.
   `finances/charges/paid` (POST `{ ids }`, `finance:manage`) — the month
   header's "Mark all paid"; skips voided and already-paid lines and returns
   every named line as it now stands. · `finances/charges/[id]`
-  (PATCH to void/restore/amend, or `{ paid }` to tick a line off as settled;
+  (PATCH to void/restore, `{ paid }` to tick a line off as settled, or the
+  row's pencil — Edit — amending `amountDollars`/`description`/`incurredOn`
+  (moves `period`; a dues/payback line stays in its month)/`paidOn`, rules in
+  `lib/chargeEdit.ts`;
   DELETE on ANY line — hand-entered ones removed, derived ones tombstoned.
   On the page, Paid/Unpay/Void/Restore and a month's Mark all paid happen ON
   THE SPOT, drawn first and put back if the server refuses; Delete is the only
   action behind a `ConfirmModal`).
+- `finances/balance` (POST `{ balanceDollars }`, `finance:manage`) — the club
+  balance's "Change" (Dylan, 2026-12-07): the officer types what the bank
+  holds and the route writes ONE club line for the difference
+  (`balanceAdjustment` in lib/finance.ts, from `clubBalanceCents` in
+  lib/ledger.ts — the same sum the ledger's summary reads), described "Club
+  balance set to $X (was $Y)". The balance stays a sum of the books, so later
+  lines move from the new figure, and voiding that line undoes the reset.
 - `finances/invoices` (GET `?scope=YYYY-MM|all` = the preview, POST
   `{ scope, memberIds? }` = send; both `finance:manage`, both built by
   `prepareInvoices` in `lib/invoiceRun.ts` so the window shows exactly what
-  goes out). Materialises the month's dues first, skips members with nothing
-  in scope or no address (and says so), sends one Resend batch, records an
+  goes out). Materialises the month's dues first, sends EVERY club member one —
+  a $0.00 statement says "Nothing due" (Dylan, 2026-12-07) — skipping only a
+  member with no address (and says so), sends one Resend batch, records an
   `InvoiceSend` per email that went. 503 with the reason when `emailStatus()`
   says email isn't set up. The button lives on the club summary card
   (`BalanceSummary`'s `onSendInvoices`), and the window confirms before it
@@ -696,17 +709,29 @@ owns the only splash in the app.
   the count and the default arrival. Repeats are counted every time (six
   circuits is KTOA six times), any sane separator is accepted, and an empty box
   is a gap rather than a zero-landing claim. ✅tested
+  The box shows a fixed "KTOA →" in front (`Input`'s `prefix`, `START_AIRPORT`,
+  Dylan 2026-12-07): every flight starts at KTOA, so the line is LANDINGS ONLY
+  and "KTOA, KTOA, KTOA" is three circuits; `route` is written out from that
+  departure. Only an OLD typed route drops its leading KTOA as the departure
+  (`withoutDeparture`, read by `landingsOf`; "KTOA -> KTOA" there is one).
+  REQUIRED on the three filing forms (Quick Log, post-flight, Add flight —
+  Dylan, 2026-12-07): `requiredLandingAirportsError` refuses an empty line,
+  the hint reads `LANDED_AT_HINT`, and the field carries a red "*" (`required`
+  on `Input`/`DateTimeField`, aria-hidden so labels still match exactly). The
+  edit modal leaves it optional for old entries; the API doesn't enforce it.
 - `landingReport.ts` — the club's landings by airport, month by month, for
-  claiming landing fees back (Dylan, 2026-11-22). `landingsOf` reads a flight's
-  list; an entry without one is counted at its arrival, else the airplane's
-  `homeBase`, else "Not recorded", and flagged ASSUMED rather than silently
-  placed. Fees go to the field the flight ended at. Served club-wide by
+  claiming landing fees back (Dylan, 2026-11-22). `landingsOf` counts only
+  what a pilot LOGGED (Dylan, 2026-12-07: no "assumed"): the Landed-at list,
+  else the old typed route read as one ("the same thing as landed at"); a
+  flight with neither adds nothing. The forms have NO Route box any more: the
+  Landed at line fills `route` (`landedAtRoute` in LandedAtInput). Fees go to the last field
+  landed at ("Not recorded" when none). Served club-wide by
   `GET /api/reports/landings?months=N` (any member; default 12, max 120; filed
   flights only), drawn by `LandingsByAirport`, a pop-up opened from the log's
   Club-view "Landings / month" tile (the one tile that's a button, with a
-  chevron after its label; a bar per airport, assumed part lighter, month
-  picker, Export in the footer; fetched on first open) and exported by
-  `landingReportSheet` in `exports.ts`. ✅tested
+  chevron after its label; a bar per airport, month picker, Export in the
+  footer; fetched on first open) and exported by `landingReportSheet` in
+  `exports.ts`. ✅tested
 - `inflightReference.ts` — the card's takeoff/climb/cruise/descent phases and
   the KTOA (Zamperini Field, the club's home) frequency block, as read-only data. Deliberately NOT checkout items:
   nothing ticked in the air, nothing blocking a sign-off. The climb's Vx / Vy /
@@ -858,8 +883,9 @@ owns the only splash in the app.
   `landingFeeFor(airport, table)` / `landingFeeInputFor(airport, table)`;
   `feeTableFrom`, `airportCodeError`, `feeFromBody` are the rest. Only a DEFAULT — what the club bills is
   `Flight.landingFeeCents`, the figure the pilot left in the box, because rates
-  change and fees get waived. Per FLIGHT, not per landing: eight touch-and-goes
-  is one visit to one desk. ✅tested
+  change and fees get waived. Per LANDING (Dylan, 2026-12-07: two landings at
+  KTOA is $12): `landingFeesFor(codes, table)` adds each listed landing's fee;
+  Quick Log has no fee box and sends that figure itself. ✅tested
 - `ledger.ts` — the db half. `syncFlightCharges` rebuilds a flight's two derived
   lines on every file/correct (skipping any an officer has voided);
   `ensureRecurringCharges` materialises a month's dues AND paybacks, idempotent
@@ -1768,16 +1794,15 @@ hover: brushing past a control that changes a stored value shouldn't open it.
   a matrix over the three projects (`fail-fast: false`, its own Postgres service
   per leg, artifact names suffixed per leg), so they run in parallel and one
   shape failing still reports the others.
-- **The post-flight form's fields are behind an accordion now.** Meter
-  readings, The flight, Servicing and Squawks are `CollapsibleSection`s sharing
-  one open-at-a-time run with the turn-off card's sections, and a COLLAPSED
-  section renders no children at all — so `getByLabel("Tach end")` finds nothing
-  until its section is opened. `openPostflightSection(page, /The flight/)` and
-  `openMeters(page)` in `tests/e2e/helpers.ts` are the fix, and they are
-  idempotent because toggling an already-open section SHUT is the failure they
-  exist to prevent. Opening one section closes the others, which is why a spec
-  that types into the shutdown card and then reads the meter box has to re-open
-  the meters in between.
+- **The post-flight form's fields are behind an accordion now.** The flight,
+  Servicing and Squawks are `CollapsibleSection`s sharing one open-at-a-time
+  run with the turn-off card's sections, and a COLLAPSED section renders no
+  children at all — so a field finds nothing until its section is opened.
+  `openPostflightSection(page, /The flight/)` and `openMeters(page)` (which
+  opens Shutdown; the tach box is `shutdownTach(page)`, the start
+  `postflightTachStart(page)`) in `tests/e2e/helpers.ts` are the fix, and they
+  are idempotent because toggling an already-open section SHUT is the failure
+  they exist to prevent.
 - Two e2e traps specific to `CheckoutList`. A SECTION header's accessible name
   starts with its number badge and ends with its count ("3 Consumables … 0/6"),
   so `{ name: /^Consumables/ }` matches nothing and a bare `"Consumables"`

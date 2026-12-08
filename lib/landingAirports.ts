@@ -26,7 +26,7 @@ export interface LandingAirports {
   landings: number;
   /** Where the airplane ended up: the last code, or null if there are none. */
   arrival: string | null;
-  /** The whole run, written the way the flight log shows a route. */
+  /** The whole run from the KTOA departure, the way the log shows a route. */
   route: string | null;
 }
 
@@ -74,8 +74,38 @@ export function parseLandingAirports(input: string): LandingAirports {
     codes,
     landings: codes.length,
     arrival: codes.length ? codes[codes.length - 1] : null,
-    route: codes.length ? codes.join(" → ") : null,
+    // Written out from the departure, as the box shows it: "KTOA → KLGB → KTOA".
+    route: codes.length ? [START_AIRPORT, ...codes].join(" → ") : null,
   };
+}
+
+/**
+ * The club's field: every flight starts here (Dylan, 2026-12-07). The Landed at
+ * box shows it as a fixed "KTOA →" in front of what's typed, so the line is
+ * LANDINGS ONLY — "KTOA, KTOA, KTOA" after it is three circuits, never a
+ * departure plus two. That's the whole fix for the ambiguity.
+ */
+export const START_AIRPORT = "KTOA";
+
+/** KTOA, or the FAA three-letter form people also type. */
+function isStartAirport(code: string): boolean {
+  return code === START_AIRPORT || code === START_AIRPORT.slice(1);
+}
+
+/**
+ * An OLD typed route's landings, without the field it departed from.
+ *
+ * Only for the Route box the forms used to have, which was a whole trip
+ * starting where the flight left: "KTOA → KLGB → KTOA" there is two landings
+ * and "KTOA -> KTOA" is one (Dylan, 2026-12-07). A lone "KTOA" is kept: it
+ * can only be the one landing. Landed-at lists need none of this — the box's fixed "KTOA →"
+ * means everything in them is a landing.
+ */
+export function withoutDeparture(codes: string[]): string[] {
+  if (codes.length > 1 && isStartAirport(codes[0])) {
+    return codes.slice(1);
+  }
+  return codes;
 }
 
 /**
@@ -89,6 +119,26 @@ export function landingAirportsError(input: string): string | null {
   const bad = tokenize(input).find((token) => !IDENTIFIER.test(token));
   if (!bad) return null;
   return `"${bad}" doesn't look like an airport identifier — use codes like KTOA or L35, separated by commas.`;
+}
+
+/** The empty-box prompt every filing form shows under "Landed at". */
+export const LANDED_AT_HINT = "All airports landed at, 1 minimum";
+
+/**
+ * What stops a NEW flight being filed on its "Landed at" line, or null: an
+ * unreadable token (as above), or nothing at all. Dylan, 2026-12-07: the line
+ * is required — the landings report counts only what pilots log, so an empty
+ * box is a flight the club can't claim a landing fee back for. Kept apart from
+ * `landingAirportsError` because an empty box isn't wrong while you're still
+ * typing, and the edit modal still saves old entries that never had one.
+ */
+export function requiredLandingAirportsError(input: string): string | null {
+  const bad = landingAirportsError(input);
+  if (bad) return bad;
+  if (parseLandingAirports(input).codes.length === 0) {
+    return "Add at least one airport you landed at.";
+  }
+  return null;
 }
 
 /**

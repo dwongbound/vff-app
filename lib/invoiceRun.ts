@@ -9,7 +9,7 @@ import { prisma } from "./prisma";
 export interface PreparedInvoice {
   member: { id: string; name: string; email: string | null };
   address: string | null;
-  invoice: Invoice | null;
+  invoice: Invoice;
   skipReason: string | null;
   lastSentAt: Date | null;
 }
@@ -89,13 +89,9 @@ export async function prepareInvoices(opts: {
       financesUrl: opts.financesUrl,
     });
     const address = invoiceAddress(m);
-    const skipReason = !invoice
-      ? scope === "all"
-        ? "Nothing unpaid"
-        : "Nothing this month"
-      : !address
-        ? "No email address on their account"
-        : null;
+    // A member with nothing in scope still gets a $0.00 statement; only a
+    // missing address stops one.
+    const skipReason = !address ? "No email address on their account" : null;
     return {
       member: { id: m.id, name: m.name, email: m.email },
       address,

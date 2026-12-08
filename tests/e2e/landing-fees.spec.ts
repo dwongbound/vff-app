@@ -49,6 +49,19 @@ test("the fee fills itself in from where you landed, and clears again", async ({
   await expect(fee).toHaveValue("6.00");
 });
 
+// Dylan, 2026-12-07: per LANDING — two landings at KTOA is $12.
+test("the fee is the usual fee for every landing listed", async ({ page }) => {
+  await gotoTab(page, "/postflight", "Post-flight");
+  await openPostflightSection(page, /The flight/);
+  const main = page.getByRole("main");
+  const fee = main.getByLabel("Landing fee");
+
+  await main.getByLabel("Landed at", { exact: true }).fill("KTOA, KTOA");
+  await expect(fee).toHaveValue("12.00");
+  await main.getByLabel("Landed at", { exact: true }).fill("KLGB, KTOA");
+  await expect(fee).toHaveValue("6.00");
+});
+
 test("a fee the pilot types over is the one that gets billed", async ({ page }) => {
   await gotoTab(page, "/postflight", "Post-flight");
   await openPostflightSection(page, /The flight/);

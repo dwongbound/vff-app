@@ -1155,7 +1155,7 @@ const TURNOFF_SECTIONS: CheckoutSection[] = [
           },
         ],
         label: "Tach & Hobbs — record time in flight log",
-        why: "The tach is what bills, and what the next pilot's start reading is checked against. Read both before you get out — they go straight into the log entry you're filling in right now, so the meter card below fills itself.",
+        why: "The tach is what bills, and what the next pilot's start reading is checked against. Read both before you get out — they ARE the end readings of the log entry you're filing right now.",
       },
       {
         id: "shutdown.master",

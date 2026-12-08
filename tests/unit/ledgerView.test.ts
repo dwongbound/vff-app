@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  jumpTarget,
+  monthsToReach,
   CLUB_ACCOUNT,
   exportPeriods,
   monthsSpanned,
@@ -96,5 +98,28 @@ describe("statementsFor", () => {
     expect(statements.map((s) => s.member.name)).toEqual(["Club", "Alex", "Robin"]);
     expect(statements[1].charges).toHaveLength(2);
     expect(statements[1].balanceCents).toBe(26_000);
+  });
+});
+
+describe("the month picker", () => {
+  it("reads nothing more when the month is already loaded", () => {
+    expect(monthsToReach("2026-10", "2026-11")).toBe(0);
+    expect(monthsToReach("2026-10", "2026-10")).toBe(0);
+    expect(monthsToReach(null, "2020-01")).toBe(0);
+  });
+
+  it("reads down to the month, plus one older neighbour", () => {
+    // Loaded down to October: September is one month, plus August.
+    expect(monthsToReach("2026-10", "2026-09")).toBe(2);
+    // Across a year boundary: Sep..Jan is 9 months, plus December.
+    expect(monthsToReach("2026-10", "2026-01")).toBe(10);
+  });
+
+  it("lands on the month, else the nearest older one shown", () => {
+    const shown = ["2026-12", "2026-11", "2026-08", "2026-07"];
+    expect(jumpTarget(shown, "2026-11")).toBe("2026-11");
+    expect(jumpTarget(shown, "2026-10")).toBe("2026-08");
+    expect(jumpTarget(shown, "2025-01")).toBe("2026-07");
+    expect(jumpTarget([], "2026-01")).toBeNull();
   });
 });

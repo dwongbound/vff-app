@@ -12,13 +12,9 @@
 //
 //   Mine               every member — your own lines. The privacy rule is the
 //                      API's, not a hidden button's.
-//   Club (by person)   Finance Officer / admin — each month, member by member.
-//   Club (by month)    the same lines as one list per month, across members,
-//                      opening on just what's OUTSTANDING: the officer's
-//                      to-chase list. Settled lines are a toggle away.
-//
-// The two club views read the same data, so flipping between them is free;
-// only crossing between Mine and Club goes back to the server.
+//   Club               Finance Officer / admin — every member's lines as one
+//                      list per month. (A by-person view sat beside it until
+//                      2026-12-07; Dylan: "it's the same thing".)
 //
 // Adding money is ONE "+" for everyone — a dashed panel at the top on a
 // desktop, a floating button in the corner on a phone or tablet: a member can
@@ -38,7 +34,7 @@ import {
   type ReactNode,
 } from "react";
 import Badge from "@/components/common/Badge";
-import { SM_UP, TOUCH_LAYOUT, useMediaQuery } from "@/components/useMediaQuery";
+import { SM_UP, useMediaQuery } from "@/components/useMediaQuery";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
 import ConfirmModal from "@/components/common/ConfirmModal";
@@ -54,13 +50,14 @@ import ExportFinancesModal from "@/components/finances/ExportFinancesModal";
 import SendInvoicesModal from "@/components/finances/SendInvoicesModal";
 import { notifyAircraftChanged, useAircraft } from "@/components/AircraftProvider";
 import Floating from "@/components/common/Floating";
+import AddFab, { AddFabSpacer } from "@/components/common/AddFab";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import { useMe } from "@/components/MeProvider";
 import { fetchJsonArray, fetchJsonObject, sendJson } from "@/lib/api";
 import { getAppScroller } from "@/lib/appScroll";
 import { formatDay } from "@/lib/dates";
-import { CLUB_ACCOUNT, statementsFor } from "@/lib/ledgerView";
+import { jumpTarget, monthsToReach } from "@/lib/ledgerView";
 import {
   CHARGE_KIND_LABELS,
   clubPosition,
@@ -72,6 +69,8 @@ import {
   isPayback,
   balanceContribution,
   owedContribution,
+  parseDollars,
+  periodsBetween,
   type ChargeKind,
   type Period,
 } from "@/lib/finance";
@@ -82,7 +81,6 @@ import type {
   ApiLedgerPage,
   ApiMember,
   ApiRecurringCharge,
-  ApiStatement,
   ApiUserSummary,
 } from "@/lib/types";
 
@@ -101,12 +99,11 @@ const KIND_TONES: Record<ChargeKind, "gray" | "indigo" | "green" | "amber"> = {
   REIMBURSEMENT: "green",
 };
 
-type View = "mine" | "person" | "month";
+type View = "mine" | "month";
 
 const VIEW_LABELS: Record<View, string> = {
   mine: "Me",
-  person: "Club (by person)",
-  month: "Club (by month)",
+  month: "Club",
 };
 
 /** How many months one scroll-triggered fetch brings in. */
@@ -118,7 +115,7 @@ const PAGE_MONTHS = 3;
  * and the undo is right there on the same row. Delete is the one that asks,
  * because it's the one you can't take back.
  */
-type LineAction = "paid" | "unpaid" | "void" | "restore" | "delete";
+type LineAction = "paid" | "unpaid" | "void" | "restore" | "edit" | "delete";
 
 interface Ledger {
   /** Which scope these months were read for — Mine, or the whole club. */
@@ -131,6 +128,9 @@ interface Ledger {
   paidCents: number;
   /** The member the MONTHS were narrowed to (club views), or null for all. */
   member: string | null;
+  /** The ledger's span — the month picker's options run newest to oldest. */
+  newestPeriod: Period;
+  oldestPeriod: Period;
 }
 
 
@@ -151,15 +151,12 @@ export default function FinancesPage() {
   const canClaim = me?.capabilities.includes("finance:claim-own") ?? false;
   // Any flying member may charge or split with others (lib/positions.ts).
   const canCharge = me?.capabilities.includes("finance:charge") ?? false;
-  // More than the claim on offer, so the way in says "Add money".
+  // More than the claim on offer, so the way in says "Add transaction".
   const addsMoney = canManage || canCharge;
 
   const [view, setView] = useState<View>("mine");
   const club = view !== "mine" && canReadAll;
   const wide = useIsWide();
-  // On a phone or tablet, adding money is a floating "+" in the corner, like
-  // Reservations' (Dylan, 2026-11-21); on a desktop it's the dashed panel.
-  const touch = useMediaQuery(TOUCH_LAYOUT, false);
   // One member's lines only — picked from the club summary's chips. Club
   // views only; the server does the narrowing, so every month shown (and
   // every month lazily loaded after it) is that member's.
@@ -183,10 +180,13 @@ export default function FinancesPage() {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [invoicesOpen, setInvoicesOpen] = useState(false);
+  const [balanceOpen, setBalanceOpen] = useState(false);
   // The line a delete has been asked for — the only confirmation on the page.
   const [deleting, setDeleting] = useState<ApiCharge | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  // The line the pencil opened, for correcting its amount, wording or dates.
+  const [editing, setEditing] = useState<ApiCharge | null>(null);
   // Lines with a write in flight: their buttons lock until it lands, so a
   // double tap can't send Paid twice or race a Paid against its own undo.
   const [inFlight, setInFlight] = useState<ReadonlySet<string>>(new Set());
@@ -229,6 +229,8 @@ export default function FinancesPage() {
         members: page.summary?.members ?? [],
         paidCents: page.summary?.paidCents ?? 0,
         member: filter,
+        newestPeriod: page.newestPeriod as Period,
+        oldestPeriod: page.oldestPeriod as Period,
       });
     },
     [club, filter]
@@ -238,8 +240,7 @@ export default function FinancesPage() {
     reload();
   }, [reload]);
 
-  // Pull down to re-read whichever view is on screen — Me, by person or by
-  // month, narrowed to a member or not — keeping every month already loaded,
+  // Pull down to re-read whichever view is on screen — Me or Club, narrowed to a member or not — keeping every month already loaded,
   // so the list doesn't collapse back to the top under the thumb that pulled.
   usePullToRefresh(() => reload(Math.max(PAGE_MONTHS, ledger?.months.length ?? 0)));
 
@@ -270,6 +271,59 @@ export default function FinancesPage() {
         : current
     );
   }, [ledger]);
+
+  // The month picker (Club by month only; Dylan, 2026-12-07). Choosing a
+  // month reads every month down to it in ONE request if it isn't loaded yet,
+  // then scrolls it to the top — or, since by month skips months with no
+  // lines, the nearest older month that has some. The picker always reads
+  // "Jump to month" again afterwards: it's a shortcut, not a filter, so the
+  // page itself opens exactly as before.
+  const [jumpTo, setJumpTo] = useState<Period | null>(null);
+  const jump = useCallback(
+    async (target: Period) => {
+      if (!ledger) return;
+      const count = monthsToReach(ledger.nextBefore as Period | null, target);
+      if (count > 0 && !loadingMoreRef.current) {
+        loadingMoreRef.current = true;
+        setLoadingMore(true);
+        const gen = generation.current;
+        const page = await fetchJsonObject<ApiLedgerPage>(
+          `/api/finances/ledger?before=${ledger.nextBefore}&months=${count}${
+            ledger.club ? "&all=1" : ""
+          }${ledger.member ? `&member=${encodeURIComponent(ledger.member)}` : ""}`
+        );
+        if (gen !== generation.current) return;
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+        if (!page) {
+          setToast(`Couldn't load ${formatPeriod(target)}. Try again.`);
+          return;
+        }
+        setLedger((cur) =>
+          cur
+            ? { ...cur, months: [...cur.months, ...page.months], nextBefore: page.nextBefore }
+            : cur
+        );
+      }
+      setJumpTo(target);
+    },
+    [ledger]
+  );
+
+  // Scroll once the month is on the page (after the read above has rendered).
+  useEffect(() => {
+    if (!jumpTo) return;
+    const sections = Array.from(
+      document.querySelectorAll<HTMLElement>("main section[data-period]")
+    );
+    const landing = jumpTarget(
+      sections.map((el) => el.dataset.period as Period),
+      jumpTo
+    );
+    const el = sections.find((x) => x.dataset.period === landing);
+    el?.scrollIntoView({ block: "start" });
+    setJumpTo(null);
+  }, [jumpTo, ledger]);
 
   // Lazy loading: a sentinel under the last month, watched against the app's
   // one scroller (the window never scrolls — see lib/appScroll.ts). Visibility
@@ -352,7 +406,7 @@ export default function FinancesPage() {
   }
 
   /** The line as it will stand once `action` lands — drawn before it does. */
-  function predicted(charge: ApiCharge, action: Exclude<LineAction, "delete">): ApiCharge {
+  function predicted(charge: ApiCharge, action: Exclude<LineAction, "delete" | "edit">): ApiCharge {
     switch (action) {
       case "paid":
         return {
@@ -379,6 +433,10 @@ export default function FinancesPage() {
     if (action === "delete") {
       setDeleteError(null);
       setDeleting(charge);
+      return;
+    }
+    if (action === "edit") {
+      setEditing(charge);
       return;
     }
     if (inFlight.has(charge.id)) return;
@@ -487,12 +545,11 @@ export default function FinancesPage() {
             ARE the question the page is answering. */}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
           {canReadAll && (
-            // Full width on a phone, three equal segments — three labels of
-            // different lengths in a wrapping row was what crammed the header.
+            // Full width on a phone, two equal segments.
             <div
               role="group"
               aria-label="Whose books"
-              className="grid grid-cols-3 rounded-lg border border-gray-200 p-0.5 dark:border-gray-700 sm:flex"
+              className="grid grid-cols-2 rounded-lg border border-gray-200 p-0.5 dark:border-gray-700 sm:flex"
             >
               {(Object.keys(VIEW_LABELS) as View[]).map((v) => (
                 <button
@@ -543,11 +600,8 @@ export default function FinancesPage() {
             selected={filter}
             onSelect={(id) => setMemberFilter((cur) => (cur === id ? null : id))}
             onSendInvoices={canManage ? () => setInvoicesOpen(true) : undefined}
+            onChangeBalance={canManage ? () => setBalanceOpen(true) : undefined}
           />
-
-          {(addsMoney || canClaim) && !touch && (
-            <AddPanel officer={addsMoney} onOpen={() => setAddFor(currentPeriod())} />
-          )}
 
           {filter && (
             <div className="flex items-center gap-2 text-sm">
@@ -570,6 +624,27 @@ export default function FinancesPage() {
             </div>
           ) : (
             <>
+          {current.club && view === "month" && (
+            <div className="flex justify-end">
+              <div className="w-full sm:w-56">
+                <Select
+                  label="Jump to month"
+                  hideLabel
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) jump(e.target.value as Period);
+                  }}
+                >
+                  <option value="">Jump to month</option>
+                  {periodsBetween(current.newestPeriod, current.oldestPeriod).map((p) => (
+                    <option key={p} value={p}>
+                      {formatPeriod(p)}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+          )}
           <MonthList
               view={current.club ? view : "mine"}
               months={months}
@@ -605,6 +680,21 @@ export default function FinancesPage() {
         </>
       )}
 
+      {editing && (
+        <EditLineModal
+          charge={editing}
+          onSaved={async (after) => {
+            const before = editing;
+            setEditing(null);
+            // A new date can move the line to another month; the cheapest
+            // honest redraw of that is reading the loaded months again.
+            if (after.period !== before.period) await reloadLoaded();
+            else applyChange(before, after);
+          }}
+          onClose={() => setEditing(null)}
+        />
+      )}
+
       {deleting && (
         <DeleteLineModal
           charge={deleting}
@@ -616,10 +706,12 @@ export default function FinancesPage() {
       )}
 
       {/* In <body>, not here: see Floating — <main> moves during a pull. */}
-      {(addsMoney || canClaim) && touch && ledger && (
-        <Floating>
-          <AddFab officer={addsMoney} onOpen={() => setAddFor(currentPeriod())} />
-        </Floating>
+      {(addsMoney || canClaim) && <AddFabSpacer />}
+      {(addsMoney || canClaim) && ledger && (
+        <AddFab
+          label={addsMoney ? "Add transaction" : "Claim reimbursement"}
+          onClick={() => setAddFor(currentPeriod())}
+        />
       )}
 
       {/* In <body>, not here: see Floating — <main> moves during a pull. */}
@@ -640,6 +732,8 @@ export default function FinancesPage() {
           canCharge={canCharge}
           me={{ id: me.id, name: me.name }}
           period={addFor}
+          // A member filtered on the Club view is who the charge is for.
+          presetMemberIds={filter ? [filter] : []}
           onClose={() => setAddFor(null)}
           onSaved={async () => {
             setAddFor(null);
@@ -653,6 +747,17 @@ export default function FinancesPage() {
       )}
 
       {invoicesOpen && <SendInvoicesModal onClose={() => setInvoicesOpen(false)} />}
+
+      {balanceOpen && current && (
+        <SetBalanceModal
+          currentCents={current.paidCents}
+          onClose={() => setBalanceOpen(false)}
+          onSaved={async () => {
+            setBalanceOpen(false);
+            await reloadLoaded();
+          }}
+        />
+      )}
 
       {exportOpen && current && (
         <ExportFinancesModal club={current.club} onClose={() => setExportOpen(false)} />
@@ -690,60 +795,7 @@ function filterName(
   return members.find((m) => m.member.id === id)?.member.name ?? "one member";
 }
 
-/**
- * The phone and tablet way in to adding money: the same floating "+" as the
- * Reservations page, above the bottom pill on a phone and in the corner on a
- * tablet (no pill there). Drawn, not typed, for the same reason as that one:
- * a "+" glyph sits above the disc's centre.
- */
-function AddFab({ officer, onOpen }: { officer: boolean; onOpen: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={officer ? "Add money" : "Claim reimbursement"}
-      className="fixed right-5 bottom-26 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-indigo-600 text-white shadow-lg transition active:scale-95 md:right-6 md:bottom-6"
-    >
-      <svg
-        viewBox="0 0 24 24"
-        width="26"
-        height="26"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        aria-hidden
-      >
-        <path d="M12 5v14M5 12h14" />
-      </svg>
-    </button>
-  );
-}
 
-/**
- * The desktop way in to adding money: a dashed "+" panel, the shape that says
- * "something goes here" rather than "here is a setting". Everyone with a
- * statement sees it; what it opens depends on who you are.
- */
-function AddPanel({ officer, onOpen }: { officer: boolean; onOpen: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={officer ? "Add money" : "Claim reimbursement"}
-      className="group flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-300 px-4 py-2 text-gray-500 transition-colors hover:border-indigo-400 hover:bg-indigo-50/50 hover:text-indigo-700 focus-visible:border-indigo-500 focus-visible:outline-none dark:border-gray-600 dark:text-gray-400 dark:hover:border-indigo-500 dark:hover:bg-indigo-900/10 dark:hover:text-indigo-300"
-    >
-      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-100 transition-colors group-hover:bg-indigo-100 dark:bg-gray-700/60 dark:group-hover:bg-indigo-900/40">
-        <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden className="h-4 w-4">
-          <path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z" />
-        </svg>
-      </span>
-      <span className="text-sm font-medium">
-        {officer ? "Add money" : "Claim reimbursement"}
-      </span>
-    </button>
-  );
-}
 
 
 /**
@@ -768,6 +820,7 @@ function BalanceSummary({
   selected = null,
   onSelect,
   onSendInvoices,
+  onChangeBalance,
 }: {
   club: boolean;
   members: { member: ApiUserSummary; outstandingCents: number }[];
@@ -782,6 +835,12 @@ function BalanceSummary({
    * next thing that question leads to. Absent for a read-only club viewer.
    */
   onSendInvoices?: () => void;
+  /**
+   * The Finance Officer's "Change" under the club balance: type what the bank
+   * holds and the books are brought to it (`SetBalanceModal`). Absent for
+   * anyone else.
+   */
+  onChangeBalance?: () => void;
 }) {
   if (!club) {
     let tone: "owe" | "owed" | "settled" = "settled";
@@ -828,9 +887,11 @@ function BalanceSummary({
   const { owedToClubCents, owedByClubCents } = clubPosition(
     members.map((m) => m.outstandingCents)
   );
-  const owing = members
-    .filter((m) => m.outstandingCents !== 0)
-    .sort((a, b) => b.outstandingCents - a.outstandingCents);
+  // Every member is listed, $0.00 included (Dylan, 2026-12-07): who owes
+  // what first, then the settled, then those the club owes, by name within.
+  const owing = [...members].sort(
+    (a, b) => b.outstandingCents - a.outstandingCents || a.member.name.localeCompare(b.member.name)
+  );
   // The balance is money that has MOVED: a paid member charge adds, a paid
   // credit subtracts, a club line (no member) counts at once, and an unpaid
   // member line changes nothing until it's met. What members still owe, or
@@ -853,6 +914,20 @@ function BalanceSummary({
           aside={unsettledNote(unsettled)}
           hint="paid only"
           strong
+          action={
+            onChangeBalance && (
+              <button
+                type="button"
+                onClick={onChangeBalance}
+                aria-label="Change club balance"
+                // 44px to the touch, the size of the label to the eye: the padding is
+                // taken back by the negative margin, so the row keeps its height.
+                className="-my-3.5 -mr-2 px-2 py-3.5 text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                Change
+              </button>
+            )
+          }
         />
       </div>
       {owing.length > 0 && (
@@ -931,9 +1006,12 @@ function Figure({
   hint,
   green = false,
   strong = false,
+  action,
 }: {
   label: string;
   cents: number;
+  /** A small control beside the label — the club balance's "Change". */
+  action?: ReactNode;
   /** A bracketed note on the same line as the figure — "(missing $40.00)". */
   aside?: string;
   hint?: string;
@@ -942,7 +1020,10 @@ function Figure({
 }) {
   return (
     <div className={strong ? "rounded-lg bg-indigo-50 px-2 py-1 dark:bg-indigo-900/20" : ""}>
-      <h2 className="text-xs text-gray-500 dark:text-gray-400">{label}</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-xs text-gray-500 dark:text-gray-400">{label}</h2>
+        {action}
+      </div>
       {/* Wraps rather than overflowing: the bracket sits beside the figure
           when the column has room and drops under it when it doesn't — a
           four-figure balance plus "(missing $2,713.12)" is wider than half a
@@ -1011,13 +1092,13 @@ function MonthList({
                   Mark all paid
                 </Button>
               )}
-              {view === "person" && (
+              {view === "month" && (
                 <Button
                   size="sm"
                   variant="secondary"
                   onClick={() => onAdd(m.period)}
-                  aria-label={`Add money in ${formatPeriod(m.period)}`}
-                  title={`Add money in ${formatPeriod(m.period)}`}
+                  aria-label={`Add transaction in ${formatPeriod(m.period)}`}
+                  title={`Add transaction in ${formatPeriod(m.period)}`}
                 >
                   +
                 </Button>
@@ -1033,9 +1114,8 @@ function MonthList({
 
   // What each month shows under the filter. "Unpaid" drops settled lines
   // AND the months left with none — a run of "nothing outstanding" headers is
-  // noise. "All" keeps every month in Me and by person (an empty month
-  // is an answer: nothing was billed), while by month — the cross-member list
-  // — still skips months with no lines at all.
+  // noise. "All" keeps every month in Me (an empty month is an
+  // answer: nothing was billed), while Club still skips months with no lines.
   const shown = months
     .map((m) => ({
       ...m,
@@ -1059,7 +1139,11 @@ function MonthList({
     return (
       <>
         {shown.map((m) => (
-          <section key={m.period} aria-label={formatPeriod(m.period)}>
+          <section
+            key={m.period}
+            aria-label={formatPeriod(m.period)}
+            data-period={m.period}
+          >
             {header(m)}
             <Card>
               <ChargeLines
@@ -1084,24 +1168,6 @@ function MonthList({
             <p className="px-1 text-sm text-gray-500 dark:text-gray-400">
               No charges.
             </p>
-          ) : view === "person" ? (
-            statementsFor(m.lines, m.period).map((statement) => (
-              <Card key={statement.member.id} className="space-y-2">
-                <div className="flex items-baseline justify-between gap-3">
-                  <h3 className="text-sm font-semibold">
-                    {statement.member === CLUB_ACCOUNT
-                      ? "Club"
-                      : statement.member.name}
-                  </h3>
-                  <PersonFigure statement={statement} />
-                </div>
-                <ChargeLines
-                  caption={`${statement.member.name}'s charges for ${formatPeriod(m.period)}`}
-                  charges={statement.charges}
-                  {...lineProps}
-                />
-              </Card>
-            ))
           ) : (
             <Card>
               <ChargeLines
@@ -1117,30 +1183,6 @@ function MonthList({
   );
 }
 
-/**
- * The figure in a by-person card's header. A member's card shows what they
- * still OWE for the month, the same "unpaid" figure as the month header and
- * their own Mine view, so the two screens agree; a paid line no longer counts
- * in it. The club's own card has nothing to owe, so it shows the month's net.
- */
-function PersonFigure({ statement }: { statement: ApiStatement }) {
-  if (statement.member === CLUB_ACCOUNT) {
-    return (
-      <span className={`tabular text-sm font-semibold ${figureTone(statement.balanceCents)}`}>
-        {formatMoney(statement.balanceCents)}
-      </span>
-    );
-  }
-  const unpaid = statement.charges.reduce((sum, c) => sum + owedContribution(c), 0);
-  return (
-    <span className="text-xs text-gray-500 dark:text-gray-400">
-      <span className={`tabular text-sm font-semibold ${figureTone(unpaid)}`}>
-        {formatMoney(unpaid)}
-      </span>{" "}
-      unpaid
-    </span>
-  );
-}
 
 function MonthHeader({
   period,
@@ -1436,7 +1478,8 @@ function amountTone(charge: ApiCharge): string {
  *             not both — unpay first if it should never have stood).
  *   voided  — Restore is the undo; Paid is greyed out.
  *
- * Only the trash can asks first — it's the one action with no undo.
+ * The pencil opens Edit (amount, wording, date, paid date). Only the trash
+ * can asks first — it's the one action with no undo.
  */
 function LineActions({
   charge,
@@ -1492,6 +1535,16 @@ function LineActions({
       )}
       <button
         type="button"
+        onClick={() => onAction("edit", charge)}
+        disabled={busy}
+        aria-label="Edit"
+        title="Edit"
+        className="rounded-lg p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+      >
+        <PencilIcon />
+      </button>
+      <button
+        type="button"
         onClick={() => onAction("delete", charge)}
         disabled={busy}
         aria-label="Delete"
@@ -1501,6 +1554,129 @@ function LineActions({
         <TrashIcon />
       </button>
     </div>
+  );
+}
+
+function PencilIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-4 w-4">
+      <path d="M2.695 14.763l-1.262 3.154a.5.5 0 0 0 .65.65l3.155-1.262a4 4 0 0 0 1.343-.885L17.5 5.5a2.121 2.121 0 0 0-3-3L3.58 13.42a4 4 0 0 0-.885 1.343Z" />
+    </svg>
+  );
+}
+
+/** A stored instant as the date box's "YYYY-MM-DD", on the club's calendar. */
+function dateBoxValue(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/**
+ * The pencil: correct a line's amount, wording, date and — once it's paid —
+ * the day it was paid. The DIRECTION is a switch rather than a minus sign
+ * (a lost "-" would bill somebody instead of crediting them, the same reason
+ * the payback rule takes a flag). Changing the date to another month moves
+ * the line there; a monthly dues line is held to its own month by the server.
+ */
+function EditLineModal({
+  charge,
+  onSaved,
+  onClose,
+}: {
+  charge: ApiCharge;
+  onSaved: (after: ApiCharge) => void | Promise<void>;
+  onClose: () => void;
+}) {
+  const club = isClubLine(charge);
+  const paid = isPaid(charge);
+  const [description, setDescription] = useState(charge.description);
+  const [amount, setAmount] = useState((Math.abs(charge.amountCents) / 100).toFixed(2));
+  const [negative, setNegative] = useState(charge.amountCents < 0);
+  const [day, setDay] = useState(dateBoxValue(charge.incurredOn));
+  const [paidDay, setPaidDay] = useState(charge.paidAt ? dateBoxValue(charge.paidAt) : "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    const cents = parseDollars(amount);
+    if (!cents) {
+      setError("Enter an amount.");
+      return;
+    }
+    const signed = negative ? -Math.abs(cents) : Math.abs(cents);
+    // Only what changed, so an untouched field can't trip a rule it never
+    // meant to (a dues line's date, say).
+    const body: Record<string, unknown> = {};
+    if (description.trim() !== charge.description) body.description = description;
+    if (signed !== charge.amountCents) body.amountDollars = (signed / 100).toFixed(2);
+    if (day !== dateBoxValue(charge.incurredOn)) body.incurredOn = day;
+    if (paid && charge.paidAt && paidDay !== dateBoxValue(charge.paidAt)) body.paidOn = paidDay;
+    if (Object.keys(body).length === 0) {
+      onClose();
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    const result = await sendJson<ApiCharge>(`/api/finances/charges/${charge.id}`, "PATCH", body);
+    setBusy(false);
+    if (!result.ok || !result.data) {
+      setError(result.error ?? "Couldn't save that line.");
+      return;
+    }
+    await onSaved(result.data);
+  }
+
+  return (
+    <ConfirmModal
+      open
+      title="Edit line"
+      subtitle={charge.member?.name ?? "Club"}
+      confirmLabel="Save"
+      tone="primary"
+      busy={busy}
+      error={error}
+      onConfirm={save}
+      onCancel={onClose}
+    >
+      <div className="space-y-3">
+        <Input
+          label="What for"
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+        <Toggle
+          label="Direction"
+          checked={negative}
+          onChange={setNegative}
+          offLabel={club ? "Money in" : "Charge"}
+          onLabel={club ? "Money out" : "Credit"}
+        />
+        <div className="grid grid-cols-2 gap-3">
+          <MoneyInput label="Amount" value={amount} onChange={setAmount} placeholder="0.00" />
+          <Input
+            label="Date"
+            type="date"
+            value={day}
+            onChange={(e) => setDay(e.target.value)}
+          />
+        </div>
+        {paid && (
+          <Input
+            label="Paid on"
+            type="date"
+            value={paidDay}
+            onChange={(e) => setPaidDay(e.target.value)}
+          />
+        )}
+        {!isHandEntered(charge.kind) && (
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            This line is worked out from {REBUILT_FROM[charge.kind] ?? "its source"}; a later
+            change there writes it again.
+          </p>
+        )}
+      </div>
+    </ConfirmModal>
   );
 }
 
@@ -1566,6 +1742,65 @@ function DeleteLineModal({
         instead.
       </p>
       <p className="text-gray-500 dark:text-gray-400">This can&rsquo;t be undone.</p>
+    </ConfirmModal>
+  );
+}
+
+/**
+ * The Finance Officer sets the club balance to what the bank says. The server
+ * writes one club line for the difference (see /api/finances/balance), so the
+ * figure typed here becomes the starting point every later payment and club
+ * line moves from — and the reset stays on the books, where voiding it undoes
+ * it.
+ */
+function SetBalanceModal({
+  currentCents,
+  onClose,
+  onSaved,
+}: {
+  currentCents: number;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [value, setValue] = useState((currentCents / 100).toFixed(2));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  /** Send the new figure; the page reloads its books once it lands. */
+  async function save() {
+    if (parseDollars(value) === null) {
+      setError("Enter the club balance.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const result = await sendJson("/api/finances/balance", "POST", { balanceDollars: value });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error ?? "Couldn't set the balance.");
+      return;
+    }
+    await onSaved();
+  }
+
+  return (
+    <ConfirmModal
+      open
+      title="Set club balance"
+      subtitle={`Now ${formatMoney(currentCents)}`}
+      confirmLabel="Save"
+      tone="primary"
+      cancelLabel="Close"
+      busy={busy}
+      error={error}
+      onConfirm={save}
+      onCancel={onClose}
+    >
+      <MoneyInput label="Club balance" value={value} onChange={setValue} />
+      <p className="text-gray-500 dark:text-gray-400">
+        Payments and club lines from now on add to or take from this figure. The change is
+        kept as a club line, so voiding it undoes it.
+      </p>
     </ConfirmModal>
   );
 }

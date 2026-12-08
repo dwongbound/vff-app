@@ -599,3 +599,24 @@ export function clubPosition(memberOutstandingCents: number[]): {
   }
   return { owedToClubCents, owedByClubCents };
 }
+
+/**
+ * Setting the club balance (Finances › Club balance › Change, Dylan
+ * 2026-12-07): the officer types what the bank actually holds, and the books
+ * are brought to it by ONE club line for the difference. That line is the
+ * new starting point — every payment, credit and club line after it moves the
+ * balance from there, exactly as before — and it stays on the books as the
+ * record of who reset the figure, from what, and when. Null when the books
+ * already agree, since a $0.00 line records nothing.
+ */
+export function balanceAdjustment(
+  currentCents: number,
+  targetCents: number
+): { amountCents: number; description: string } | null {
+  const amountCents = targetCents - currentCents;
+  if (amountCents === 0) return null;
+  return {
+    amountCents,
+    description: `Club balance set to ${formatMoney(targetCents)} (was ${formatMoney(currentCents)})`,
+  };
+}

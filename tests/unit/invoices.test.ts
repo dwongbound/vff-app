@@ -7,7 +7,7 @@ import {
   scopeLabel,
   type InvoiceCharge,
 } from "@/lib/invoices";
-import { PAYBACK_INSTRUCTIONS, PAYMENT_INSTRUCTIONS, statementPdf, statementTotals } from "@/lib/invoicePdf";
+import { NOTHING_DUE_INSTRUCTIONS, PAYBACK_INSTRUCTIONS, PAYMENT_INSTRUCTIONS, statementPdf, statementTotals } from "@/lib/invoicePdf";
 
 function line(over: Partial<InvoiceCharge>): InvoiceCharge {
   return {
@@ -63,11 +63,20 @@ function pdfText(bytes: Uint8Array): string {
 }
 
 describe("invoiceFor", () => {
-  it("is null when the scope has nothing in it", () => {
-    expect(invoiceFor({ ...base, scope: "2026-10", charges: [line({})], balanceDueCents: 0 })).toBeNull();
-    expect(
-      invoiceFor({ ...base, scope: "all", charges: [line({ paidAt: "2026-09-30" })], balanceDueCents: 0 })
-    ).toBeNull();
+  it("still makes a $0.00 statement when the scope has nothing in it", () => {
+    const month = invoiceFor({ ...base, scope: "2026-10", charges: [line({})], balanceDueCents: 0 });
+    expect(month.amountDueCents).toBe(0);
+    expect(month.lineCount).toBe(0);
+    expect(month.text).toContain(NOTHING_DUE_INSTRUCTIONS);
+    expect(month.text).not.toContain(PAYMENT_INSTRUCTIONS);
+    expect(pdfText(month.attachment.content)).toContain("No lines on this statement.");
+    const all = invoiceFor({
+      ...base,
+      scope: "all",
+      charges: [line({ paidAt: "2026-09-30" })],
+      balanceDueCents: 0,
+    });
+    expect(all.amountDueCents).toBe(0);
   });
 
   it("puts the money in an attached PDF and none of it in the email", () => {
