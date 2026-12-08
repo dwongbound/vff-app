@@ -19,7 +19,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Badge from "@/components/common/Badge";
-import Button from "@/components/common/Button";
+import AddFab, { AddFabSpacer } from "@/components/common/AddFab";
 import Card from "@/components/common/Card";
 import ExportButton from "@/components/common/ExportButton";
 import InfoTip from "@/components/common/InfoTip";
@@ -267,9 +267,9 @@ function FlightLog() {
 
   return (
     <div className="space-y-4">
-      {/* Title, then one row of controls with "+ Add flight" pushed to its far
-          right — the page's one action, in the primary colour, where the thumb
-          ends up. From `sm` up the controls sit to the right of the title. */}
+      {/* Title, then one row of controls. Adding a flight is the floating "+"
+          (AddFab), not a header button. From `sm` up the controls sit to the
+          right of the title. */}
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-xl font-bold">Flight log</h1>
@@ -304,8 +304,8 @@ function FlightLog() {
             className="flex items-center gap-1 rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
           >
             <SortIcon order={order} />
-            {/* Icon only on a phone: the row already holds the switch, Export
-                and Add flight, and the label is in the aria-label anyway. */}
+            {/* Icon only on a phone: the row already holds the switch and
+                Export, and the label is in the aria-label anyway. */}
             <span className="hidden sm:inline">
               {order === "newest" ? "Newest first" : "Oldest first"}
             </span>
@@ -330,12 +330,6 @@ function FlightLog() {
               }),
             ]}
           />
-          <div className="ml-auto">
-            <Button size="sm" onClick={() => setAddOpen(true)}>
-              <span aria-hidden>+</span>
-              Add flight
-            </Button>
-          </div>
         </div>
       </header>
 
@@ -450,15 +444,8 @@ function FlightLog() {
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
             {asInstructor && filter === "mine"
               ? "Lessons you're named on as the instructor show up here once the pilot files them."
-              : "File one from the Post-flight tab after you fly — or add an older one by hand."}
+              : "File one from the Post-flight tab after you fly — or add an older one with the + button."}
           </p>
-          {!(asInstructor && filter === "mine") && (
-            <div className="mt-3">
-              <Button size="sm" variant="secondary" onClick={() => setAddOpen(true)}>
-                Add flight
-              </Button>
-            </div>
-          )}
         </div>
       ) : (
         <ul className="space-y-2">
@@ -598,6 +585,10 @@ function FlightLog() {
           the detail modal — and that row links through to the real sheet. */}
 
       <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
+
+      {/* The page's one action: add an older flight by hand (see AddFab). */}
+      <AddFab label="Add flight" onClick={() => setAddOpen(true)} />
+      <AddFabSpacer />
 
       <FlightEntryModal
         open={addOpen}

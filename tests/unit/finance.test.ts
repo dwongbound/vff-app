@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  balanceAdjustment,
   chargesForFlight,
   clubPosition,
   outstandingContribution,
@@ -503,5 +504,25 @@ describe("the all-months ledger", () => {
       owedByClubCents: 2000,
     });
     expect(clubPosition([])).toEqual({ owedToClubCents: 0, owedByClubCents: 0 });
+  });
+});
+
+describe("setting the club balance", () => {
+  it("writes the difference, in the right direction", () => {
+    expect(balanceAdjustment(100_00, 250_00)).toEqual({
+      amountCents: 150_00,
+      description: "Club balance set to $250.00 (was $100.00)",
+    });
+    expect(balanceAdjustment(250_00, 100_00)?.amountCents).toBe(-150_00);
+  });
+
+  it("writes nothing when the books already agree", () => {
+    expect(balanceAdjustment(4_321_00, 4_321_00)).toBeNull();
+  });
+
+  it("lands exactly on the figure typed, whatever the books said", () => {
+    const current = -12_34;
+    const adj = balanceAdjustment(current, 5_000_00)!;
+    expect(current + adj.amountCents).toBe(5_000_00);
   });
 });

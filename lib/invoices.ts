@@ -18,8 +18,9 @@
 // asks for none); the app's statement still shows them struck through for the
 // member who wants the history.
 //
-// An invoice with nothing on it is never sent: `invoiceFor` returns null, and
-// the route reports that member as skipped with the reason.
+// Every member in the club gets one, even with nothing on it (Dylan,
+// 2026-12-07): a $0.00 statement says "nothing due" and still goes out, so a
+// member never has to wonder whether they were forgotten.
 import { CLUB_NAME, CLUB_TIME_ZONE } from "./constants";
 import {
   CHARGE_KIND_LABELS,
@@ -95,16 +96,15 @@ export interface Invoice {
 }
 
 /**
- * Null = nothing to invoice in this scope, so nothing is sent.
+ * Never null: a scope with nothing in it is a $0.00 statement, still sent.
  *
  * The email itself carries NO money (Dylan, 2026-11-16): it says what's
  * attached, how to pay and where to ask, and the figures live in the PDF —
  * one document a member can file, forward or print, rather than a table
  * that every mail client lays out differently.
  */
-export function invoiceFor(input: InvoiceInput, issuedOn: Date = new Date()): Invoice | null {
+export function invoiceFor(input: InvoiceInput, issuedOn: Date = new Date()): Invoice {
   const lines = invoiceLines(input.scope, input.charges);
-  if (lines.length === 0) return null;
 
   const rows = lines.map((line) => ({
     date: shortDate(line.incurredOn),

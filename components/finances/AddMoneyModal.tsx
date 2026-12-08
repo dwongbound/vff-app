@@ -76,6 +76,7 @@ export default function AddMoneyModal({
   onClose,
   onSaved,
   onOpenRecurring,
+  presetMemberIds = [],
 }: {
   /** Holds `finance:manage` — gets every mode rather than just the claim. */
   officer: boolean;
@@ -87,6 +88,12 @@ export default function AddMoneyModal({
   onClose: () => void;
   onSaved: () => void;
   onOpenRecurring: () => void;
+  /**
+   * Who "Charge members" opens on: the members the Club view is narrowed to
+   * (Dylan, 2026-12-07 — a month's "+" with a member filtered defaults the
+   * charge to them). Empty = everyone.
+   */
+  presetMemberIds?: string[];
 }) {
   const [mode, setMode] = useState<Mode>(officer ? "charge" : "reimburse");
   const [roster, setRoster] = useState<ApiMember[] | null>(null);
@@ -121,8 +128,8 @@ export default function AddMoneyModal({
   const [reimburseFor, setReimburseFor] = useState(me.id);
   // Charge members: how the amount is read, and who it falls on.
   const [chargeMode, setChargeMode] = useState<"split" | "each">("split");
-  const [everyone, setEveryone] = useState(true);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [everyone, setEveryone] = useState(presetMemberIds.length === 0);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(presetMemberIds));
   // Club funds: which way the money moved.
   const [fundsIn, setFundsIn] = useState(true);
 

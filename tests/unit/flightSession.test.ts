@@ -21,7 +21,6 @@ import {
   sortFlightLog,
   startFromPreflight,
   startFromRunway,
-  endFollowsCard,
 } from "@/lib/flightSession";
 import {
   PREFLIGHT_CHECKOUT,
@@ -297,26 +296,6 @@ describe("sortFlightLog", () => {
 
   it("is an exact mirror between the two orders", () => {
     expect(sortFlightLog(log, "oldest")).toEqual([...sortFlightLog(log, "newest")].reverse());
-  });
-});
-
-describe("endFollowsCard", () => {
-  it("fills an untouched end box from the shutdown reading", () => {
-    expect(endFollowsCard(1556.2, "", false)).toBe(true);
-  });
-
-  it("refills a box the member typed in and then cleared", () => {
-    expect(endFollowsCard(1556.2, "", true)).toBe(true);
-  });
-
-  it("leaves a correction the member typed alone", () => {
-    expect(endFollowsCard(1556.2, "1556.4", true)).toBe(false);
-  });
-
-  it("does nothing until the card has a number, or when the box already agrees", () => {
-    expect(endFollowsCard(undefined, "", false)).toBe(false);
-    expect(endFollowsCard("1556.2", "", false)).toBe(false);
-    expect(endFollowsCard(1556.2, "1556.2", false)).toBe(false);
   });
 });
 

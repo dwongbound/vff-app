@@ -15,12 +15,27 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   hint?: ReactNode;
   /** Red validation message; replaces the hint while present. */
   error?: string | null;
+  /**
+   * Marks the field as one the form won't go without: a red "*" after the
+   * caption, and `aria-required` for screen readers. Deliberately NOT the
+   * native `required`, which would let the browser block a submit with its own
+   * bubble instead of the page's message.
+   */
+  required?: boolean;
+  /**
+   * Fixed text drawn inside the box before what's typed ("KTOA →" on the
+   * Landed at line). Not part of the value and can't be deleted; aria-hidden
+   * so it stays out of the field's accessible name.
+   */
+  prefix?: string;
 }
 
 export default function Input({
   label,
   hint,
   error,
+  required = false,
+  prefix,
   className = "",
   ...props
 }: InputProps) {
@@ -41,9 +56,26 @@ export default function Input({
       <label className="block">
         <span className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
           {label}
+          {/* aria-hidden keeps the star out of the field's accessible name,
+              so getByLabel("Landed at", { exact: true }) still finds it. */}
+          {required ? (
+            <span aria-hidden="true" className="ml-0.5 text-red-600 dark:text-red-400">
+              *
+            </span>
+          ) : null}
         </span>
+        <span className={prefix ? "relative block" : "contents"}>
+        {prefix ? (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500 dark:text-gray-400"
+          >
+            {prefix}
+          </span>
+        ) : null}
         <input
           aria-invalid={error ? true : undefined}
+          aria-required={required ? true : undefined}
           inputMode={inputMode}
           className={`w-full rounded-lg border bg-white px-3 py-2 text-sm
             focus:outline-none focus:ring-1
@@ -53,9 +85,10 @@ export default function Input({
               error
                 ? "border-red-500 focus:border-red-500 focus:ring-red-500"
                 : "border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-600"
-            } ${className}`}
+            } ${prefix ? "pl-18" : ""} ${className}`}
           {...props}
         />
+        </span>
       </label>
       {error ? (
         <p className="mt-1 text-xs text-red-600 dark:text-red-400">{error}</p>

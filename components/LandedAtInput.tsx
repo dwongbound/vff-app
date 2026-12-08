@@ -3,15 +3,18 @@
 // a Landings count (post-flight, add flight, edit flight). The Quick Log box
 // is the same idea with no count beside it.
 //
-// The line is optional. Filled in, it's what the club's landings-by-airport
-// report counts (the landing-fee reimbursement claim), and the form copies its
-// count into Landings and its last field into To, so the pilot types the
-// route once. Left empty, the count and To are whatever the pilot typed, and
-// the report counts those landings as "assumed" at the arrival field.
+// It's what the club's landings-by-airport report counts (the landing-fee
+// reimbursement claim), and the form copies its count into Landings and its
+// last field into To, so the pilot types the route once. REQUIRED on the forms
+// that file a new flight (`required`, checked with
+// `requiredLandingAirportsError` — Dylan, 2026-12-07); the edit modal leaves
+// it optional, since older entries never had one.
 import Input from "@/components/common/Input";
 import {
+  LANDED_AT_HINT,
   landingAirportsError,
   parseLandingAirports,
+  START_AIRPORT,
   type LandingAirports,
 } from "@/lib/landingAirports";
 
@@ -19,12 +22,15 @@ export default function LandedAtInput({
   value,
   onChange,
   hint,
+  required = false,
 }: {
   value: string;
   /** The new text, and what it parses to (null while it has a bad token). */
   onChange: (value: string, parsed: LandingAirports | null) => void;
   /** Shown while the box is empty, in place of the default. */
   hint?: string;
+  /** A filing form's line: starred, and the submit refuses an empty box. */
+  required?: boolean;
 }) {
   const error = landingAirportsError(value);
   const parsed = parseLandingAirports(value);
@@ -32,7 +38,7 @@ export default function LandedAtInput({
   /** The line under the box: an empty-box prompt, or the list counted back. */
   function hintText(): string {
     if (parsed.landings === 0) {
-      return hint ?? "Every field you landed at, in order — fills in Landings and To";
+      return hint ?? LANDED_AT_HINT;
     }
     const plural = parsed.landings === 1 ? "landing" : "landings";
     return `${parsed.landings} ${plural} · ends at ${parsed.arrival}`;
@@ -41,12 +47,17 @@ export default function LandedAtInput({
   return (
     <Input
       label="Landed at"
+      required={required}
       value={value}
       onChange={(e) => {
         const next = e.target.value;
         onChange(next, landingAirportsError(next) ? null : parseLandingAirports(next));
       }}
-      placeholder="KTOA, KSMO, KTOA"
+      // Every flight starts at KTOA, shown as a fixed "KTOA →" so the line is
+      // landings only: "KTOA, KTOA, KTOA" after it is three circuits, never a
+      // departure plus two (Dylan, 2026-12-07).
+      prefix={`${START_AIRPORT} →`}
+      placeholder="KLGB, KTOA"
       autoCapitalize="characters"
       autoCorrect="off"
       spellCheck={false}
@@ -65,4 +76,15 @@ export default function LandedAtInput({
 export function landedAtCodes(value: string): string[] {
   if (landingAirportsError(value)) return [];
   return parseLandingAirports(value).codes;
+}
+
+/**
+ * The line written out as a route from the KTOA departure ("KTOA → KCMA →
+ * KTOA" for a "KCMA, KTOA" line), or null. The forms
+ * have no separate Route box any more — Dylan, 2026-12-07: "that's the same
+ * thing as landed at" — so this is what fills the flight's `route` column.
+ */
+export function landedAtRoute(value: string): string | null {
+  if (landingAirportsError(value)) return null;
+  return parseLandingAirports(value).route;
 }

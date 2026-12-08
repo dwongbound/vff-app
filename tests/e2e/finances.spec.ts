@@ -10,8 +10,7 @@ import { clearOpenSessions, gotoTab, signIn } from "./helpers";
 // names, or that voiding leaves the trail behind instead of deleting it.
 //
 // The page is every month at once now — newest first, sticky month headers,
-// older months loaded as you scroll — with three views: Mine, Club (by
-// person) and Club (by month). Every change to a line (Paid, Void, the trash
+// older months loaded as you scroll — with two views: Me and Club. Every change to a line (Paid, Void, the trash
 // can, a month's "Mark all paid") happens ON THE SPOT except Delete, the one
 // action with no undo and the only one that asks first.
 // Money is added through ONE dashed "+" panel: a member can only claim a
@@ -76,7 +75,9 @@ function figureLine(page: Page, label: string) {
   return page
     .getByRole("main")
     .getByRole("heading", { name: label, exact: true })
-    .locator("xpath=following-sibling::p[1]");
+    // The heading shares a row with the figure's own control (the club
+    // balance's Change), so the figure is that row's next sibling.
+    .locator("xpath=ancestor::div[1]/following-sibling::p[1]");
 }
 
 /** The figure in the club summary card under the given label, in cents. */
@@ -97,9 +98,9 @@ async function unsettled(page: Page): Promise<number> {
   return match[1] === "owes" ? -cents : cents;
 }
 
-/** Open the dashed "+" panel's modal (officer label; a member's differs). */
-async function openAdd(page: Page, label = "Add money") {
-  await page.getByRole("main").getByRole("button", { name: label, exact: true }).click();
+/** Open the floating "+"'s modal (officer label; a member's differs). */
+async function openAdd(page: Page, label = "Add transaction") {
+  await page.getByRole("button", { name: label, exact: true }).click();
   const modal = page.getByRole("dialog");
   await expect(modal).toBeVisible();
   return modal;
@@ -136,7 +137,7 @@ async function ledgerLines(page: Page, all = false) {
   return lines;
 }
 
-async function openView(page: Page, view: "Me" | "Club (by person)" | "Club (by month)") {
+async function openView(page: Page, view: "Me" | "Club") {
   const main = page.getByRole("main");
   await main.getByRole("button", { name: view, exact: true }).click();
   await expect(main.getByRole("button", { name: view, exact: true })).toHaveAttribute(
@@ -154,8 +155,7 @@ test("a member's statement materialises this month's dues on first read", async 
   const main = page.getByRole("main");
   // A plain member gets their own books and no club view.
   await expect(main.getByRole("heading", { name: "Your balance" })).toBeVisible();
-  await expect(main.getByRole("button", { name: "Club (by person)" })).toBeHidden();
-  await expect(main.getByRole("button", { name: "Club (by month)" })).toBeHidden();
+  await expect(main.getByRole("button", { name: "Club", exact: true })).toBeHidden();
 
   // Nothing schedules dues — reading the books is what writes them, which is
   // why the club needs no cron. The seed backdates the $250 rule to the 1st of
@@ -356,18 +356,15 @@ test("the Finance Officer charges one member, and it lands on their statement", 
   await modal.getByRole("button", { name: "Charge 1 person" }).click();
   await expect(modal).toBeHidden({ timeout: 30_000 });
 
-  // Club (by person) groups the month by member, so the line sits in Alex's card.
-  await openView(page, "Club (by person)");
+  // The Club view lists the month across members, naming Alex on the line.
+  await openView(page, "Club");
   const main = page.getByRole("main");
-  const card = main
+  const clubRow = main
     .getByRole("region", { name: monthName(0) })
-    .locator("div")
-    .filter({ has: page.getByRole("heading", { name: "Alex Rivera", exact: true }) })
-    .filter({ has: page.getByRole("table") })
-    .last();
-  await expect(card.getByRole("row").filter({ hasText: label })).toBeVisible({
-    timeout: 30_000,
-  });
+    .getByRole("row")
+    .filter({ hasText: label });
+  await expect(clubRow).toBeVisible({ timeout: 30_000 });
+  await expect(clubRow).toContainText("Alex Rivera");
 
   // And the member sees it on their own statement, positive = they owe it.
   await signIn(page, "alex@vffclub.test");
@@ -476,16 +473,53 @@ test("the Finance Officer can reimburse any member", async ({ page }) => {
   await expect(row.getByText("-$60.00")).toBeVisible({ timeout: 30_000 });
 });
 
+test("with a member filtered, a month's + charges that member", async ({ page }) => {
+  await signIn(page, "robin@vffclub.test");
+  // Alex needs a line last month, or narrowing to Alex leaves no such month
+  // (and so no header "+") on screen.
+  const alex = await memberId(page, "Alex Rivera");
+  await addCharge(page, {
+    memberId: alex,
+    description: unique("Filtered-month line"),
+    amountDollars: 5,
+    incurredOn: dayIn(1),
+  });
+  await gotoTab(page, "/finances", "Finances");
+  await openView(page, "Club");
+  const main = page.getByRole("main");
+
+  // Unfiltered, the charge opens on everyone.
+  const section = main.getByRole("region", { name: monthName(1) });
+  await section.getByRole("button", { name: `Add transaction in ${monthName(1)}` }).click();
+  const modal = page.getByRole("dialog");
+  await expect(modal.getByRole("button", { name: /^Everyone/ })).toHaveAttribute("aria-pressed", "true");
+  await modal.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(modal).toBeHidden();
+
+  // Narrowed to Alex, it opens on Alex alone.
+  await main.getByRole("button", { name: /^Alex Rivera / }).click();
+  await expect(main.getByRole("button", { name: /^Clear filter: Alex Rivera/ })).toBeVisible({
+    timeout: 30_000,
+  });
+  await main
+    .getByRole("region", { name: monthName(1) })
+    .getByRole("button", { name: `Add transaction in ${monthName(1)}` })
+    .click();
+  await expect(modal.getByRole("button", { name: "Choose people" })).toHaveAttribute("aria-pressed", "true");
+  await expect(modal.getByRole("checkbox", { name: "Alex Rivera" })).toBeChecked();
+  await expect(modal.getByRole("checkbox", { checked: true })).toHaveCount(1);
+});
+
 test("the month header's + adds a line to THAT month", async ({ page }) => {
   const label = unique("Back-dated checkout fee");
   await signIn(page, "robin@vffclub.test");
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
 
   const main = page.getByRole("main");
   // Last month: always loaded on the first page (three months at a time).
   const section = main.getByRole("region", { name: monthName(1) });
-  await section.getByRole("button", { name: `Add money in ${monthName(1)}` }).click();
+  await section.getByRole("button", { name: `Add transaction in ${monthName(1)}` }).click();
 
   const modal = page.getByRole("dialog");
   await expect(modal.getByText(monthName(1))).toBeVisible();
@@ -553,7 +587,7 @@ test("voiding a line asks first, then strikes it through rather than deleting it
     amountDollars: 15,
   });
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
 
   const main = page.getByRole("main");
   const row = main.getByRole("row").filter({ hasText: label });
@@ -578,7 +612,7 @@ test("voiding a line asks first, then strikes it through rather than deleting it
   await expect(main.getByRole("heading", { name: "Your balance" })).toBeVisible({
     timeout: 60_000,
   });
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
   await expect(row).toHaveAttribute("data-state", "voided", { timeout: 30_000 });
 
   await row.getByRole("button", { name: "Restore" }).click();
@@ -599,7 +633,7 @@ test("marking a line paid takes it off the outstanding list, and can be undone",
   await gotoTab(page, "/finances", "Finances");
 
   // By month lists every member's lines together.
-  await openView(page, "Club (by month)");
+  await openView(page, "Club");
   const main = page.getByRole("main");
   const row = main.getByRole("row").filter({ hasText: label });
   await expect(row).toBeVisible({ timeout: 30_000 });
@@ -655,7 +689,7 @@ test("Mark all paid settles a whole month in one tap", async ({ page }) => {
     await addCharge(page, { memberId: alex, description, amountDollars: 20, incurredOn: dayIn(2) });
   }
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
 
   const main = page.getByRole("main");
   const section = main.getByRole("region", { name: monthName(2) });
@@ -671,12 +705,9 @@ test("Mark all paid settles a whole month in one tap", async ({ page }) => {
   }
   // Nothing left open in that month, so the button goes.
   await expect(section.getByRole("button", { name: "Mark all paid" })).toHaveCount(0);
-  // The month header AND each member's card now read "$0.00 unpaid": a card
-  // counts only what is still owed, the same figure as that member's Mine view.
+  // The month header now reads "$0.00 unpaid" — it counts only what is still
+  // owed. (There are no per-member cards any more: one Club view.)
   await expect(section.getByText("$0.00 unpaid").first()).toBeVisible();
-  await expect
-    .poll(() => section.getByText("$0.00 unpaid").count())
-    .toBeGreaterThanOrEqual(2);
   // And the club's worth went up by at least the two lines we know about.
   expect(await figure(page, "Club balance")).toBeGreaterThanOrEqual(worthBefore + 4000);
 
@@ -699,7 +730,7 @@ test("the trash can deletes a hand-entered line after confirming", async ({ page
     amountDollars: 9,
   });
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
 
   const main = page.getByRole("main");
   const row = main.getByRole("row").filter({ hasText: label });
@@ -727,9 +758,49 @@ test("the trash can deletes a hand-entered line after confirming", async ({ page
   await expect(main.getByRole("heading", { name: "Your balance" })).toBeVisible({
     timeout: 60_000,
   });
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
   await expect(main.getByRole("heading", { name: "Members owe" })).toBeVisible();
   await expect(main.getByRole("row").filter({ hasText: label })).toHaveCount(0);
+});
+
+test("the pencil corrects a line's amount, wording and paid date", async ({ page }) => {
+  const label = unique("Pencil line");
+  const fixed = unique("Pencil fixed");
+  await signIn(page, "robin@vffclub.test");
+  await addCharge(page, {
+    memberId: await memberId(page, "Alex Rivera"),
+    description: label,
+    amountDollars: 9,
+  });
+  await gotoTab(page, "/finances", "Finances");
+  await openView(page, "Club");
+  const main = page.getByRole("main");
+  const row = main.getByRole("row").filter({ hasText: label });
+  await expect(row).toBeVisible({ timeout: 30_000 });
+
+  await row.getByRole("button", { name: "Edit" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Edit line")).toBeVisible();
+  await dialog.getByLabel("What for").fill(fixed);
+  await dialog.getByLabel("Amount").fill("12.34");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  const edited = main.getByRole("row").filter({ hasText: fixed });
+  await expect(edited).toContainText("$12.34");
+
+  // Once it's paid, the pencil also says WHEN.
+  await edited.getByRole("button", { name: "Paid" }).click();
+  await expect(edited).toHaveAttribute("data-state", "paid");
+  await edited.getByRole("button", { name: "Edit" }).click();
+  await dialog.getByLabel("Paid on").fill("2026-01-05");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+
+  const ledger = await (await page.request.get("/api/finances/ledger?all=1&months=1")).json();
+  const line = ledger.months
+    .flatMap((m: { charges: { description: string; paidAt: string | null }[] }) => m.charges)
+    .find((c: { description: string }) => c.description === fixed);
+  expect(new Date(line.paidAt).getDate()).toBe(5);
 });
 
 test("deleting a DERIVED line sticks — the month's next read doesn't rebuild it", async ({
@@ -747,7 +818,7 @@ test("deleting a DERIVED line sticks — the month's next read doesn't rebuild i
     .find((n) => !["Alex Rivera", "Robin Patel", "Club Admin"].includes(n))!;
 
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by month)");
+  await openView(page, "Club");
   const main = page.getByRole("main");
   const section = main.getByRole("region", { name: monthName(0) });
   const row = section
@@ -785,7 +856,7 @@ test("deleting a DERIVED line sticks — the month's next read doesn't rebuild i
       timeout: 60_000,
     });
   }
-  await openView(page, "Club (by month)");
+  await openView(page, "Club");
   await expect(main.getByRole("region", { name: monthName(0) })).toBeVisible({ timeout: 30_000 });
   await expect(row).toHaveCount(0);
   // Nor on the monthly statement API.
@@ -806,7 +877,7 @@ test("club funds move the club's balance on the spot, and touch no member", asyn
   const label = unique("Annual insurance premium");
   await signIn(page, "robin@vffclub.test");
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
 
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "Club balance" })).toBeVisible();
@@ -826,14 +897,11 @@ test("club funds move the club's balance on the spot, and touch no member", asyn
   await modal.getByRole("button", { name: "Take from club" }).click();
   await expect(modal).toBeHidden({ timeout: 30_000 });
 
-  // Its own card, named for the club rather than for anybody.
-  const card = main
+  // On the month's list with the other lines, belonging to nobody.
+  const row = main
     .getByRole("region", { name: monthName(0) })
-    .locator("div")
-    .filter({ has: page.getByRole("heading", { name: "Club", exact: true }) })
-    .filter({ has: page.getByRole("table") })
-    .last();
-  const row = card.getByRole("row").filter({ hasText: label });
+    .getByRole("row")
+    .filter({ hasText: label });
   await expect(row).toBeVisible({ timeout: 30_000 });
   // Nobody to chase, so nothing to mark paid: no Paid, no Unpay, no green.
   await expect(row.getByRole("button", { name: "Paid", exact: true })).toHaveCount(0);
@@ -853,7 +921,7 @@ test("club funds move the club's balance on the spot, and touch no member", asyn
   await expect.poll(() => figure(page, "Club balance")).toBe(balanceBefore - 120_000);
 
   // By month names it "Club" in the member column.
-  await openView(page, "Club (by month)");
+  await openView(page, "Club");
   const monthRow = main.getByRole("row").filter({ hasText: label });
   await expect(monthRow.getByRole("cell", { name: "Club", exact: true })).toBeVisible();
   // It isn't owed (nobody owes it), so the Unpaid filter hides it.
@@ -879,7 +947,7 @@ test("a member chip narrows both club views to that member, with a loader while 
 }) => {
   await signIn(page, "robin@vffclub.test");
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "Club balance" })).toBeVisible();
 
@@ -896,15 +964,10 @@ test("a member chip narrows both club views to that member, with a loader while 
   await expect(chip).toHaveAttribute("aria-pressed", "true");
   await expect(main.getByRole("button", { name: "Clear filter: Alex Rivera" })).toBeVisible();
 
-  // By person: every member card is Alex's.
-  const names = await main.locator("section h3").allTextContents();
-  expect(names.length).toBeGreaterThan(0);
-  expect(new Set(names)).toEqual(new Set(["Alex Rivera"]));
   // The summary stays club-wide — it's what the chips come from.
   await expect(main.getByRole("button", { name: /^Robin Patel / })).toBeVisible();
 
-  // By month keeps the filter: every member cell is Alex.
-  await openView(page, "Club (by month)");
+  // The months narrow: every member cell is Alex.
   await expect(main.getByRole("status", { name: "Filtering" })).toBeHidden({ timeout: 30_000 });
   const cells = main.getByRole("row").locator("td:nth-child(2)");
   await expect(cells.first()).toBeVisible();
@@ -921,7 +984,7 @@ test("a member chip narrows both club views to that member, with a loader while 
   await chip.click();
   await expect(chip).toHaveAttribute("aria-pressed", "true");
   await openView(page, "Me");
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
   await expect(main.getByRole("button", { name: /^Alex Rivera / })).toHaveAttribute(
     "aria-pressed",
     "false"
@@ -1116,7 +1179,7 @@ test("a member's export asks for months and kinds, and holds only their own line
 test("the Finance Officer's export narrows to chosen people and kinds", async ({ page }) => {
   await signIn(page, "robin@vffclub.test");
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
   const main = page.getByRole("main");
 
   await main.getByRole("button", { name: "Export", exact: true }).click();
@@ -1167,7 +1230,7 @@ test("an all-time export reads every month, not just the ones scrolled to", asyn
     incurredOn: dayIn(20),
   });
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by month)");
+  await openView(page, "Club");
   const main = page.getByRole("main");
   await expect(main.getByRole("row").filter({ hasText: label })).toHaveCount(0);
 
@@ -1306,7 +1369,7 @@ test("filing a flight bills the tach hours and credits the fuel", async ({
 test("the Finance Officer emails one member this month's invoice", async ({ page }) => {
   await signIn(page, "robin@vffclub.test");
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
 
   const main = page.getByRole("main");
   await main.getByRole("button", { name: "Send invoices" }).click();
@@ -1367,4 +1430,99 @@ test("a member can't send invoices, on the page or through the API", async ({ pa
   expect(preview.status()).toBe(403);
   const send = await page.request.post("/api/finances/invoices", { data: { scope: "all" } });
   expect(send.status()).toBe(403);
+});
+
+test("the Finance Officer sets the club balance, and later lines move from it", async ({
+  page,
+}) => {
+  await signIn(page, "robin@vffclub.test");
+  await gotoTab(page, "/finances", "Finances");
+  await openView(page, "Club");
+  const main = page.getByRole("main");
+
+  // Type what the bank says. The figure becomes exactly that.
+  await main.getByRole("button", { name: "Change club balance" }).click();
+  const modal = page.getByRole("dialog");
+  await expect(modal.getByText("Set club balance")).toBeVisible();
+  await modal.getByLabel("Club balance").fill("4321.09");
+  await modal.getByRole("button", { name: "Save" }).click();
+  await expect(modal).toBeHidden({ timeout: 30_000 });
+  await expect.poll(() => figure(page, "Club balance")).toBe(432109);
+
+  // The reset is on the books as a club line saying what it did.
+  await expect(main.getByText(/Club balance set to \$4,321\.09 \(was/).first()).toBeVisible();
+
+  // And it's the new starting point: money in afterwards adds to it.
+  await addCharge(page, { club: true, description: unique("After the reset"), amountDollars: 10 });
+  await page.reload();
+  await openView(page, "Club");
+  await expect.poll(() => figure(page, "Club balance")).toBe(433109);
+});
+
+test("only an officer can set the club balance", async ({ page }) => {
+  await signIn(page, "alex@vffclub.test");
+  const res = await page.request.post("/api/finances/balance", {
+    data: { balanceDollars: 1 },
+  });
+  expect(res.status()).toBe(403);
+  await gotoTab(page, "/finances", "Finances");
+  await expect(
+    page.getByRole("main").getByRole("button", { name: "Change club balance" })
+  ).toHaveCount(0);
+});
+
+test("every club member is listed and invoiced, even at $0.00", async ({ page }) => {
+  await signIn(page, "robin@vffclub.test");
+  const roster: { id: string; name: string; clubMember?: boolean }[] = await page.request
+    .get("/api/members")
+    .then((r) => r.json());
+  const flying = roster.filter((m) => m.clubMember !== false);
+
+  // The club summary names every one of them, whatever they owe.
+  const ledger = await page.request.get("/api/finances/ledger?all=1").then((r) => r.json());
+  const listed = new Set(
+    ledger.summary.members.map((m: { member: { id: string } }) => m.member.id)
+  );
+  for (const m of flying) expect(listed.has(m.id), m.name).toBe(true);
+
+  // And the invoice run skips nobody for having nothing on their statement.
+  const preview = await page.request.get("/api/finances/invoices?scope=all").then((r) => r.json());
+  for (const r of preview.recipients as { skipReason: string | null }[]) {
+    expect(r.skipReason ?? "").not.toMatch(/^Nothing/);
+  }
+  expect(preview.recipients.length).toBeGreaterThanOrEqual(flying.length);
+
+  // On the page, a settled member's chip reads $0.00 rather than vanishing.
+  await gotoTab(page, "/finances", "Finances");
+  await openView(page, "Club");
+  const zero = ledger.summary.members.find(
+    (m: { outstandingCents: number }) => m.outstandingCents === 0
+  );
+  if (zero) {
+    await expect(
+      page.getByRole("main").getByRole("button", { name: `${zero.member.name} $0.00` })
+    ).toBeVisible();
+  }
+});
+
+test("Club jumps straight to an older month", async ({ page }) => {
+  await signIn(page, "robin@vffclub.test");
+  // A line eight months back: well past the first page of three.
+  const label = unique("Old club line");
+  await addCharge(page, { club: true, description: label, amountDollars: 5, incurredOn: dayIn(8) });
+  await gotoTab(page, "/finances", "Finances");
+  await openView(page, "Club");
+  const main = page.getByRole("main");
+
+  // Opens as it always has: newest first, nothing chosen.
+  const picker = main.getByLabel("Jump to month");
+  await expect(picker).toHaveValue("");
+  await expect(main.getByRole("region", { name: monthName(8) })).toHaveCount(0);
+
+  await picker.selectOption({ label: monthName(8) });
+  const target = main.getByRole("region", { name: monthName(8) });
+  await expect(target).toBeInViewport({ timeout: 30_000 });
+  await expect(target.getByText(label)).toBeVisible();
+  // A shortcut, not a filter: it reads "Jump to month" again.
+  await expect(picker).toHaveValue("");
 });

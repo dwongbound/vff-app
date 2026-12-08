@@ -85,10 +85,9 @@ export default function LandingsByAirport({
       <div className="space-y-3">
         <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
           What a landing-fee reimbursement claim is made from.
-          <InfoTip label="Assumed landings">
-            &ldquo;Assumed&rdquo; landings come from entries that didn&rsquo;t list where they
-            landed, so they&rsquo;re counted at the flight&rsquo;s arrival airport (or the
-            airplane&rsquo;s home field).
+          <InfoTip label="Where these come from">
+            Each flight&rsquo;s Landed at list, or for older entries the stops in the route the
+            pilot logged. A flight that logged neither isn&rsquo;t counted.
           </InfoTip>
         </div>
 
@@ -138,23 +137,17 @@ export default function LandingsByAirport({
                           <span className="font-semibold">{line.landings}</span>{" "}
                           <span className="text-gray-500 dark:text-gray-400">
                             {line.landings === 1 ? "landing" : "landings"}
-                            {line.assumed > 0 && ` · ${line.assumed} assumed`}
                             {line.feeCents > 0 && ` · ${formatCents(line.feeCents)} fees`}
                           </span>
                         </span>
                       </div>
-                      <Bar
-                        listed={line.landings - line.assumed}
-                        assumed={line.assumed}
-                        of={busiest}
-                      />
+                      <Bar landings={line.landings} of={busiest} />
                     </li>
                   ))}
                 </ul>
                 <p className="border-t border-gray-200 pt-2 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
                   {month.landings} {month.landings === 1 ? "landing" : "landings"} on{" "}
                   {month.flights} {month.flights === 1 ? "flight" : "flights"}
-                  {month.assumed > 0 && ` · ${month.assumed} assumed`}
                   {month.feeCents > 0 && ` · ${formatCents(month.feeCents)} in fees recorded`}
                 </p>
               </>
@@ -166,18 +159,11 @@ export default function LandingsByAirport({
   );
 }
 
-/**
- * One airport's bar: the landings pilots listed in solid colour, the assumed
- * ones lighter after them, both as a share of the busiest airport's total.
- */
-function Bar({ listed, assumed, of }: { listed: number; assumed: number; of: number }) {
+/** One airport's bar, as a share of the busiest airport's landings. */
+function Bar({ landings, of }: { landings: number; of: number }) {
   return (
     <div className="flex h-2 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800" aria-hidden>
-      <div className="bg-indigo-600" style={{ width: `${(listed / of) * 100}%` }} />
-      <div
-        className="bg-indigo-300 dark:bg-indigo-800"
-        style={{ width: `${(assumed / of) * 100}%` }}
-      />
+      <div className="bg-indigo-600" style={{ width: `${(landings / of) * 100}%` }} />
     </div>
   );
 }

@@ -16,10 +16,10 @@
 // and the W&B fuel box follow. Changing a fee in settings never restates a
 // flight already filed.
 //
-// Per FLIGHT, not per landing. A pattern session with eight touch-and-goes is
-// one visit as far as the desk is concerned, and multiplying by the landings
-// count would quietly bill a member $48 for a lesson. If a field really does
-// charge per landing, the pilot types what they paid.
+// Per LANDING (Dylan, 2026-12-07: two landings at KTOA is $12). The Landed at
+// line lists every landing, and each one at a field with a fee on file adds
+// that fee — `landingFeesFor`. The line is landings only: the box shows the
+// departure as a fixed "KTOA →" in front, so nothing in it is a takeoff.
 
 import { parseDollars } from "./finance";
 
@@ -87,6 +87,27 @@ export function landingFeeInputFor(
   table: FeeTable
 ): string {
   const cents = landingFeeFor(airport, table);
+  return cents == null ? "" : (cents / 100).toFixed(2);
+}
+
+/**
+ * The fee for a whole run of landings, in cents: each landing at a field with
+ * a fee on file adds it, so KTOA, KLGB, KTOA is 2 × KTOA's fee plus KLGB's.
+ * Null when not one of them has a fee to prefill — the same "nothing to say"
+ * as `landingFeeFor`, never a claim that the flight was free.
+ */
+export function landingFeesFor(airports: string[], table: FeeTable): number | null {
+  let total: number | null = null;
+  for (const airport of airports) {
+    const fee = landingFeeFor(airport, table);
+    if (fee != null) total = (total ?? 0) + fee;
+  }
+  return total;
+}
+
+/** `landingFeesFor` as the fee box's prefill — "12.00", or "" for none. */
+export function landingFeesInputFor(airports: string[], table: FeeTable): string {
+  const cents = landingFeesFor(airports, table);
   return cents == null ? "" : (cents / 100).toFixed(2);
 }
 

@@ -106,7 +106,7 @@ test.describe("sign-up codes", () => {
 
     // A flying member gets the whole app: the booking button and Finances.
     await expect(
-      content(page).getByRole("button", { name: "New" })
+      page.getByRole("button", { name: "New reservation" })
     ).toBeVisible({ timeout: 60_000 });
     await expect(
       page.locator("aside").getByRole("link", { name: "Finances" })
@@ -127,7 +127,7 @@ test.describe("sign-up codes", () => {
 
     // Read-only calendar: no "New", no per-day "+", and the filter offers
     // "Teaching" rather than "Mine" (they have no bookings of their own).
-    await expect(content(page).getByRole("button", { name: "New" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "New reservation" })).toHaveCount(0);
     await expect(
       content(page).getByRole("button", { name: /^Book the airplane on/ })
     ).toHaveCount(0);
@@ -185,7 +185,7 @@ test.describe("naming a CFI on a lesson", () => {
   test("the instructor picker appears only for training", async ({ page }) => {
     await signIn(page, PLAIN_MEMBER);
     await gotoTab(page, "/reservations", "Reservations");
-    await content(page).getByRole("button", { name: "New" }).click();
+    await page.getByRole("button", { name: "New reservation" }).click();
 
     // A local flight has no instructor field at all.
     await expect(page.getByLabel("Instructor (optional)")).toHaveCount(0);
@@ -355,7 +355,7 @@ test.describe("admin controls", () => {
       // Which is the whole difference: she can book now.
       await signIn(page, INSTRUCTOR_EMAIL);
       await expect(
-        content(page).getByRole("button", { name: "New" })
+        page.getByRole("button", { name: "New reservation" })
       ).toBeVisible({ timeout: 60_000 });
     } finally {
       // Back to a visiting instructor, or later runs start from the wrong club.

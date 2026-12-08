@@ -7,6 +7,9 @@ import {
   settledTachStart,
   signIn,
   waitForCheckoutSaved,
+  fillLandedAt,
+  postflightTachStart,
+  shutdownTach,
 } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
@@ -125,11 +128,10 @@ test("filing a flight adds it to the log and advances the tach", async ({ page }
   // arithmetic rather than the app's.
   // The form's groups collapse now — one accordion across the whole page.
   await openMeters(page);
-  const tachStart = await settledTachStart(page);
+  const tachStart = await postflightTachStart(page);
   const end = (Number(tachStart) + 1.5).toFixed(2);
-  await page.getByLabel("Tach end").fill(end);
-  await openPostflightSection(page, /The flight/);
-  await page.getByLabel("Landings", { exact: true }).fill("2");
+  await shutdownTach(page).fill(end);
+  await fillLandedAt(page, "KTOA, KTOA");
   await page.getByLabel("Night landings").fill("1");
 
   await expect(page.getByText("1.5 hr")).toBeVisible();
@@ -153,8 +155,8 @@ test("an impossible meter reading is caught before it can be filed", async ({
 }) => {
   await gotoTab(page, "/postflight", "Post-flight");
   await openMeters(page);
-  const tachStart = await settledTachStart(page);
-  await page.getByLabel("Tach end").fill((Number(tachStart) - 5).toFixed(1));
+  const tachStart = await postflightTachStart(page);
+  await shutdownTach(page).fill((Number(tachStart) - 5).toFixed(1));
 
   await expect(page.getByText(/lower than tach start/)).toBeVisible();
   await expect(page.getByRole("button", { name: "File" })).toBeDisabled();
@@ -349,9 +351,10 @@ test("a flight can be added to the log by hand", async ({ page }) => {
   const tachStart = await settledTachStart(page, modal);
   expect(tachStart).not.toBe("");
   await modal.getByLabel("Tach end").fill((Number(tachStart) + 2.3).toFixed(1));
-  await modal.getByLabel("Landings", { exact: true }).fill("4");
   await modal.getByLabel("From", { exact: true }).fill("KTOA");
-  await modal.getByLabel("To", { exact: true }).fill("KCMA");
+  // Required now, and it's what fills Landings and To.
+  await modal.getByLabel("Landed at", { exact: true }).fill("KCMA, KCMA, KCMA, KCMA");
+  await expect(modal.getByLabel("Landings", { exact: true })).toHaveValue("4");
 
   // The same arithmetic the log will show, before you commit to it.
   await expect(modal.getByText("2.3 tach hours")).toBeVisible();
