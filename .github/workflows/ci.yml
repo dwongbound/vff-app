@@ -73,10 +73,11 @@ jobs:
     # which one you have on the first run. There's still no point booting
     # Postgres if the code doesn't compile.
     needs: unit
-    # Dylan, 2026-12-07: the whole suite runs in 10 minutes or less. A green leg
-    # takes 3–6; a leg past this is stuck on retries, and is cut off as a
-    # failure rather than holding the gate for 25 minutes.
-    timeout-minutes: 10
+    # Dylan, 2026-12-07: the whole suite runs in 10 minutes or less. That cap
+    # sits on the TEST STEP below, not here: a slow apt mirror once spent 7.5
+    # minutes installing WebKit and the job was cut off before its tests
+    # could finish. This outer cap only stops a runner that hangs outright.
+    timeout-minutes: 25
 
     strategy:
       fail-fast: false
@@ -182,6 +183,9 @@ jobs:
           DATABASE_URL: postgresql://vff:vff@localhost:5433/vff_test
 
       - name: Run the e2e suite
+        # The suite's own 10-minute rule. A green leg takes 3–6; past this it
+        # is stuck on retries, and is cut off as a failure.
+        timeout-minutes: 10
         run: npm run test:e2e -- --project=${{ matrix.project }} --shard=${{ matrix.shard }}
         env:
           CI: "true"
