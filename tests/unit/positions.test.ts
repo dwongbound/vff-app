@@ -20,7 +20,7 @@ describe("positions", () => {
     }
   });
 
-  it("gives the Finance Officer the books and nobody else", () => {
+  it("gives the Finance Officer the books, not the Secretary", () => {
     const officer = { isAdmin: false, positions: ["FINANCE_OFFICER" as const] };
     expect(can(officer, "finance:read-all")).toBe(true);
     expect(can(officer, "finance:manage")).toBe(true);
@@ -28,6 +28,12 @@ describe("positions", () => {
     const secretary = { isAdmin: false, positions: ["SECRETARY" as const] };
     expect(can(secretary, "finance:read-all")).toBe(false);
     expect(can(secretary, "finance:manage")).toBe(false);
+  });
+
+  it("lets the President read the club's books but not change them", () => {
+    const president = { isAdmin: false, positions: ["PRESIDENT" as const] };
+    expect(can(president, "finance:read-all")).toBe(true);
+    expect(can(president, "finance:manage")).toBe(false);
   });
 
   it("gives the Safety Officer squawk sign-off and nothing else", () => {

@@ -32,7 +32,8 @@ export const POSITIONS = Object.keys(POSITION_LABELS) as Position[];
 
 /** What the office is for, shown under the name when an admin assigns it. */
 export const POSITION_BLURBS: Record<Position, string> = {
-  PRESIDENT: "Runs the club. No extra powers in the app beyond the title.",
+  PRESIDENT:
+    "Runs the club. Can read the club's books (every member's charges) but not change them.",
   VICE_PRESIDENT: "Stands in for the President. Title only, in the app.",
   SECRETARY: "Keeps the minutes and the roster. Title only, in the app.",
   FINANCE_OFFICER:
@@ -129,7 +130,9 @@ export type Capability =
   | "finance:charge";
 
 const POSITION_CAPABILITIES: Record<Position, Capability[]> = {
-  PRESIDENT: [],
+  // Reads the club's books (the Finances Club view) but never changes them:
+  // writing stays with the Finance Officer (Dylan, 2026-12-08).
+  PRESIDENT: ["finance:read-all"],
   VICE_PRESIDENT: [],
   SECRETARY: [],
   FINANCE_OFFICER: ["finance:read-all", "finance:manage"],
