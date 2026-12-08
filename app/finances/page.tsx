@@ -25,6 +25,7 @@
 // Lines are a TABLE from `sm` up and a stacked LIST below it. A five-column
 // table with three buttons per row is unreadable at 402px however it scrolls,
 // and a phone is where a member checks what they owe.
+import Link from "next/link";
 import {
   useCallback,
   useEffect,
@@ -775,6 +776,23 @@ export default function FinancesPage() {
   );
 }
 
+/**
+ * A line's description, and for a line a flight wrote (tach time, landing
+ * fee, fuel credit) a link to that flight's log entry — Dylan, 2026-12-07:
+ * link flights with their transactions. The log opens it by `?open=<id>`.
+ */
+function ChargeDescription({ charge }: { charge: ApiCharge }) {
+  if (!charge.flightId) return <>{charge.description}</>;
+  return (
+    <Link
+      href={`/log?open=${charge.flightId}`}
+      className="underline decoration-gray-300 underline-offset-2 hover:decoration-current dark:decoration-gray-600"
+    >
+      {charge.description}
+    </Link>
+  );
+}
+
 function ErrorLine({ message }: { message: string }) {
   return (
     <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300">
@@ -1353,7 +1371,7 @@ function ChargeTable({
                   <Badge tone={KIND_TONES[charge.kind]}>{CHARGE_KIND_LABELS[charge.kind]}</Badge>
                 </td>
                 <td className={`py-2 pr-3 ${text}`}>
-                  {charge.description}
+                  <ChargeDescription charge={charge} />
                   <LineState charge={charge} />
                 </td>
                 <td
@@ -1405,7 +1423,7 @@ function ChargeList({
         >
           <div className="flex items-start justify-between gap-3">
             <p className={`min-w-0 text-sm font-medium ${textTone(charge)}`}>
-              {charge.description}
+              <ChargeDescription charge={charge} />
             </p>
             <span className={`tabular shrink-0 text-sm font-semibold ${amountTone(charge)}`}>
               {formatMoney(charge.amountCents)}

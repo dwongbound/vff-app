@@ -23,6 +23,8 @@ import { getActingUser } from "@/lib/accessKeyAuth";
 import { prisma } from "@/lib/prisma";
 import { purgePhotosFor } from "@/lib/photos";
 import { serializeFlight } from "@/lib/serialize";
+import { can } from "@/lib/positions";
+import { visibleFlightCharges } from "@/lib/flightCharges";
 import { FLIGHT_DETAIL_INCLUDE } from "@/lib/flights";
 import { validateMeters } from "@/lib/hours";
 import {
@@ -61,7 +63,25 @@ export async function GET(
 
   // Readable by any member: the flight log is the club's shared record, and
   // the list this is opened from already shows every flight to everyone.
-  return NextResponse.json(serializeFlight(flight, user.id));
+  // Its MONEY is not: the lines ride along only as far as the viewer could
+  // read them in Finances (their own, or all with finance:read-all).
+  const chargeRows = await prisma.charge.findMany({
+    where: { flightId: id, deletedAt: null },
+    orderBy: { createdAt: "asc" },
+    select: {
+      id: true,
+      memberId: true,
+      kind: true,
+      amountCents: true,
+      description: true,
+      voided: true,
+      paidAt: true,
+    },
+  });
+  const charges = can(user, "finance:read-own")
+    ? visibleFlightCharges(chargeRows, user.id, can(user, "finance:read-all"))
+    : [];
+  return NextResponse.json({ ...serializeFlight(flight, user.id), charges });
 }
 
 /** Number, or null for "" / null / undefined / unparseable. */

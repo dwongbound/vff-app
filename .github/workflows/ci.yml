@@ -73,18 +73,23 @@ jobs:
     # which one you have on the first run. There's still no point booting
     # Postgres if the code doesn't compile.
     needs: unit
+    # Dylan, 2026-12-07: the whole suite runs in 10 minutes or less. A green leg
+    # takes 3–6; a leg past this is stuck on retries, and is cut off as a
+    # failure rather than holding the gate for 25 minutes.
+    timeout-minutes: 10
 
     strategy:
       fail-fast: false
       # Desktop carries ~three quarters of the specs, so it alone is split in
-      # two SHARDS (`--shard=N/2`): each leg is a whole separate world (its own
-      # runner and Postgres), runs half the spec files in their usual order,
-      # and the gate's wall clock becomes half of desktop instead of all of it.
+      # three SHARDS (`--shard=N/3`): each leg is a whole separate world (its own
+      # runner and Postgres), runs a third of the spec files in their usual
+      # order, and the gate's wall clock becomes a third of desktop. Two shards
+      # ran ~6 minutes each, longer than either tablet leg.
       # `shardKey` is the same thing without the slash, for the artifact name.
       matrix:
         include:
           - project: desktop
-            shard: 1/2
+            shard: 1/3
             shardKey: "1"
             # Which engine to download. NOT cosmetic and NOT uniform: only the
             # desktop project is Chromium. Playwright's iPad/iPhone descriptors
@@ -99,8 +104,12 @@ jobs:
             # would miss exactly the bugs these two legs exist to catch.
             browser: chromium
           - project: desktop
-            shard: 2/2
+            shard: 2/3
             shardKey: "2"
+            browser: chromium
+          - project: desktop
+            shard: 3/3
+            shardKey: "3"
             browser: chromium
           - project: ipad
             shard: 1/1
