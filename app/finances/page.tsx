@@ -72,6 +72,7 @@ import {
   isPayback,
   balanceContribution,
   owedContribution,
+  parseDollars,
   type ChargeKind,
   type Period,
 } from "@/lib/finance";
@@ -183,6 +184,7 @@ export default function FinancesPage() {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [invoicesOpen, setInvoicesOpen] = useState(false);
+  const [balanceOpen, setBalanceOpen] = useState(false);
   // The line a delete has been asked for — the only confirmation on the page.
   const [deleting, setDeleting] = useState<ApiCharge | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -543,6 +545,7 @@ export default function FinancesPage() {
             selected={filter}
             onSelect={(id) => setMemberFilter((cur) => (cur === id ? null : id))}
             onSendInvoices={canManage ? () => setInvoicesOpen(true) : undefined}
+            onChangeBalance={canManage ? () => setBalanceOpen(true) : undefined}
           />
 
           {(addsMoney || canClaim) && !touch && (
@@ -653,6 +656,17 @@ export default function FinancesPage() {
       )}
 
       {invoicesOpen && <SendInvoicesModal onClose={() => setInvoicesOpen(false)} />}
+
+      {balanceOpen && current && (
+        <SetBalanceModal
+          currentCents={current.paidCents}
+          onClose={() => setBalanceOpen(false)}
+          onSaved={async () => {
+            setBalanceOpen(false);
+            await reloadLoaded();
+          }}
+        />
+      )}
 
       {exportOpen && current && (
         <ExportFinancesModal club={current.club} onClose={() => setExportOpen(false)} />
@@ -768,6 +782,7 @@ function BalanceSummary({
   selected = null,
   onSelect,
   onSendInvoices,
+  onChangeBalance,
 }: {
   club: boolean;
   members: { member: ApiUserSummary; outstandingCents: number }[];
@@ -782,6 +797,12 @@ function BalanceSummary({
    * next thing that question leads to. Absent for a read-only club viewer.
    */
   onSendInvoices?: () => void;
+  /**
+   * The Finance Officer's "Change" under the club balance: type what the bank
+   * holds and the books are brought to it (`SetBalanceModal`). Absent for
+   * anyone else.
+   */
+  onChangeBalance?: () => void;
 }) {
   if (!club) {
     let tone: "owe" | "owed" | "settled" = "settled";
@@ -853,6 +874,20 @@ function BalanceSummary({
           aside={unsettledNote(unsettled)}
           hint="paid only"
           strong
+          action={
+            onChangeBalance && (
+              <button
+                type="button"
+                onClick={onChangeBalance}
+                aria-label="Change club balance"
+                // 44px to the touch, the size of the label to the eye: the padding is
+                // taken back by the negative margin, so the row keeps its height.
+                className="-my-3.5 -mr-2 px-2 py-3.5 text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                Change
+              </button>
+            )
+          }
         />
       </div>
       {owing.length > 0 && (
@@ -931,9 +966,12 @@ function Figure({
   hint,
   green = false,
   strong = false,
+  action,
 }: {
   label: string;
   cents: number;
+  /** A small control beside the label — the club balance's "Change". */
+  action?: ReactNode;
   /** A bracketed note on the same line as the figure — "(missing $40.00)". */
   aside?: string;
   hint?: string;
@@ -942,7 +980,10 @@ function Figure({
 }) {
   return (
     <div className={strong ? "rounded-lg bg-indigo-50 px-2 py-1 dark:bg-indigo-900/20" : ""}>
-      <h2 className="text-xs text-gray-500 dark:text-gray-400">{label}</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-xs text-gray-500 dark:text-gray-400">{label}</h2>
+        {action}
+      </div>
       {/* Wraps rather than overflowing: the bracket sits beside the figure
           when the column has room and drops under it when it doesn't — a
           four-figure balance plus "(missing $2,713.12)" is wider than half a
@@ -1566,6 +1607,65 @@ function DeleteLineModal({
         instead.
       </p>
       <p className="text-gray-500 dark:text-gray-400">This can&rsquo;t be undone.</p>
+    </ConfirmModal>
+  );
+}
+
+/**
+ * The Finance Officer sets the club balance to what the bank says. The server
+ * writes one club line for the difference (see /api/finances/balance), so the
+ * figure typed here becomes the starting point every later payment and club
+ * line moves from — and the reset stays on the books, where voiding it undoes
+ * it.
+ */
+function SetBalanceModal({
+  currentCents,
+  onClose,
+  onSaved,
+}: {
+  currentCents: number;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [value, setValue] = useState((currentCents / 100).toFixed(2));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  /** Send the new figure; the page reloads its books once it lands. */
+  async function save() {
+    if (parseDollars(value) === null) {
+      setError("Enter the club balance.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const result = await sendJson("/api/finances/balance", "POST", { balanceDollars: value });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error ?? "Couldn't set the balance.");
+      return;
+    }
+    await onSaved();
+  }
+
+  return (
+    <ConfirmModal
+      open
+      title="Set club balance"
+      subtitle={`Now ${formatMoney(currentCents)}`}
+      confirmLabel="Save"
+      tone="primary"
+      cancelLabel="Close"
+      busy={busy}
+      error={error}
+      onConfirm={save}
+      onCancel={onClose}
+    >
+      <MoneyInput label="Club balance" value={value} onChange={setValue} />
+      <p className="text-gray-500 dark:text-gray-400">
+        Payments and club lines from now on add to or take from this figure. The change is
+        kept as a club line, so voiding it undoes it.
+      </p>
     </ConfirmModal>
   );
 }

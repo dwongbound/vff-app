@@ -492,6 +492,13 @@ owns the only splash in the app.
   On the page, Paid/Unpay/Void/Restore and a month's Mark all paid happen ON
   THE SPOT, drawn first and put back if the server refuses; Delete is the only
   action behind a `ConfirmModal`).
+- `finances/balance` (POST `{ balanceDollars }`, `finance:manage`) — the club
+  balance's "Change" (Dylan, 2026-12-07): the officer types what the bank
+  holds and the route writes ONE club line for the difference
+  (`balanceAdjustment` in lib/finance.ts, from `clubBalanceCents` in
+  lib/ledger.ts — the same sum the ledger's summary reads), described "Club
+  balance set to $X (was $Y)". The balance stays a sum of the books, so later
+  lines move from the new figure, and voiding that line undoes the reset.
 - `finances/invoices` (GET `?scope=YYYY-MM|all` = the preview, POST
   `{ scope, memberIds? }` = send; both `finance:manage`, both built by
   `prepareInvoices` in `lib/invoiceRun.ts` so the window shows exactly what
