@@ -86,8 +86,8 @@ export default function LandingsByAirport({
         <div className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
           What a landing-fee reimbursement claim is made from.
           <InfoTip label="Where these come from">
-            Each flight&rsquo;s Landed at list, or for older entries the stops in the route the
-            pilot logged. A flight that logged neither isn&rsquo;t counted.
+            Only the airports in each flight&rsquo;s Landed at line. A flight without one
+            isn&rsquo;t counted &mdash; fill it in from the flight log.
           </InfoTip>
         </div>
 
