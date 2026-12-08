@@ -34,7 +34,7 @@ import {
   type ReactNode,
 } from "react";
 import Badge from "@/components/common/Badge";
-import { SM_UP, TOUCH_LAYOUT, useMediaQuery } from "@/components/useMediaQuery";
+import { SM_UP, useMediaQuery } from "@/components/useMediaQuery";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
 import ConfirmModal from "@/components/common/ConfirmModal";
@@ -50,6 +50,7 @@ import ExportFinancesModal from "@/components/finances/ExportFinancesModal";
 import SendInvoicesModal from "@/components/finances/SendInvoicesModal";
 import { notifyAircraftChanged, useAircraft } from "@/components/AircraftProvider";
 import Floating from "@/components/common/Floating";
+import AddFab, { AddFabSpacer } from "@/components/common/AddFab";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import { useMe } from "@/components/MeProvider";
@@ -156,9 +157,6 @@ export default function FinancesPage() {
   const [view, setView] = useState<View>("mine");
   const club = view !== "mine" && canReadAll;
   const wide = useIsWide();
-  // On a phone or tablet, adding money is a floating "+" in the corner, like
-  // Reservations' (Dylan, 2026-11-21); on a desktop it's the dashed panel.
-  const touch = useMediaQuery(TOUCH_LAYOUT, false);
   // One member's lines only — picked from the club summary's chips. Club
   // views only; the server does the narrowing, so every month shown (and
   // every month lazily loaded after it) is that member's.
@@ -605,10 +603,6 @@ export default function FinancesPage() {
             onChangeBalance={canManage ? () => setBalanceOpen(true) : undefined}
           />
 
-          {(addsMoney || canClaim) && !touch && (
-            <AddPanel officer={addsMoney} onOpen={() => setAddFor(currentPeriod())} />
-          )}
-
           {filter && (
             <div className="flex items-center gap-2 text-sm">
               <span className="text-gray-500 dark:text-gray-400">Only</span>
@@ -712,10 +706,12 @@ export default function FinancesPage() {
       )}
 
       {/* In <body>, not here: see Floating — <main> moves during a pull. */}
-      {(addsMoney || canClaim) && touch && ledger && (
-        <Floating>
-          <AddFab officer={addsMoney} onOpen={() => setAddFor(currentPeriod())} />
-        </Floating>
+      {(addsMoney || canClaim) && <AddFabSpacer />}
+      {(addsMoney || canClaim) && ledger && (
+        <AddFab
+          label={addsMoney ? "Add transaction" : "Claim reimbursement"}
+          onClick={() => setAddFor(currentPeriod())}
+        />
       )}
 
       {/* In <body>, not here: see Floating — <main> moves during a pull. */}
@@ -799,60 +795,7 @@ function filterName(
   return members.find((m) => m.member.id === id)?.member.name ?? "one member";
 }
 
-/**
- * The phone and tablet way in to adding money: the same floating "+" as the
- * Reservations page, above the bottom pill on a phone and in the corner on a
- * tablet (no pill there). Drawn, not typed, for the same reason as that one:
- * a "+" glyph sits above the disc's centre.
- */
-function AddFab({ officer, onOpen }: { officer: boolean; onOpen: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={officer ? "Add transaction" : "Claim reimbursement"}
-      className="fixed right-5 bottom-26 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-indigo-600 text-white shadow-lg transition active:scale-95 md:right-6 md:bottom-6"
-    >
-      <svg
-        viewBox="0 0 24 24"
-        width="26"
-        height="26"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        aria-hidden
-      >
-        <path d="M12 5v14M5 12h14" />
-      </svg>
-    </button>
-  );
-}
 
-/**
- * The desktop way in to adding money: a dashed "+" panel, the shape that says
- * "something goes here" rather than "here is a setting". Everyone with a
- * statement sees it; what it opens depends on who you are.
- */
-function AddPanel({ officer, onOpen }: { officer: boolean; onOpen: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-label={officer ? "Add transaction" : "Claim reimbursement"}
-      className="group flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-300 px-4 py-2 text-gray-500 transition-colors hover:border-indigo-400 hover:bg-indigo-50/50 hover:text-indigo-700 focus-visible:border-indigo-500 focus-visible:outline-none dark:border-gray-600 dark:text-gray-400 dark:hover:border-indigo-500 dark:hover:bg-indigo-900/10 dark:hover:text-indigo-300"
-    >
-      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gray-100 transition-colors group-hover:bg-indigo-100 dark:bg-gray-700/60 dark:group-hover:bg-indigo-900/40">
-        <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden className="h-4 w-4">
-          <path d="M10.75 4.75a.75.75 0 0 0-1.5 0v4.5h-4.5a.75.75 0 0 0 0 1.5h4.5v4.5a.75.75 0 0 0 1.5 0v-4.5h4.5a.75.75 0 0 0 0-1.5h-4.5v-4.5Z" />
-        </svg>
-      </span>
-      <span className="text-sm font-medium">
-        {officer ? "Add transaction" : "Claim reimbursement"}
-      </span>
-    </button>
-  );
-}
 
 
 /**

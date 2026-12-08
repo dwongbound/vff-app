@@ -22,10 +22,8 @@ test("phones get the bottom tab bar, not the desktop strip", async ({ page }) =>
   // Short labels in the floating pill.
   await expect(page.getByRole("link", { name: "Reserve" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Log" })).toBeVisible();
-  // The desktop-only "New" button is hidden at this width.
-  await expect(
-    page.getByRole("button", { name: "New", exact: true })
-  ).toBeHidden();
+  // Booking is the floating "+", here as everywhere.
+  await expect(page.getByRole("button", { name: "New reservation" })).toBeVisible();
 });
 
 test("the pill sits 24px off the bottom, and the page scrolls clear of it", async ({
@@ -311,8 +309,7 @@ test("Finances on a phone is a list, not a table, and nothing scrolls sideways",
   });
   expect(overflow, culprits.join("\n")).toBeLessThanOrEqual(0);
 
-  // On a phone the dashed panel gives way to a floating "+" (like
-  // Reservations'), which opens the add-money sheet.
+  // Adding is the floating "+" (outside <main>), which opens the add sheet.
   await expect(main.getByRole("button", { name: "Add transaction", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Add transaction", exact: true }).click();
   const sheet = page.getByRole("dialog");
@@ -439,7 +436,7 @@ test("Finances fits a phone: title and Export share a row, the balance reads on 
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-test("the flight log fits a phone: three stats in a row, + Add flight at the right", async ({
+test("the flight log fits a phone: three stats in a row, a floating + bottom left", async ({
   page,
 }) => {
   await page.goto("/log");
@@ -457,12 +454,15 @@ test("the flight log fits a phone: three stats in a row, + Add flight at the rig
   );
   expect(new Set(tops).size).toBe(1);
 
-  // "+ Add flight" is the primary (orange) button, at the far right of its row.
-  const add = main.getByRole("button", { name: "Add flight" }).first();
+  // Adding a flight is the floating "+" in the bottom-left corner, above the
+  // pill (Dylan, 2026-12-07) — no header button any more.
+  await expect(main.getByRole("button", { name: "Add flight" })).toHaveCount(0);
+  const add = page.getByRole("button", { name: "Add flight" });
   await expect(add).toHaveClass(/bg-indigo-600/);
-  const mainBox = (await main.boundingBox())!;
   const addBox = (await add.boundingBox())!;
-  expect(mainBox.x + mainBox.width - (addBox.x + addBox.width)).toBeLessThan(24);
+  const view = page.viewportSize()!;
+  expect(addBox.x).toBeLessThan(40);
+  expect(addBox.y + addBox.height).toBeGreaterThan(view.height - 160);
 
   // Currency is one line — a verdict — with the rest behind the (i).
   await expect(main.getByRole("heading", { name: "Landing currency" })).toBeVisible();

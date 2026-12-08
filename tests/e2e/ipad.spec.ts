@@ -26,13 +26,8 @@ test("an iPad navigates by the rail, not a bottom pill", async ({ page }) => {
 test("the pages are the wide ones", async ({ page }) => {
   // The month grid, not the phone's reservation list.
   await expect(page.getByText("Sun", { exact: true })).toBeVisible();
-  // The real button rather than the phone's floating "+".
-  await expect(
-    page.getByRole("button", { name: "New", exact: true })
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "New reservation" })
-  ).toBeHidden();
+  // Booking is the floating "+" on every device now (Dylan, 2026-12-07).
+  await expect(page.getByRole("button", { name: "New reservation" })).toBeVisible();
 });
 
 test("the top bar carries the club, the tour and the settings", async ({
@@ -99,14 +94,16 @@ test("Finances keeps its table on a tablet, with a floating + in the corner", as
     timeout: 60_000,
   });
   await expect(main.getByRole("table").first()).toBeVisible();
-  // The dashed panel is the desktop's; a tablet gets the floating "+", like
-  // Reservations', pinned in the bottom-right corner (no bottom pill here).
+  // Adding is the floating "+" on every device (Dylan, 2026-12-07), pinned
+  // bottom-LEFT of the content column — just past the 240px rail, so it never
+  // covers the rail's Quick Log button.
   await expect(main.getByRole("button", { name: "Add transaction", exact: true })).toHaveCount(0);
   const fab = page.getByRole("button", { name: "Add transaction", exact: true });
   await expect(fab).toBeVisible();
   const box = (await fab.boundingBox())!;
   const view = page.viewportSize()!;
-  expect(view.width - (box.x + box.width)).toBeLessThan(40);
+  expect(box.x).toBeGreaterThanOrEqual(240);
+  expect(box.x - 240).toBeLessThan(40);
   expect(view.height - (box.y + box.height)).toBeLessThan(40);
   await fab.click();
   const sheet = page.getByRole("dialog");

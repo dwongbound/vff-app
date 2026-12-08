@@ -15,7 +15,7 @@ test("the desktop layout shows the month calendar", async ({ page }) => {
 });
 
 test("booking the airplane, then cancelling it", async ({ page }) => {
-  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("button", { name: "New reservation" }).click();
 
   // Two days out at 13:00–15:00, which the seed leaves free.
   const start = new Date();
@@ -99,7 +99,7 @@ test("only the booking's owner (or an admin) can delete it, and delete really de
 test("desktop gets the themed calendar popover, and picking a day fills the field", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("button", { name: "New reservation" }).click();
 
   // The custom picker only exists where there's a fine pointer — see
   // components/common/DateTimeField.tsx.
@@ -136,7 +136,7 @@ test("a double booking is rejected with a useful message", async ({ page }) => {
       d.getMinutes()
     ).padStart(2, "0")}`;
 
-  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("button", { name: "New reservation" }).click();
   await page.getByLabel("Start", { exact: true }).fill(local(start));
   await page.getByLabel("End", { exact: true }).fill(local(end));
   await page.getByRole("button", { name: "Book", exact: true }).click();
@@ -145,7 +145,7 @@ test("a double booking is rejected with a useful message", async ({ page }) => {
 });
 
 test("Training (Solo) can be booked, with no instructor to pick", async ({ page }) => {
-  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("button", { name: "New reservation" }).click();
   const dialog = page.getByRole("dialog");
   const purpose = dialog.getByLabel("Purpose");
   await purpose.selectOption("TRAINING");
