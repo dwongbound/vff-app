@@ -97,13 +97,12 @@ function isStartAirport(code: string): boolean {
  *
  * Only for the Route box the forms used to have, which was a whole trip
  * starting where the flight left: "KTOA → KLGB → KTOA" there is two landings
- * (Dylan, 2026-12-07). A route that never leaves KTOA is pattern work and keeps
- * every entry. Landed-at lists need none of this — the box's fixed "KTOA →"
+ * and "KTOA -> KTOA" is one (Dylan, 2026-12-07). A lone "KTOA" is kept: it
+ * can only be the one landing. Landed-at lists need none of this — the box's fixed "KTOA →"
  * means everything in them is a landing.
  */
 export function withoutDeparture(codes: string[]): string[] {
-  const leaves = codes.some((code) => !isStartAirport(code));
-  if (leaves && codes.length > 1 && isStartAirport(codes[0])) {
+  if (codes.length > 1 && isStartAirport(codes[0])) {
     return codes.slice(1);
   }
   return codes;

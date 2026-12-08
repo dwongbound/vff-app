@@ -713,7 +713,7 @@ owns the only splash in the app.
   Dylan 2026-12-07): every flight starts at KTOA, so the line is LANDINGS ONLY
   and "KTOA, KTOA, KTOA" is three circuits; `route` is written out from that
   departure. Only an OLD typed route drops its leading KTOA as the departure
-  (`withoutDeparture`, read by `landingsOf`).
+  (`withoutDeparture`, read by `landingsOf`; "KTOA -> KTOA" there is one).
   REQUIRED on the three filing forms (Quick Log, post-flight, Add flight —
   Dylan, 2026-12-07): `requiredLandingAirportsError` refuses an empty line,
   the hint reads `LANDED_AT_HINT`, and the field carries a red "*" (`required`
