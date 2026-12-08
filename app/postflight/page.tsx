@@ -506,7 +506,6 @@ export default function PostflightPage() {
     setPurpose("");
     setDeparture("");
     setArrival("");
-    setRoute("");
     setFuel(EMPTY_FUEL);
     setFuelPaidPersonally(true);
     setOilAdded("");
@@ -696,7 +695,6 @@ export default function PostflightPage() {
     setPurpose("");
     setDeparture("");
     setArrival("");
-    setRoute("");
     setFuel(EMPTY_FUEL);
     setFuelPaidPersonally(true);
     setOilAdded("");
