@@ -51,9 +51,9 @@ import {
 import { clubDateKey, formatDay, formatTime, formatTimeRange, toDateInputValue } from "@/lib/dates";
 import { lastFiledReading, pickStartReading } from "@/lib/flightSession";
 import { useLastFiledFlight } from "@/components/useLastFiledFlight";
-import { landingFeesFor, landingFeesInputFor } from "@/lib/landingFees";
+import { landingFeesFor, landingFeesInputFor, type FeeTable } from "@/lib/landingFees";
 import LandedAtInput, { landedAtCodes, landedAtRoute } from "@/components/LandedAtInput";
-import { useLandingFees } from "@/components/useLandingFees";
+import { useLandingFeeTable } from "@/components/useLandingFees";
 import { requiredLandingAirportsError } from "@/lib/landingAirports";
 import {
   flightCostCents,
@@ -72,6 +72,9 @@ import type {
 import { FlightTypeSelect } from "@/components/FlightType";
 import SwitchRow from "@/components/common/SwitchRow";
 import { isPurpose, type Purpose } from "@/lib/constants";
+
+/** The fee table before it has loaded, one object so effects don't re-run. */
+const NO_FEES: FeeTable = {};
 
 /**
  * Where the form's own sections sit in the page's ONE numbered run.
@@ -288,7 +291,9 @@ export default function PostflightPage() {
   // decides whether a prefill still applies has to be "has the member edited
   // THIS box", never "does it happen to hold something".
   // The club's landing fees (Club settings › Airports), for the fee prefill.
-  const feeTable = useLandingFees();
+  // Null until the table has loaded; the fee prefill waits for it (see below).
+  const loadedFeeTable = useLandingFeeTable();
+  const feeTable = loadedFeeTable ?? NO_FEES;
   const [edited, setEdited] = useState({
     tachStart: false,
     tachEnd: false,
@@ -351,10 +356,14 @@ export default function PostflightPage() {
   // Clearing back to "" when the airport has no fee on file is deliberate. Fly
   // KTOA → KCMA and the $6 that appeared for the home field must go away again,
   // or an untouched box would bill a fee for a field that never charged one.
+  //
+  // It waits for the table: computed against a table still loading, it blanked
+  // a restored draft's fee and put it back a moment later, which the autosave
+  // read as an edit.
   useEffect(() => {
-    if (edited.landingFee) return;
-    setLandingFee(landingFeesInputFor(feeAirports, feeTable));
-  }, [feeAirports, edited.landingFee, feeTable]);
+    if (edited.landingFee || !loadedFeeTable) return;
+    setLandingFee(landingFeesInputFor(feeAirports, loadedFeeTable));
+  }, [feeAirports, edited.landingFee, loadedFeeTable]);
 
   // ── Autosave ────────────────────────────────────────────────────────────
   //

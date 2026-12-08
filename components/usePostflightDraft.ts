@@ -6,8 +6,8 @@
 // in-flight request, and no resume race to settle. Every change goes straight
 // to localStorage, synchronously, in the same tick as the keystroke.
 //
-// What it keeps from that hook is the part that matters: a `seeding` guard so
-// restoring a draft doesn't immediately write it back, a `frozen` flag so the
+// What it keeps from that hook is the part that matters: a guard so restoring
+// a draft doesn't immediately write it back (only a changed form is written), a `frozen` flag so the
 // submit isn't racing a save, and a `dirty` rule that refuses to save a form
 // nobody has actually filled in.
 import { deviceStore } from "./deviceStore";
@@ -43,6 +43,30 @@ export interface PostflightDraftState {
   thaw: () => void;
 }
 
+/** Keys a stored draft carries beyond the form itself. */
+const DRAFT_ONLY_KEYS = new Set(["aircraftId", "memberId", "turnoffVersion", "savedAt"]);
+
+/**
+ * The form's answers as one string, keys sorted at every level, so the form
+ * and a draft read back from storage compare equal whatever order their keys
+ * were written in.
+ */
+function formFingerprint(form: PostflightForm): string {
+  const sorted = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(sorted);
+    if (value && typeof value === "object") {
+      const out: Record<string, unknown> = {};
+      for (const key of Object.keys(value).sort()) {
+        if (DRAFT_ONLY_KEYS.has(key)) continue;
+        out[key] = sorted((value as Record<string, unknown>)[key]);
+      }
+      return out;
+    }
+    return value;
+  };
+  return JSON.stringify(sorted(form));
+}
+
 export function usePostflightDraft({
   aircraftId,
   memberId,
@@ -66,7 +90,8 @@ export function usePostflightDraft({
 
   const onRestoreRef = useRef(onRestore);
   onRestoreRef.current = onRestore;
-  const seeding = useRef(false);
+  // The form as last written (or restored), to tell a change from a re-render.
+  const lastWritten = useRef<string | null>(null);
   const frozen = useRef(false);
 
   const dirty = postflightDraftHasProgress(form);
@@ -75,6 +100,7 @@ export function usePostflightDraft({
   useEffect(() => {
     if (!aircraftId || !memberId) return;
     setReady(false);
+    lastWritten.current = null;
 
     // Housekeeping while we're here — both draft families, by age. Same call
     // the checkout pages make, and the reason the prefixes live together.
@@ -88,7 +114,7 @@ export function usePostflightDraft({
     if (stored) {
       setRestored(stored);
       setSavedAt(stored.savedAt);
-      seeding.current = true;
+      lastWritten.current = formFingerprint(stored);
       onRestoreRef.current(stored);
     }
     setReady(true);
@@ -99,13 +125,16 @@ export function usePostflightDraft({
     if (!ready || !aircraftId || !memberId || frozen.current) return;
     if (!dirty) return;
 
-    // The state we just seeded from the stored copy is not a change worth
-    // storing back — it would only rewrite the same bytes with a newer stamp,
-    // and that stamp is what the sweep reads to decide a draft is abandoned.
-    if (seeding.current) {
-      seeding.current = false;
-      return;
-    }
+    // Only a real change is written. The state seeded from the stored copy,
+    // and a page effect that settles a field to the value already stored
+    // (the landing fee once the fee table loads, a prefill arriving late), is
+    // not one: writing it would only restamp the same answers, which the
+    // sweep reads as "still in use" and which ends the "Picking up where you
+    // left off" greeting before the member has touched anything. An earlier
+    // skip-the-first-render flag missed the late effects, so the greeting
+    // vanished on a slow page load.
+    const fingerprint = formFingerprint(form);
+    if (fingerprint === lastWritten.current) return;
 
     const draft: PostflightDraft = {
       ...form,
@@ -116,6 +145,7 @@ export function usePostflightDraft({
     };
     const stored = writePostflightDraft(deviceStore(), draft);
     setStorageBlocked(!stored);
+    lastWritten.current = fingerprint;
     if (stored) setSavedAt(draft.savedAt);
   }, [form, dirty, ready, aircraftId, memberId, turnoffVersion]);
 
@@ -125,6 +155,7 @@ export function usePostflightDraft({
     }
     setRestored(null);
     setSavedAt(null);
+    lastWritten.current = null;
   }, [memberId, aircraftId]);
 
   const reset = useCallback(() => {
