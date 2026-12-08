@@ -46,8 +46,9 @@ test("the entry survives leaving the page and coming back", async ({ page }) => 
   const end = (Number(tachStart) + 1.3).toFixed(1);
   await page.getByLabel("Tach end").fill(end);
   await openPostflightSection(page, /The flight/);
-  await page.getByLabel("Landings", { exact: true }).fill("4");
-  await page.getByLabel("Route").fill("KTOA → KCMA → KTOA");
+  // Landed at is the route now (there's no separate box); it sets the count.
+  await page.getByLabel("Landed at").fill("KTOA, KCMA, KCMA, KTOA");
+  await expect(page.getByLabel("Landings", { exact: true })).toHaveValue("4");
 
   // Saved on the device, and it says so rather than implying a sync it can't
   // do — this form has no server row to sync to until it's filed.
@@ -63,7 +64,7 @@ test("the entry survives leaving the page and coming back", async ({ page }) => 
   await expect(page.getByLabel("Tach end")).toHaveValue(end);
   await openPostflightSection(page, /The flight/);
   await expect(page.getByLabel("Landings", { exact: true })).toHaveValue("4");
-  await expect(page.getByLabel("Route")).toHaveValue("KTOA → KCMA → KTOA");
+  await expect(page.getByLabel("Landed at")).toHaveValue("KTOA, KCMA, KCMA, KTOA");
   // …and the form SAYS why it's already filled in, rather than leaving the
   // member wondering whose numbers these are.
   await expect(main.getByRole("status")).toHaveText(/Picking up where you left off/);
@@ -74,7 +75,7 @@ test("resetting the entry clears it, and it stays cleared", async ({ page }) => 
   const main = page.getByRole("main");
 
   await openPostflightSection(page, /The flight/);
-  await page.getByLabel("Route").fill("somewhere I did not go");
+  await page.getByLabel("Landed at").fill("KSMO");
   await expect(main.getByRole("status")).toBeVisible({ timeout: 30_000 });
 
   await main.getByRole("button", { name: "Reset" }).click();
@@ -84,14 +85,14 @@ test("resetting the entry clears it, and it stays cleared", async ({ page }) => 
   await expect(dialog).toBeHidden();
 
   await openPostflightSection(page, /The flight/);
-  await expect(page.getByLabel("Route")).toHaveValue("");
+  await expect(page.getByLabel("Landed at")).toHaveValue("");
 
   // And it stays gone: a reset that only cleared the screen would come back
   // from the device on the next visit.
   await gotoTab(page, "/log", "Flight log");
   await gotoTab(page, "/postflight", "Post-flight");
   await openPostflightSection(page, /The flight/);
-  await expect(page.getByLabel("Route")).toHaveValue("");
+  await expect(page.getByLabel("Landed at")).toHaveValue("");
   await expect(main.getByText(/saves itself on this device/i)).toBeVisible();
 });
 

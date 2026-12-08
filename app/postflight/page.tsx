@@ -52,7 +52,7 @@ import { clubDateKey, formatDay, formatTime, formatTimeRange, toDateInputValue }
 import { endFollowsCard, lastFiledReading, pickStartReading } from "@/lib/flightSession";
 import { useLastFiledFlight } from "@/components/useLastFiledFlight";
 import { landingFeeFor, landingFeeInputFor } from "@/lib/landingFees";
-import LandedAtInput, { landedAtCodes } from "@/components/LandedAtInput";
+import LandedAtInput, { landedAtCodes, landedAtRoute } from "@/components/LandedAtInput";
 import { useLandingFees } from "@/components/useLandingFees";
 import { landingAirportsError } from "@/lib/landingAirports";
 import {
@@ -109,7 +109,6 @@ export default function PostflightPage() {
   const [withInstructor, setWithInstructor] = useState(false);
   const [departure, setDeparture] = useState("");
   const [arrival, setArrival] = useState("");
-  const [route, setRoute] = useState("");
   // Gallons, price per gallon and the total in one state: type any two and
   // lib/fuel.ts works out the third. Only the total is really needed.
   const [fuel, setFuel] = useState(EMPTY_FUEL);
@@ -389,7 +388,9 @@ export default function PostflightPage() {
       purpose,
       departure,
       arrival,
-      route,
+      // Kept in the draft's shape, never filled: the Landed at line is the
+      // route now (Dylan, 2026-12-07).
+      route: "",
       fuelAdded: fuel.gallons,
       fuelPrice: fuel.price,
       fuelCost: fuel.total,
@@ -423,7 +424,6 @@ export default function PostflightPage() {
       purpose,
       departure,
       arrival,
-      route,
       fuel,
       oilAdded,
       landingFee,
@@ -455,7 +455,6 @@ export default function PostflightPage() {
       setPurpose(isPurpose(stored.purpose) ? stored.purpose : "");
       setDeparture(stored.departure);
       setArrival(stored.arrival);
-      setRoute(stored.route);
       setFuel(
         restoreFuel({
           gallons: stored.fuelAdded,
@@ -617,7 +616,8 @@ export default function PostflightPage() {
       ...(purpose ? { purpose } : {}),
       departure: departure.trim() || null,
       arrival: arrival.trim() || null,
-      route: route.trim() || null,
+      // The Landed at line IS the route (Dylan, 2026-12-07).
+      route: landedAtRoute(landedAt),
       // Gallons and the TOTAL — the two columns the club stores. The price
       // per gallon is a way of arriving at the total, not a thing to keep.
       ...fuelPayload(fuel),
@@ -1025,12 +1025,6 @@ export default function PostflightPage() {
               setArrival(parsed.arrival ?? "");
             }
           }}
-        />
-        <Input
-          label="Route (optional)"
-          value={route}
-          onChange={(e) => setRoute(e.target.value)}
-          placeholder="KTOA → KCMA → practice area → KTOA"
         />
         <SwitchRow
           checked={withInstructor}

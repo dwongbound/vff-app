@@ -66,3 +66,13 @@ export function landedAtCodes(value: string): string[] {
   if (landingAirportsError(value)) return [];
   return parseLandingAirports(value).codes;
 }
+
+/**
+ * The line written out as a route ("KTOA → KCMA → KTOA"), or null. The forms
+ * have no separate Route box any more — Dylan, 2026-12-07: "that's the same
+ * thing as landed at" — so this is what fills the flight's `route` column.
+ */
+export function landedAtRoute(value: string): string | null {
+  const codes = landedAtCodes(value);
+  return codes.length ? codes.join(" → ") : null;
+}
