@@ -1443,3 +1443,25 @@ test("every club member is listed and invoiced, even at $0.00", async ({ page })
     ).toBeVisible();
   }
 });
+
+test("Club (by month) jumps straight to an older month", async ({ page }) => {
+  await signIn(page, "robin@vffclub.test");
+  // A line eight months back: well past the first page of three.
+  const label = unique("Old club line");
+  await addCharge(page, { club: true, description: label, amountDollars: 5, incurredOn: dayIn(8) });
+  await gotoTab(page, "/finances", "Finances");
+  await openView(page, "Club (by month)");
+  const main = page.getByRole("main");
+
+  // Opens as it always has: newest first, nothing chosen.
+  const picker = main.getByLabel("Jump to month");
+  await expect(picker).toHaveValue("");
+  await expect(main.getByRole("region", { name: monthName(8) })).toHaveCount(0);
+
+  await picker.selectOption({ label: monthName(8) });
+  const target = main.getByRole("region", { name: monthName(8) });
+  await expect(target).toBeInViewport({ timeout: 30_000 });
+  await expect(target.getByText(label)).toBeVisible();
+  // A shortcut, not a filter: it reads "Jump to month" again.
+  await expect(picker).toHaveValue("");
+});
