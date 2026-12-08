@@ -1409,3 +1409,37 @@ test("only an officer can set the club balance", async ({ page }) => {
     page.getByRole("main").getByRole("button", { name: "Change club balance" })
   ).toHaveCount(0);
 });
+
+test("every club member is listed and invoiced, even at $0.00", async ({ page }) => {
+  await signIn(page, "robin@vffclub.test");
+  const roster: { id: string; name: string; clubMember?: boolean }[] = await page.request
+    .get("/api/members")
+    .then((r) => r.json());
+  const flying = roster.filter((m) => m.clubMember !== false);
+
+  // The club summary names every one of them, whatever they owe.
+  const ledger = await page.request.get("/api/finances/ledger?all=1").then((r) => r.json());
+  const listed = new Set(
+    ledger.summary.members.map((m: { member: { id: string } }) => m.member.id)
+  );
+  for (const m of flying) expect(listed.has(m.id), m.name).toBe(true);
+
+  // And the invoice run skips nobody for having nothing on their statement.
+  const preview = await page.request.get("/api/finances/invoices?scope=all").then((r) => r.json());
+  for (const r of preview.recipients as { skipReason: string | null }[]) {
+    expect(r.skipReason ?? "").not.toMatch(/^Nothing/);
+  }
+  expect(preview.recipients.length).toBeGreaterThanOrEqual(flying.length);
+
+  // On the page, a settled member's chip reads $0.00 rather than vanishing.
+  await gotoTab(page, "/finances", "Finances");
+  await openView(page, "Club (by person)");
+  const zero = ledger.summary.members.find(
+    (m: { outstandingCents: number }) => m.outstandingCents === 0
+  );
+  if (zero) {
+    await expect(
+      page.getByRole("main").getByRole("button", { name: `${zero.member.name} $0.00` })
+    ).toBeVisible();
+  }
+});
