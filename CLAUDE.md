@@ -27,7 +27,7 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   `test-results/shards/`, traces in `test-results/shard-N/`. The speed-up is
   capped by Docker Desktop's CPU allowance, not the Mac's: at Docker's default
   4 CPUs three shards (three `next dev`s compiling at once) were SLOWER than
-  one — give Docker ~2 CPUs per shard. CI splits the desktop leg into two
+  one — give Docker ~2 CPUs per shard. CI splits the desktop leg into three
   shards on separate runners, where there's no such contention.
   They are NOT all the same browser engine: desktop is Chromium, but the iPad
   and iPhone presets are Safari device profiles and run on **webkit**. CI runs

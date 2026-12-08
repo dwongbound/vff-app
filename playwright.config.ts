@@ -13,9 +13,11 @@ export default defineConfig({
   // Tests share one database, so run serially to keep state predictable.
   fullyParallel: false,
   workers: 1,
-  // Retry rather than fail the suite on a transient miss under container load;
-  // a genuinely broken test still fails all its attempts.
-  retries: 2,
+  // Retry ONCE rather than fail the suite on a transient miss under container
+  // load; a genuinely broken test still fails both attempts. It was 2, and a
+  // broken test then cost three full 90 s timeouts — the reason red runs took
+  // 15–25 minutes against a 10-minute budget (Dylan, 2026-12-07).
+  retries: 1,
   // The suite runs against `next dev`, which compiles each route the first
   // time a test visits it — in a container that can take longer than the 30s
   // default before the page even renders. Generous per-test and per-assertion
