@@ -844,7 +844,8 @@ owns the only splash in the app.
   maps to a capability; routes ask `can(user, "finance:manage")`, never "is
   this person the Finance Officer". **Admins hold every capability implicitly**,
   so the club is never blocked by one member being away. FINANCE_OFFICER holds
-  `finance:read-all` + `finance:manage`; SAFETY_OFFICER holds
+  `finance:read-all` + `finance:manage`; PRESIDENT holds `finance:read-all`
+  alone (sees the Club view, edits nothing — Dylan, 2026-12-08); SAFETY_OFFICER holds
   `squawk:manage` AND `maintenance:manage` — the club has no separate
   maintenance office; MAINTENANCE_OFFICER was folded in by migration
   `20261011000000_fold_maintenance_into_safety`, which moved its holders to
