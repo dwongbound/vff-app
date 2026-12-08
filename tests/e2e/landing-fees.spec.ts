@@ -93,9 +93,9 @@ test("the fee reaches the statement as its own line", async ({ page }) => {
       flownOn: new Date().toISOString(),
       tachStart,
       tachEnd: Number((tachStart + 1).toFixed(2)),
-      // Eight landings, ONE fee. A pattern session is one visit to one desk,
-      // and a change that multiplied the fee by the landings count would bill
-      // this member $48 — this is the assertion that catches it.
+      // Eight landings, and the figure the pilot left in the box is what's
+      // billed: the per-landing arithmetic is the FORM's prefill, and the
+      // server never multiplies a fee it was given.
       landings: 8,
       departure: "KTOA",
       arrival: "KTOA",
@@ -111,6 +111,17 @@ test("the fee reaches the statement as its own line", async ({ page }) => {
   const line = main.getByText("Landing fee — KTOA").first();
   await expect(line).toBeVisible({ timeout: 60_000 });
   await expect(main.getByText("$6.00").first()).toBeVisible();
+
+  // The line links to its flight, and the flight lists the line back
+  // (Dylan, 2026-12-07: link flights with their transactions).
+  await main.locator(`a[href="/log?open=${flight.id}"]`).first().click();
+  const modal = page.getByRole("dialog");
+  const charges = modal.getByRole("list", { name: "Charges" });
+  await expect(charges).toBeVisible({ timeout: 60_000 });
+  const feeRow = charges.getByRole("listitem").filter({ hasText: "Landing fee" });
+  await expect(feeRow).toContainText("$6.00");
+  await expect(feeRow).toContainText("Unpaid");
+  await expect(charges.getByText("Flight time")).toBeVisible();
 
   // Clean up after ourselves: this suite shares one database, and a stray
   // flight moves the airplane's tach for every spec that runs after it.
