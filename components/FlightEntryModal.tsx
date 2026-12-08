@@ -26,7 +26,7 @@ import FuelFields from "@/components/FuelFields";
 import { EMPTY_FUEL, editFuel, fuelPayload } from "@/lib/fuel";
 import { toDateInputValue } from "@/lib/dates";
 import { formatHours, tachHours, validateMeters } from "@/lib/hours";
-import { landingFeeFor, landingFeeInputFor } from "@/lib/landingFees";
+import { landingFeesFor, landingFeesInputFor } from "@/lib/landingFees";
 import { requiredLandingAirportsError } from "@/lib/landingAirports";
 import LandedAtInput, { landedAtCodes, landedAtRoute } from "@/components/LandedAtInput";
 import { useLandingFees } from "@/components/useLandingFees";
@@ -106,7 +106,7 @@ export default function FlightEntryModal({
   // before it landed gets its fee once it's here — same mirroring rule.
   useEffect(() => {
     if (!landingFeeEdited && arrival.trim()) {
-      setLandingFeeDollars(landingFeeInputFor(arrival, feeTable));
+      setLandingFeeDollars(landingFeesInputFor(feeAirports(landedAt, arrival), feeTable));
     }
     // Only on the table's arrival; typing in To prefills through its onChange.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -364,7 +364,9 @@ export default function FlightEntryModal({
               // matters as much as filling it in: retyping KTOA → KCMA must not
               // leave the home field's $6 sitting there to be billed.
               if (!landingFeeEdited) {
-                setLandingFeeDollars(landingFeeInputFor(e.target.value, feeTable));
+                setLandingFeeDollars(
+                  landingFeesInputFor(feeAirports(landedAt, e.target.value), feeTable)
+                );
               }
             }}
             placeholder="KTOA"
@@ -381,8 +383,8 @@ export default function FlightEntryModal({
               setLandingFeeDollars(e.target.value);
             }}
             hint={
-              landingFeeFor(arrival, feeTable) != null && !landingFeeEdited
-                ? `${arrival.trim().toUpperCase()}'s usual fee — change if you paid another`
+              landingFeesFor(feeAirports(landedAt, arrival), feeTable) != null && !landingFeeEdited
+                ? "Usual fee per landing — change if you paid another"
                 : "Dollars, billed to the pilot"
             }
           />
@@ -397,7 +399,7 @@ export default function FlightEntryModal({
               setArrival(parsed.arrival ?? "");
               // The same fee prefill typing in To does.
               if (!landingFeeEdited) {
-                setLandingFeeDollars(landingFeeInputFor(parsed.arrival, feeTable));
+                setLandingFeeDollars(landingFeesInputFor(parsed.codes, feeTable));
               }
             }
           }}
@@ -436,4 +438,14 @@ export default function FlightEntryModal({
       </div>
     </Modal>
   );
+}
+
+/**
+ * Every landing the fee is owed on: the Landed at list, else the To box (one
+ * landing). One fee per landing — Dylan, 2026-12-07.
+ */
+function feeAirports(landedAt: string, arrival: string): string[] {
+  const codes = landedAtCodes(landedAt);
+  if (codes.length) return codes;
+  return arrival.trim() ? [arrival] : [];
 }

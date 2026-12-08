@@ -12,6 +12,8 @@ import {
   feeTableFrom,
   landingFeeFor as feeFrom,
   landingFeeInputFor as inputFrom,
+  landingFeesFor,
+  landingFeesInputFor,
   normalizeAirport,
 } from "@/lib/landingFees";
 import { chargesForFlight, landingFeeCharge, type BillableFlight } from "@/lib/finance";
@@ -203,5 +205,20 @@ describe("feeFromBody", () => {
   it("refuses a negative or unreadable fee", () => {
     expect(feeFromBody({ landingFeeDollars: "-3" })).toBe("invalid");
     expect(feeFromBody({ landingFeeDollars: "six" })).toBe("invalid");
+  });
+});
+
+// Dylan, 2026-12-07: per LANDING — two landings at KTOA is $12.
+describe("landingFeesFor", () => {
+  it("adds the fee once for every landing at a field that has one", () => {
+    expect(landingFeesFor(["KTOA", "KTOA"], TABLE)).toBe(1_200);
+    expect(landingFeesFor(["KLGB", "ktoa"], TABLE)).toBe(600);
+    expect(landingFeesInputFor(["KTOA", "KSMO", "KTOA"], TABLE)).toBe("12.00");
+  });
+
+  it("has nothing to prefill when no landing was at a field with a fee", () => {
+    expect(landingFeesFor(["KSMO", "KCMA"], TABLE)).toBeNull();
+    expect(landingFeesFor([], TABLE)).toBeNull();
+    expect(landingFeesInputFor(["KCMA"], TABLE)).toBe("");
   });
 });

@@ -709,6 +709,11 @@ owns the only splash in the app.
   the count and the default arrival. Repeats are counted every time (six
   circuits is KTOA six times), any sane separator is accepted, and an empty box
   is a gap rather than a zero-landing claim. ✅tested
+  The box shows a fixed "KTOA →" in front (`Input`'s `prefix`, `START_AIRPORT`,
+  Dylan 2026-12-07): every flight starts at KTOA, so the line is LANDINGS ONLY
+  and "KTOA, KTOA, KTOA" is three circuits; `route` is written out from that
+  departure. Only an OLD typed route drops its leading KTOA as the departure
+  (`withoutDeparture`, read by `landingsOf`).
   REQUIRED on the three filing forms (Quick Log, post-flight, Add flight —
   Dylan, 2026-12-07): `requiredLandingAirportsError` refuses an empty line,
   the hint reads `LANDED_AT_HINT`, and the field carries a red "*" (`required`
@@ -878,8 +883,9 @@ owns the only splash in the app.
   `landingFeeFor(airport, table)` / `landingFeeInputFor(airport, table)`;
   `feeTableFrom`, `airportCodeError`, `feeFromBody` are the rest. Only a DEFAULT — what the club bills is
   `Flight.landingFeeCents`, the figure the pilot left in the box, because rates
-  change and fees get waived. Per FLIGHT, not per landing: eight touch-and-goes
-  is one visit to one desk. ✅tested
+  change and fees get waived. Per LANDING (Dylan, 2026-12-07: two landings at
+  KTOA is $12): `landingFeesFor(codes, table)` adds each listed landing's fee;
+  Quick Log has no fee box and sends that figure itself. ✅tested
 - `ledger.ts` — the db half. `syncFlightCharges` rebuilds a flight's two derived
   lines on every file/correct (skipping any an officer has voided);
   `ensureRecurringCharges` materialises a month's dues AND paybacks, idempotent

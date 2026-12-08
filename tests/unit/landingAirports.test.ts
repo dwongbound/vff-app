@@ -3,15 +3,33 @@ import {
   landingAirportsError,
   parseLandingAirports,
   requiredLandingAirportsError,
+  withoutDeparture,
 } from "@/lib/landingAirports";
 
 describe("parseLandingAirports", () => {
   it("turns a comma-separated line into codes, a count and a route", () => {
-    const parsed = parseLandingAirports("KTOA, KSMO, KTOA");
-    expect(parsed.codes).toEqual(["KTOA", "KSMO", "KTOA"]);
-    expect(parsed.landings).toBe(3);
+    const parsed = parseLandingAirports("KSMO, KTOA");
+    expect(parsed.codes).toEqual(["KSMO", "KTOA"]);
+    expect(parsed.landings).toBe(2);
     expect(parsed.arrival).toBe("KTOA");
+    // Written out from the KTOA departure the box shows in front.
     expect(parsed.route).toBe("KTOA → KSMO → KTOA");
+  });
+
+  // The box shows "KTOA →" in front, so everything typed is a landing: three
+  // KTOAs are three circuits, never a departure plus two (Dylan, 2026-12-07).
+  it("counts a typed KTOA first as a landing", () => {
+    expect(parseLandingAirports("KTOA, KTOA, KTOA").landings).toBe(3);
+    expect(parseLandingAirports("KTOA, KLGB, KTOA").landings).toBe(3);
+  });
+
+  // Only for OLD typed routes, which started at the departure.
+  it("drops the departure from an old route that left KTOA", () => {
+    expect(withoutDeparture(["KTOA", "KLGB", "KTOA"])).toEqual(["KLGB", "KTOA"]);
+    expect(withoutDeparture(["TOA", "KLGB"])).toEqual(["KLGB"]);
+    expect(withoutDeparture(["KLGB", "KTOA"])).toEqual(["KLGB", "KTOA"]);
+    expect(withoutDeparture(["KTOA", "KTOA"])).toEqual(["KTOA", "KTOA"]);
+    expect(withoutDeparture(["KTOA"])).toEqual(["KTOA"]);
   });
 
   // The whole reason the count is entries rather than distinct fields.

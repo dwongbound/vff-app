@@ -26,7 +26,7 @@ export interface LandingAirports {
   landings: number;
   /** Where the airplane ended up: the last code, or null if there are none. */
   arrival: string | null;
-  /** The whole run, written the way the flight log shows a route. */
+  /** The whole run from the KTOA departure, the way the log shows a route. */
   route: string | null;
 }
 
@@ -74,8 +74,39 @@ export function parseLandingAirports(input: string): LandingAirports {
     codes,
     landings: codes.length,
     arrival: codes.length ? codes[codes.length - 1] : null,
-    route: codes.length ? codes.join(" → ") : null,
+    // Written out from the departure, as the box shows it: "KTOA → KLGB → KTOA".
+    route: codes.length ? [START_AIRPORT, ...codes].join(" → ") : null,
   };
+}
+
+/**
+ * The club's field: every flight starts here (Dylan, 2026-12-07). The Landed at
+ * box shows it as a fixed "KTOA →" in front of what's typed, so the line is
+ * LANDINGS ONLY — "KTOA, KTOA, KTOA" after it is three circuits, never a
+ * departure plus two. That's the whole fix for the ambiguity.
+ */
+export const START_AIRPORT = "KTOA";
+
+/** KTOA, or the FAA three-letter form people also type. */
+function isStartAirport(code: string): boolean {
+  return code === START_AIRPORT || code === START_AIRPORT.slice(1);
+}
+
+/**
+ * An OLD typed route's landings, without the field it departed from.
+ *
+ * Only for the Route box the forms used to have, which was a whole trip
+ * starting where the flight left: "KTOA → KLGB → KTOA" there is two landings
+ * (Dylan, 2026-12-07). A route that never leaves KTOA is pattern work and keeps
+ * every entry. Landed-at lists need none of this — the box's fixed "KTOA →"
+ * means everything in them is a landing.
+ */
+export function withoutDeparture(codes: string[]): string[] {
+  const leaves = codes.some((code) => !isStartAirport(code));
+  if (leaves && codes.length > 1 && isStartAirport(codes[0])) {
+    return codes.slice(1);
+  }
+  return codes;
 }
 
 /**

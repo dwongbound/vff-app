@@ -34,10 +34,10 @@ test("files a flight from four numbers, and counts the airports as landings", as
   const start = Number(await tachStart.inputValue());
 
   await main.getByLabel("Tach end", { exact: true }).fill(String(start + 1.2));
-  // Three landings at two fields — the count comes off the LIST, and the
-  // repeat is counted rather than collapsed.
-  await main.getByLabel("Landed at", { exact: true }).fill("KTOA, KSMO, KTOA");
-  await expect(main.getByText("3 landings · ends at KTOA")).toBeVisible();
+  // Two landings — the count comes off the LIST. The box shows the KTOA
+  // departure fixed in front, so it isn't typed.
+  await main.getByLabel("Landed at", { exact: true }).fill("KSMO, KTOA");
+  await expect(main.getByText("2 landings · ends at KTOA")).toBeVisible();
 
   // Read the id off the POST rather than off "the newest flight" — see the
   // incomplete test below. `?limit=1` hands back whichever the list sorts
@@ -56,14 +56,17 @@ test("files a flight from four numbers, and counts the airports as landings", as
     arrival: string | null;
     route: string | null;
     landingAirports: string[];
+    landingFeeCents: number | null;
     tachEnd: number | null;
     filedAt: string | null;
   };
-  expect(flight.landings).toBe(3);
+  expect(flight.landings).toBe(2);
   expect(flight.arrival).toBe("KTOA");
   expect(flight.route).toBe("KTOA → KSMO → KTOA");
   // …and the list itself is kept, for the landings-by-airport report.
-  expect(flight.landingAirports).toEqual(["KTOA", "KSMO", "KTOA"]);
+  expect(flight.landingAirports).toEqual(["KSMO", "KTOA"]);
+  // One fee per landing at a field with one: KTOA's $6, KSMO has none.
+  expect(flight.landingFeeCents).toBe(600);
   expect(flight.filedAt).not.toBeNull();
 });
 
