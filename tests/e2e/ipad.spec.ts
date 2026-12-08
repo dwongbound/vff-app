@@ -95,15 +95,13 @@ test("Finances keeps its table on a tablet, with a floating + in the corner", as
   });
   await expect(main.getByRole("table").first()).toBeVisible();
   // Adding is the floating "+" on every device (Dylan, 2026-12-07), pinned
-  // bottom-LEFT of the content column — just past the 240px rail, so it never
-  // covers the rail's Quick Log button.
+  // to the bottom-RIGHT corner, well clear of the left-hand rail.
   await expect(main.getByRole("button", { name: "Add transaction", exact: true })).toHaveCount(0);
   const fab = page.getByRole("button", { name: "Add transaction", exact: true });
   await expect(fab).toBeVisible();
   const box = (await fab.boundingBox())!;
   const view = page.viewportSize()!;
-  expect(box.x).toBeGreaterThanOrEqual(240);
-  expect(box.x - 240).toBeLessThan(40);
+  expect(view.width - (box.x + box.width)).toBeLessThan(40);
   expect(view.height - (box.y + box.height)).toBeLessThan(40);
   await fab.click();
   const sheet = page.getByRole("dialog");
