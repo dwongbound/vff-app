@@ -35,6 +35,7 @@ export async function GET(req: Request) {
     select: {
       flownOn: true,
       landingAirports: true,
+      route: true,
       landingFeeCents: true,
     },
   });
@@ -43,6 +44,7 @@ export async function GET(req: Request) {
     rows.map((row) => ({
       flownOn: row.flownOn,
       landingAirports: row.landingAirports,
+      route: row.route,
       landingFeeCents: row.landingFeeCents,
     }))
   );

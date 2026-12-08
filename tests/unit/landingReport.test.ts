@@ -12,6 +12,7 @@ function flight(over: Partial<LandingReportFlight> = {}): LandingReportFlight {
   return {
     flownOn: new Date(2026, 9, 12, 12),
     landingAirports: [],
+    route: null,
     landingFeeCents: null,
     ...over,
   };
@@ -26,8 +27,22 @@ describe("landingsOf", () => {
     ]);
   });
 
-  it("never invents an airport: nothing listed is nothing counted", () => {
+  it("reads an unlisted entry's route, the departure field left out", () => {
+    expect(landingsOf(flight({ route: "KTOA->KLGB->KTOA" }))).toEqual(["KLGB", "KTOA"]);
+    expect(landingsOf(flight({ route: "Ktoa KLGB KTOA" }))).toEqual(["KLGB", "KTOA"]);
+  });
+
+  it("takes a one-field route as that field", () => {
+    expect(landingsOf(flight({ route: "KTOA" }))).toEqual(["KTOA"]);
+  });
+
+  it("never invents an airport: nothing logged is nothing counted", () => {
     expect(landingsOf(flight())).toEqual([]);
+    expect(landingsOf(flight({ route: "practice maneuvers" }))).toEqual([]);
+  });
+
+  it("prefers the list to the route", () => {
+    expect(landingsOf(flight({ landingAirports: ["KSMO"], route: "KTOA KCMA" }))).toEqual(["KSMO"]);
   });
 });
 
@@ -38,7 +53,7 @@ describe("landingReport", () => {
   const report = landingReport([
     flight({ flownOn: october(3), landingAirports: ["KTOA", "KSMO", "KTOA"], landingFeeCents: 600 }),
     flight({ flownOn: october(10), landingAirports: Array(6).fill("KTOA") }),
-    flight({ flownOn: october(20), landingAirports: ["KLGB", "KTOA"] }),
+    flight({ flownOn: october(20), route: "KTOA -> KLGB -> KTOA" }),
     flight({ flownOn: october(25) }),
     flight({ flownOn: november(1), landingAirports: ["KCMA"] }),
   ]);
