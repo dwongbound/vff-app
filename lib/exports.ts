@@ -510,14 +510,12 @@ export function financesWorkbook({
 /**
  * The landings-by-airport report as a sheet — what goes with a landing-fee
  * reimbursement claim. One row per month × airport, oldest month first like
- * the club's other sheets, money as summable dollars. "Assumed" is its own
- * column rather than folded in, so whoever files the claim can see which
- * landings a pilot listed and which were counted at the flight's arrival
- * field because nobody said (see lib/landingReport.ts).
+ * the club's other sheets, money as summable dollars. Only landings a pilot
+ * logged are counted (see lib/landingReport.ts).
  */
 export function landingReportSheet(months: LandingMonth[]): Sheet {
   const rows: (string | number | null)[][] = [
-    ["Month", "Airport", "Landings", "Assumed", "Flights", "Landing fees recorded"],
+    ["Month", "Airport", "Landings", "Flights", "Landing fees recorded"],
   ];
   const oldestFirst = [...months].sort((a, b) => (a.period < b.period ? -1 : 1));
   for (const month of oldestFirst) {
@@ -526,7 +524,6 @@ export function landingReportSheet(months: LandingMonth[]): Sheet {
         formatPeriod(month.period),
         line.airport,
         line.landings,
-        line.assumed,
         line.flights,
         line.feeCents / 100,
       ]);

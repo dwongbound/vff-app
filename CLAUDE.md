@@ -488,7 +488,10 @@ owns the only splash in the app.
   `finances/charges/paid` (POST `{ ids }`, `finance:manage`) — the month
   header's "Mark all paid"; skips voided and already-paid lines and returns
   every named line as it now stands. · `finances/charges/[id]`
-  (PATCH to void/restore/amend, or `{ paid }` to tick a line off as settled;
+  (PATCH to void/restore, `{ paid }` to tick a line off as settled, or the
+  row's pencil — Edit — amending `amountDollars`/`description`/`incurredOn`
+  (moves `period`; a dues/payback line stays in its month)/`paidOn`, rules in
+  `lib/chargeEdit.ts`;
   DELETE on ANY line — hand-entered ones removed, derived ones tombstoned.
   On the page, Paid/Unpay/Void/Restore and a month's Mark all paid happen ON
   THE SPOT, drawn first and put back if the server refuses; Delete is the only
@@ -706,16 +709,17 @@ owns the only splash in the app.
   circuits is KTOA six times), any sane separator is accepted, and an empty box
   is a gap rather than a zero-landing claim. ✅tested
 - `landingReport.ts` — the club's landings by airport, month by month, for
-  claiming landing fees back (Dylan, 2026-11-22). `landingsOf` reads a flight's
-  list; an entry without one is counted at its arrival, else the airplane's
-  `homeBase`, else "Not recorded", and flagged ASSUMED rather than silently
-  placed. Fees go to the field the flight ended at. Served club-wide by
+  claiming landing fees back (Dylan, 2026-11-22). `landingsOf` counts only
+  what a pilot LOGGED (Dylan, 2026-12-07: no "assumed"): the Landed-at list,
+  else the route's stops after the departure field (a one-field route is that
+  field); a flight that logged neither adds nothing. Fees go to the last field
+  landed at ("Not recorded" when none). Served club-wide by
   `GET /api/reports/landings?months=N` (any member; default 12, max 120; filed
   flights only), drawn by `LandingsByAirport`, a pop-up opened from the log's
   Club-view "Landings / month" tile (the one tile that's a button, with a
-  chevron after its label; a bar per airport, assumed part lighter, month
-  picker, Export in the footer; fetched on first open) and exported by
-  `landingReportSheet` in `exports.ts`. ✅tested
+  chevron after its label; a bar per airport, month picker, Export in the
+  footer; fetched on first open) and exported by `landingReportSheet` in
+  `exports.ts`. ✅tested
 - `inflightReference.ts` — the card's takeoff/climb/cruise/descent phases and
   the KTOA (Zamperini Field, the club's home) frequency block, as read-only data. Deliberately NOT checkout items:
   nothing ticked in the air, nothing blocking a sign-off. The climb's Vx / Vy /

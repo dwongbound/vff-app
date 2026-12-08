@@ -3,7 +3,9 @@
 // PATCH /api/finances/charges/[id] — finance:manage.
 //   { voided, voidReason }             — unwind a line, keeping the record.
 //   { paid }                           — tick it off as settled, or un-tick it.
-//   { amountDollars, description }     — fix a line that was simply wrong.
+//   { amountDollars, description,      — fix a line that was simply wrong:
+//     incurredOn, paidOn }               its amount, wording, date (moving it
+//                                        to that month) or when it was paid.
 //
 // Paying and voiding are different claims and are stored separately: a voided
 // line should never have stood, a paid one stood and has been met. Only the
@@ -22,7 +24,9 @@
 // rebuilds over it. Either way it's gone from every statement and total.
 import { NextResponse } from "next/server";
 import { getCapableUser } from "@/lib/auth";
-import { isHandEntered, parseDollars } from "@/lib/finance";
+import { chargeEditData } from "@/lib/chargeEdit";
+import { isHandEntered } from "@/lib/finance";
+import { isUniqueViolation } from "@/lib/idempotency";
 import { prisma } from "@/lib/prisma";
 import { serializeCharge } from "@/lib/serialize";
 
@@ -53,7 +57,14 @@ export async function PATCH(
 
   const existing = await prisma.charge.findUnique({
     where: { id },
-    select: { id: true, deletedAt: true },
+    select: {
+      id: true,
+      deletedAt: true,
+      memberId: true,
+      recurringChargeId: true,
+      period: true,
+      paidAt: true,
+    },
   });
   if (!existing || existing.deletedAt) {
     return NextResponse.json({ error: "No such charge." }, { status: 404 });
@@ -78,37 +89,32 @@ export async function PATCH(
     data.paidById = body.paid ? officer.id : null;
   }
 
-  if ("amountDollars" in body) {
-    const amountCents = parseDollars(body.amountDollars);
-    if (amountCents === null || amountCents === 0) {
-      return NextResponse.json(
-        { error: "Enter an amount (negative for a credit)." },
-        { status: 400 }
-      );
-    }
-    data.amountCents = amountCents;
+  // Amount, wording, the line's date (and so its month) and when it was paid
+  // — the Edit pencil. The rules live in lib/chargeEdit.ts.
+  const edit = chargeEditData(existing, body, officer.id);
+  if (!edit.ok) {
+    return NextResponse.json({ error: edit.error }, { status: 400 });
   }
-
-  if (typeof body.description === "string") {
-    const description = body.description.trim();
-    if (!description) {
-      return NextResponse.json(
-        { error: "Say what the charge is for." },
-        { status: 400 }
-      );
-    }
-    data.description = description;
-  }
+  Object.assign(data, edit.data);
 
   if (Object.keys(data).length === 0) {
     return NextResponse.json({ error: "Nothing to change." }, { status: 400 });
   }
 
-  const updated = await prisma.charge.update({
-    where: { id },
-    data,
-    include: INCLUDE,
-  });
+  let updated;
+  try {
+    updated = await prisma.charge.update({ where: { id }, data, include: INCLUDE });
+  } catch (error) {
+    // Moving a derived line into a month that already holds its twin trips a
+    // unique index (see the Charge model) — say so rather than 500.
+    if (isUniqueViolation(error)) {
+      return NextResponse.json(
+        { error: "That month already has this line — void one of them instead." },
+        { status: 409 }
+      );
+    }
+    throw error;
+  }
 
   return NextResponse.json(serializeCharge(updated, officer.id));
 }

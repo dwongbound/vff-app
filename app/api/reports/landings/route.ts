@@ -34,21 +34,17 @@ export async function GET(req: Request) {
     where: { filedAt: { not: null }, flownOn: { gte: since } },
     select: {
       flownOn: true,
-      landings: true,
       landingAirports: true,
-      arrival: true,
+      route: true,
       landingFeeCents: true,
-      aircraft: { select: { homeBase: true } },
     },
   });
 
   const report = landingReport(
     rows.map((row) => ({
       flownOn: row.flownOn,
-      landings: row.landings,
       landingAirports: row.landingAirports,
-      arrival: row.arrival,
-      homeBase: row.aircraft.homeBase,
+      route: row.route,
       landingFeeCents: row.landingFeeCents,
     }))
   );
