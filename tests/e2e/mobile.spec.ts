@@ -290,11 +290,11 @@ test("Finances on a phone is a list, not a table, and nothing scrolls sideways",
   await expect(dues).toBeVisible();
   await expect(dues.getByText("$250.00")).toBeVisible();
 
-  // The three views fit across the width as equal segments.
-  for (const view of ["Me", "Club (by person)", "Club (by month)"]) {
+  // The two views fit across the width as equal segments.
+  for (const view of ["Me", "Club"]) {
     await expect(main.getByRole("button", { name: view, exact: true })).toBeVisible();
   }
-  await main.getByRole("button", { name: "Club (by person)", exact: true }).click();
+  await main.getByRole("button", { name: "Club", exact: true }).click();
   await expect(main.getByRole("heading", { name: "Club balance" })).toBeVisible();
 
   // Nothing on the page is wider than the phone — and if something is, name it.
@@ -808,8 +808,7 @@ test("every Finances view refreshes on a pull, keeping its own scope", async ({ 
   });
   for (const [view, clubWide] of [
     ["Me", false],
-    ["Club (by person)", true],
-    ["Club (by month)", true],
+    ["Club", true],
   ] as const) {
     await main.getByRole("button", { name: view, exact: true }).click();
     await page.waitForLoadState("networkidle");

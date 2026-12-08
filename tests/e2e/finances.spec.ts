@@ -10,8 +10,7 @@ import { clearOpenSessions, gotoTab, signIn } from "./helpers";
 // names, or that voiding leaves the trail behind instead of deleting it.
 //
 // The page is every month at once now — newest first, sticky month headers,
-// older months loaded as you scroll — with three views: Mine, Club (by
-// person) and Club (by month). Every change to a line (Paid, Void, the trash
+// older months loaded as you scroll — with two views: Me and Club. Every change to a line (Paid, Void, the trash
 // can, a month's "Mark all paid") happens ON THE SPOT except Delete, the one
 // action with no undo and the only one that asks first.
 // Money is added through ONE dashed "+" panel: a member can only claim a
@@ -138,7 +137,7 @@ async function ledgerLines(page: Page, all = false) {
   return lines;
 }
 
-async function openView(page: Page, view: "Me" | "Club (by person)" | "Club (by month)") {
+async function openView(page: Page, view: "Me" | "Club") {
   const main = page.getByRole("main");
   await main.getByRole("button", { name: view, exact: true }).click();
   await expect(main.getByRole("button", { name: view, exact: true })).toHaveAttribute(
@@ -156,8 +155,7 @@ test("a member's statement materialises this month's dues on first read", async 
   const main = page.getByRole("main");
   // A plain member gets their own books and no club view.
   await expect(main.getByRole("heading", { name: "Your balance" })).toBeVisible();
-  await expect(main.getByRole("button", { name: "Club (by person)" })).toBeHidden();
-  await expect(main.getByRole("button", { name: "Club (by month)" })).toBeHidden();
+  await expect(main.getByRole("button", { name: "Club", exact: true })).toBeHidden();
 
   // Nothing schedules dues — reading the books is what writes them, which is
   // why the club needs no cron. The seed backdates the $250 rule to the 1st of
@@ -358,18 +356,15 @@ test("the Finance Officer charges one member, and it lands on their statement", 
   await modal.getByRole("button", { name: "Charge 1 person" }).click();
   await expect(modal).toBeHidden({ timeout: 30_000 });
 
-  // Club (by person) groups the month by member, so the line sits in Alex's card.
-  await openView(page, "Club (by person)");
+  // The Club view lists the month across members, naming Alex on the line.
+  await openView(page, "Club");
   const main = page.getByRole("main");
-  const card = main
+  const clubRow = main
     .getByRole("region", { name: monthName(0) })
-    .locator("div")
-    .filter({ has: page.getByRole("heading", { name: "Alex Rivera", exact: true }) })
-    .filter({ has: page.getByRole("table") })
-    .last();
-  await expect(card.getByRole("row").filter({ hasText: label })).toBeVisible({
-    timeout: 30_000,
-  });
+    .getByRole("row")
+    .filter({ hasText: label });
+  await expect(clubRow).toBeVisible({ timeout: 30_000 });
+  await expect(clubRow).toContainText("Alex Rivera");
 
   // And the member sees it on their own statement, positive = they owe it.
   await signIn(page, "alex@vffclub.test");
@@ -482,7 +477,7 @@ test("the month header's + adds a line to THAT month", async ({ page }) => {
   const label = unique("Back-dated checkout fee");
   await signIn(page, "robin@vffclub.test");
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
 
   const main = page.getByRole("main");
   // Last month: always loaded on the first page (three months at a time).
@@ -555,7 +550,7 @@ test("voiding a line asks first, then strikes it through rather than deleting it
     amountDollars: 15,
   });
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
 
   const main = page.getByRole("main");
   const row = main.getByRole("row").filter({ hasText: label });
@@ -580,7 +575,7 @@ test("voiding a line asks first, then strikes it through rather than deleting it
   await expect(main.getByRole("heading", { name: "Your balance" })).toBeVisible({
     timeout: 60_000,
   });
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
   await expect(row).toHaveAttribute("data-state", "voided", { timeout: 30_000 });
 
   await row.getByRole("button", { name: "Restore" }).click();
@@ -601,7 +596,7 @@ test("marking a line paid takes it off the outstanding list, and can be undone",
   await gotoTab(page, "/finances", "Finances");
 
   // By month lists every member's lines together.
-  await openView(page, "Club (by month)");
+  await openView(page, "Club");
   const main = page.getByRole("main");
   const row = main.getByRole("row").filter({ hasText: label });
   await expect(row).toBeVisible({ timeout: 30_000 });
@@ -657,7 +652,7 @@ test("Mark all paid settles a whole month in one tap", async ({ page }) => {
     await addCharge(page, { memberId: alex, description, amountDollars: 20, incurredOn: dayIn(2) });
   }
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
 
   const main = page.getByRole("main");
   const section = main.getByRole("region", { name: monthName(2) });
@@ -701,7 +696,7 @@ test("the trash can deletes a hand-entered line after confirming", async ({ page
     amountDollars: 9,
   });
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
 
   const main = page.getByRole("main");
   const row = main.getByRole("row").filter({ hasText: label });
@@ -729,7 +724,7 @@ test("the trash can deletes a hand-entered line after confirming", async ({ page
   await expect(main.getByRole("heading", { name: "Your balance" })).toBeVisible({
     timeout: 60_000,
   });
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
   await expect(main.getByRole("heading", { name: "Members owe" })).toBeVisible();
   await expect(main.getByRole("row").filter({ hasText: label })).toHaveCount(0);
 });
@@ -744,7 +739,7 @@ test("the pencil corrects a line's amount, wording and paid date", async ({ page
     amountDollars: 9,
   });
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
   const main = page.getByRole("main");
   const row = main.getByRole("row").filter({ hasText: label });
   await expect(row).toBeVisible({ timeout: 30_000 });
@@ -789,7 +784,7 @@ test("deleting a DERIVED line sticks — the month's next read doesn't rebuild i
     .find((n) => !["Alex Rivera", "Robin Patel", "Club Admin"].includes(n))!;
 
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by month)");
+  await openView(page, "Club");
   const main = page.getByRole("main");
   const section = main.getByRole("region", { name: monthName(0) });
   const row = section
@@ -827,7 +822,7 @@ test("deleting a DERIVED line sticks — the month's next read doesn't rebuild i
       timeout: 60_000,
     });
   }
-  await openView(page, "Club (by month)");
+  await openView(page, "Club");
   await expect(main.getByRole("region", { name: monthName(0) })).toBeVisible({ timeout: 30_000 });
   await expect(row).toHaveCount(0);
   // Nor on the monthly statement API.
@@ -848,7 +843,7 @@ test("club funds move the club's balance on the spot, and touch no member", asyn
   const label = unique("Annual insurance premium");
   await signIn(page, "robin@vffclub.test");
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
 
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "Club balance" })).toBeVisible();
@@ -868,14 +863,11 @@ test("club funds move the club's balance on the spot, and touch no member", asyn
   await modal.getByRole("button", { name: "Take from club" }).click();
   await expect(modal).toBeHidden({ timeout: 30_000 });
 
-  // Its own card, named for the club rather than for anybody.
-  const card = main
+  // On the month's list with the other lines, belonging to nobody.
+  const row = main
     .getByRole("region", { name: monthName(0) })
-    .locator("div")
-    .filter({ has: page.getByRole("heading", { name: "Club", exact: true }) })
-    .filter({ has: page.getByRole("table") })
-    .last();
-  const row = card.getByRole("row").filter({ hasText: label });
+    .getByRole("row")
+    .filter({ hasText: label });
   await expect(row).toBeVisible({ timeout: 30_000 });
   // Nobody to chase, so nothing to mark paid: no Paid, no Unpay, no green.
   await expect(row.getByRole("button", { name: "Paid", exact: true })).toHaveCount(0);
@@ -895,7 +887,7 @@ test("club funds move the club's balance on the spot, and touch no member", asyn
   await expect.poll(() => figure(page, "Club balance")).toBe(balanceBefore - 120_000);
 
   // By month names it "Club" in the member column.
-  await openView(page, "Club (by month)");
+  await openView(page, "Club");
   const monthRow = main.getByRole("row").filter({ hasText: label });
   await expect(monthRow.getByRole("cell", { name: "Club", exact: true })).toBeVisible();
   // It isn't owed (nobody owes it), so the Unpaid filter hides it.
@@ -921,7 +913,7 @@ test("a member chip narrows both club views to that member, with a loader while 
 }) => {
   await signIn(page, "robin@vffclub.test");
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "Club balance" })).toBeVisible();
 
@@ -946,7 +938,7 @@ test("a member chip narrows both club views to that member, with a loader while 
   await expect(main.getByRole("button", { name: /^Robin Patel / })).toBeVisible();
 
   // By month keeps the filter: every member cell is Alex.
-  await openView(page, "Club (by month)");
+  await openView(page, "Club");
   await expect(main.getByRole("status", { name: "Filtering" })).toBeHidden({ timeout: 30_000 });
   const cells = main.getByRole("row").locator("td:nth-child(2)");
   await expect(cells.first()).toBeVisible();
@@ -963,7 +955,7 @@ test("a member chip narrows both club views to that member, with a loader while 
   await chip.click();
   await expect(chip).toHaveAttribute("aria-pressed", "true");
   await openView(page, "Me");
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
   await expect(main.getByRole("button", { name: /^Alex Rivera / })).toHaveAttribute(
     "aria-pressed",
     "false"
@@ -1158,7 +1150,7 @@ test("a member's export asks for months and kinds, and holds only their own line
 test("the Finance Officer's export narrows to chosen people and kinds", async ({ page }) => {
   await signIn(page, "robin@vffclub.test");
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
   const main = page.getByRole("main");
 
   await main.getByRole("button", { name: "Export", exact: true }).click();
@@ -1209,7 +1201,7 @@ test("an all-time export reads every month, not just the ones scrolled to", asyn
     incurredOn: dayIn(20),
   });
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by month)");
+  await openView(page, "Club");
   const main = page.getByRole("main");
   await expect(main.getByRole("row").filter({ hasText: label })).toHaveCount(0);
 
@@ -1348,7 +1340,7 @@ test("filing a flight bills the tach hours and credits the fuel", async ({
 test("the Finance Officer emails one member this month's invoice", async ({ page }) => {
   await signIn(page, "robin@vffclub.test");
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
 
   const main = page.getByRole("main");
   await main.getByRole("button", { name: "Send invoices" }).click();
@@ -1416,7 +1408,7 @@ test("the Finance Officer sets the club balance, and later lines move from it", 
 }) => {
   await signIn(page, "robin@vffclub.test");
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by month)");
+  await openView(page, "Club");
   const main = page.getByRole("main");
 
   // Type what the bank says. The figure becomes exactly that.
@@ -1434,7 +1426,7 @@ test("the Finance Officer sets the club balance, and later lines move from it", 
   // And it's the new starting point: money in afterwards adds to it.
   await addCharge(page, { club: true, description: unique("After the reset"), amountDollars: 10 });
   await page.reload();
-  await openView(page, "Club (by month)");
+  await openView(page, "Club");
   await expect.poll(() => figure(page, "Club balance")).toBe(433109);
 });
 
@@ -1473,7 +1465,7 @@ test("every club member is listed and invoiced, even at $0.00", async ({ page })
 
   // On the page, a settled member's chip reads $0.00 rather than vanishing.
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by person)");
+  await openView(page, "Club");
   const zero = ledger.summary.members.find(
     (m: { outstandingCents: number }) => m.outstandingCents === 0
   );
@@ -1484,13 +1476,13 @@ test("every club member is listed and invoiced, even at $0.00", async ({ page })
   }
 });
 
-test("Club (by month) jumps straight to an older month", async ({ page }) => {
+test("Club jumps straight to an older month", async ({ page }) => {
   await signIn(page, "robin@vffclub.test");
   // A line eight months back: well past the first page of three.
   const label = unique("Old club line");
   await addCharge(page, { club: true, description: label, amountDollars: 5, incurredOn: dayIn(8) });
   await gotoTab(page, "/finances", "Finances");
-  await openView(page, "Club (by month)");
+  await openView(page, "Club");
   const main = page.getByRole("main");
 
   // Opens as it always has: newest first, nothing chosen.

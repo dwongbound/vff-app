@@ -110,7 +110,7 @@ export function selectLines(
 }
 
 /**
- * The month picker on Club (by month) (Dylan, 2026-12-07): how many more
+ * The month picker on Club (Dylan, 2026-12-07): how many more
  * months to read, past what's loaded, so `target` and the month before it are
  * on the page. `nextBefore` is the ledger's cursor — the oldest month loaded.
  * Zero when the target is already loaded.
@@ -124,7 +124,7 @@ export function monthsToReach(nextBefore: Period | null, target: Period): number
 
 /**
  * Where a jump lands: the target month if it's shown, else the nearest OLDER
- * month that is (by month skips months with no lines), else the oldest shown.
+ * month that is (Club skips months with no lines), else the oldest shown.
  * `shown` is newest first, as the page lists them.
  */
 export function jumpTarget(shown: Period[], target: Period): Period | null {
