@@ -270,9 +270,9 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
 `log` · `reservations` · `members` ·
 `finances` (every month in one scroll, sticky month headers carrying "Mark
 all paid" for officers, older months lazy-loaded off an IntersectionObserver
-on `#app-scroll`; views Mine / Club (by person) — each card headed by that member's UNPAID figure, the same number as their Mine view, with a "+" on each month's
-header / Club (by month); an Everything/Outstanding switch beside the view
-switch filters all three (Everything by default); the club summary's member
+on `#app-scroll`; views Me / Club (one list per month across members, a "+" on each month's
+header; Club (by person) was removed 2026-12-07 as "the same thing"); an Everything/Outstanding switch beside the view
+switch filters both (Everything by default); the club summary's member
 chips narrow the club views to one member, server-side, with a loader while
 it lands. Paid turns a row green and Void strikes it through, both on the
 spot; only Delete confirms. Lines are a TABLE from `sm` up and a

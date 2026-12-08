@@ -12,13 +12,9 @@
 //
 //   Mine               every member — your own lines. The privacy rule is the
 //                      API's, not a hidden button's.
-//   Club (by person)   Finance Officer / admin — each month, member by member.
-//   Club (by month)    the same lines as one list per month, across members,
-//                      opening on just what's OUTSTANDING: the officer's
-//                      to-chase list. Settled lines are a toggle away.
-//
-// The two club views read the same data, so flipping between them is free;
-// only crossing between Mine and Club goes back to the server.
+//   Club               Finance Officer / admin — every member's lines as one
+//                      list per month. (A by-person view sat beside it until
+//                      2026-12-07; Dylan: "it's the same thing".)
 //
 // Adding money is ONE "+" for everyone — a dashed panel at the top on a
 // desktop, a floating button in the corner on a phone or tablet: a member can
@@ -60,7 +56,7 @@ import { useMe } from "@/components/MeProvider";
 import { fetchJsonArray, fetchJsonObject, sendJson } from "@/lib/api";
 import { getAppScroller } from "@/lib/appScroll";
 import { formatDay } from "@/lib/dates";
-import { CLUB_ACCOUNT, jumpTarget, monthsToReach, statementsFor } from "@/lib/ledgerView";
+import { jumpTarget, monthsToReach } from "@/lib/ledgerView";
 import {
   CHARGE_KIND_LABELS,
   clubPosition,
@@ -84,7 +80,6 @@ import type {
   ApiLedgerPage,
   ApiMember,
   ApiRecurringCharge,
-  ApiStatement,
   ApiUserSummary,
 } from "@/lib/types";
 
@@ -103,12 +98,11 @@ const KIND_TONES: Record<ChargeKind, "gray" | "indigo" | "green" | "amber"> = {
   REIMBURSEMENT: "green",
 };
 
-type View = "mine" | "person" | "month";
+type View = "mine" | "month";
 
 const VIEW_LABELS: Record<View, string> = {
   mine: "Me",
-  person: "Club (by person)",
-  month: "Club (by month)",
+  month: "Club",
 };
 
 /** How many months one scroll-triggered fetch brings in. */
@@ -248,8 +242,7 @@ export default function FinancesPage() {
     reload();
   }, [reload]);
 
-  // Pull down to re-read whichever view is on screen — Me, by person or by
-  // month, narrowed to a member or not — keeping every month already loaded,
+  // Pull down to re-read whichever view is on screen — Me or Club, narrowed to a member or not — keeping every month already loaded,
   // so the list doesn't collapse back to the top under the thumb that pulled.
   usePullToRefresh(() => reload(Math.max(PAGE_MONTHS, ledger?.months.length ?? 0)));
 
@@ -554,12 +547,11 @@ export default function FinancesPage() {
             ARE the question the page is answering. */}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
           {canReadAll && (
-            // Full width on a phone, three equal segments — three labels of
-            // different lengths in a wrapping row was what crammed the header.
+            // Full width on a phone, two equal segments.
             <div
               role="group"
               aria-label="Whose books"
-              className="grid grid-cols-3 rounded-lg border border-gray-200 p-0.5 dark:border-gray-700 sm:flex"
+              className="grid grid-cols-2 rounded-lg border border-gray-200 p-0.5 dark:border-gray-700 sm:flex"
             >
               {(Object.keys(VIEW_LABELS) as View[]).map((v) => (
                 <button
@@ -1155,7 +1147,7 @@ function MonthList({
                   Mark all paid
                 </Button>
               )}
-              {view === "person" && (
+              {view === "month" && (
                 <Button
                   size="sm"
                   variant="secondary"
@@ -1177,9 +1169,8 @@ function MonthList({
 
   // What each month shows under the filter. "Unpaid" drops settled lines
   // AND the months left with none — a run of "nothing outstanding" headers is
-  // noise. "All" keeps every month in Me and by person (an empty month
-  // is an answer: nothing was billed), while by month — the cross-member list
-  // — still skips months with no lines at all.
+  // noise. "All" keeps every month in Me (an empty month is an
+  // answer: nothing was billed), while Club still skips months with no lines.
   const shown = months
     .map((m) => ({
       ...m,
@@ -1232,24 +1223,6 @@ function MonthList({
             <p className="px-1 text-sm text-gray-500 dark:text-gray-400">
               No charges.
             </p>
-          ) : view === "person" ? (
-            statementsFor(m.lines, m.period).map((statement) => (
-              <Card key={statement.member.id} className="space-y-2">
-                <div className="flex items-baseline justify-between gap-3">
-                  <h3 className="text-sm font-semibold">
-                    {statement.member === CLUB_ACCOUNT
-                      ? "Club"
-                      : statement.member.name}
-                  </h3>
-                  <PersonFigure statement={statement} />
-                </div>
-                <ChargeLines
-                  caption={`${statement.member.name}'s charges for ${formatPeriod(m.period)}`}
-                  charges={statement.charges}
-                  {...lineProps}
-                />
-              </Card>
-            ))
           ) : (
             <Card>
               <ChargeLines
@@ -1265,30 +1238,6 @@ function MonthList({
   );
 }
 
-/**
- * The figure in a by-person card's header. A member's card shows what they
- * still OWE for the month, the same "unpaid" figure as the month header and
- * their own Mine view, so the two screens agree; a paid line no longer counts
- * in it. The club's own card has nothing to owe, so it shows the month's net.
- */
-function PersonFigure({ statement }: { statement: ApiStatement }) {
-  if (statement.member === CLUB_ACCOUNT) {
-    return (
-      <span className={`tabular text-sm font-semibold ${figureTone(statement.balanceCents)}`}>
-        {formatMoney(statement.balanceCents)}
-      </span>
-    );
-  }
-  const unpaid = statement.charges.reduce((sum, c) => sum + owedContribution(c), 0);
-  return (
-    <span className="text-xs text-gray-500 dark:text-gray-400">
-      <span className={`tabular text-sm font-semibold ${figureTone(unpaid)}`}>
-        {formatMoney(unpaid)}
-      </span>{" "}
-      unpaid
-    </span>
-  );
-}
 
 function MonthHeader({
   period,
