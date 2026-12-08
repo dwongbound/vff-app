@@ -6,9 +6,10 @@ import {
   gotoTab,
   openMeters,
   openPostflightSection,
-  settledTachStart,
   signIn,
   fillLandedAt,
+  postflightTachStart,
+  shutdownTach,
 } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
@@ -53,8 +54,8 @@ test("three landings today clears the member for solo", async ({ page }) => {
   // satisfies both the 30- and 90-day windows whatever else is in the log.
   await gotoTab(page, "/postflight", "Post-flight");
   await openMeters(page);
-  const tachStart = await settledTachStart(page);
-  await page.getByLabel("Tach end").fill((Number(tachStart) + 0.9).toFixed(1));
+  const tachStart = await postflightTachStart(page);
+  await shutdownTach(page).fill((Number(tachStart) + 0.9).toFixed(1));
   await fillLandedAt(page, "KTOA, KTOA, KTOA");
   await page.getByRole("button", { name: "File" }).click();
   await expect(page.getByText(/Filed 0.9 hours/)).toBeVisible({ timeout: 60_000 });

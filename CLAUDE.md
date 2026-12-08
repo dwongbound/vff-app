@@ -375,18 +375,18 @@ so in a line above the card, and prefills the start meters the same way Quick
 Log does: where the last FILED flight left the airplane first (the higher of
 `lastTach` and the newest filed flight's end, `lastFiledReading`, so a
 close-out from the log counts), then the session's own columns, then today's
-preflight. The start boxes
-may be left EMPTY — a row with an end and no start is a real record of a flight
-— and only the tach END is required to file. The turn-off
+preflight. There are NO meter boxes on this form (Dylan, 2026-12-07: "that
+information can already be found in Shutdown"): the turn-off card's
+`shutdown.tach` item IS the end readings, the chosen start is shown as a hint
+under its Tach box ("Start 1592.31 · from the last filed flight · 1.2 hr"), and
+a wrong start is corrected from the log entry. Only the tach END is required to
+file (a flight with no start at all is filed from Quick Log). The turn-off
 checkout is the TOP of `postflight`, rendered by the same `CheckoutList` the
 other two use — no wrapper card, no heading of its own — and the form's own
-groups (Meter readings, The flight, Servicing, Squawks) carry on the SAME
+groups (The flight, Servicing, Squawks) carry on the SAME
 numbered accordion beneath it through `CollapsibleSection`. One piece of state
 owns the whole run (`CheckoutList`'s `openSectionId`/`onOpenSection`), so "one
-section open at a time" is true of the PAGE rather than true twice over — which
-does mean the meters and the shutdown card can't be on screen together, and
-that's fine: you write the reading on the shutdown item at the airplane and find
-it already in the meter box when you reach it. That page AUTOSAVES too (device
+section open at a time" is true of the PAGE rather than true twice over. That page AUTOSAVES too (device
 only — see `lib/postflightDraft.ts`), and its draft bar rides in the sticky
 strip's `status` slot exactly as the checkout pages' does.
 `layout.tsx` = pre-hydration theme script + Vercel Analytics + `AppShell`
@@ -1788,16 +1788,15 @@ hover: brushing past a control that changes a stored value shouldn't open it.
   a matrix over the three projects (`fail-fast: false`, its own Postgres service
   per leg, artifact names suffixed per leg), so they run in parallel and one
   shape failing still reports the others.
-- **The post-flight form's fields are behind an accordion now.** Meter
-  readings, The flight, Servicing and Squawks are `CollapsibleSection`s sharing
-  one open-at-a-time run with the turn-off card's sections, and a COLLAPSED
-  section renders no children at all — so `getByLabel("Tach end")` finds nothing
-  until its section is opened. `openPostflightSection(page, /The flight/)` and
-  `openMeters(page)` in `tests/e2e/helpers.ts` are the fix, and they are
-  idempotent because toggling an already-open section SHUT is the failure they
-  exist to prevent. Opening one section closes the others, which is why a spec
-  that types into the shutdown card and then reads the meter box has to re-open
-  the meters in between.
+- **The post-flight form's fields are behind an accordion now.** The flight,
+  Servicing and Squawks are `CollapsibleSection`s sharing one open-at-a-time
+  run with the turn-off card's sections, and a COLLAPSED section renders no
+  children at all — so a field finds nothing until its section is opened.
+  `openPostflightSection(page, /The flight/)` and `openMeters(page)` (which
+  opens Shutdown; the tach box is `shutdownTach(page)`, the start
+  `postflightTachStart(page)`) in `tests/e2e/helpers.ts` are the fix, and they
+  are idempotent because toggling an already-open section SHUT is the failure
+  they exist to prevent.
 - Two e2e traps specific to `CheckoutList`. A SECTION header's accessible name
   starts with its number badge and ends with its count ("3 Consumables … 0/6"),
   so `{ name: /^Consumables/ }` matches nothing and a bare `"Consumables"`

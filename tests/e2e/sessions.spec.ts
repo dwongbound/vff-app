@@ -29,9 +29,10 @@ import {
   clearOpenSessions,
   gotoTab,
   openMeters,
-  settledTachStart,
   signIn,
   fillLandedAt,
+  postflightTachStart,
+  shutdownTach,
 } from "./helpers";
 
 /**
@@ -157,11 +158,10 @@ test("the preflight opens the log entry and the post-flight form finishes it", a
 
   // The start opens where the last FILED flight left the airplane, not at the
   // walk's reading (Dylan, 2026-12-02), and says so.
+  // (Shown under the Shutdown section's Tach box — there's no start box.)
   await openMeters(page);
-  const startBox = page.getByLabel("Tach start");
-  const filedStart = await settledTachStart(page);
+  const filedStart = await postflightTachStart(page);
   expect(Number(filedStart)).toBeGreaterThanOrEqual(aircraft.lastTach ?? 0);
-  await expect(startBox).toHaveValue(filedStart);
   await expect(page.getByText(/from the last filed flight/)).toBeVisible();
 
   // 1.4 rather than a rounder figure on purpose: `photos.spec.ts` finds its own
@@ -169,7 +169,7 @@ test("the preflight opens the log entry and the post-flight form finishes it", a
   // flight sitting above it in the log breaks that spec rather than this one.
   // The suite shares one database, so an hours figure is effectively a name.
   const tachEnd = Number((Number(filedStart) + 1.4).toFixed(2));
-  await page.getByLabel("Tach end").fill(String(tachEnd));
+  await shutdownTach(page).fill(String(tachEnd));
   await fillLandedAt(page);
   await page.getByRole("button", { name: "File" }).click();
   await expect(page.getByText(/Filed 1.4 hours/)).toBeVisible({ timeout: 60_000 });
@@ -209,18 +209,23 @@ test("a flight can be closed out with no start reading at all", async ({ page })
   const aircraft = await fleet(page);
   const end = Number(((aircraft.lastTach ?? 1000) + 2).toFixed(2));
 
-  await gotoTab(page, "/postflight", "Post-flight");
-  await openMeters(page);
-  // The box prefills from the airplane; clearing it is the member saying they
-  // don't know where this flight began.
-  await page.getByLabel("Tach start").fill("");
-  await page.getByLabel("Tach end").fill(String(end));
-  await fillLandedAt(page);
-
-  const file = page.getByRole("button", { name: "File" });
-  await expect(file).toBeEnabled();
-  await file.click();
-  await expect(page.getByText(/no start reading/)).toBeVisible({ timeout: 60_000 });
+  // On Quick Log: the post-flight form has no start box any more (its start
+  // is always the prefilled one), so this is where a member says they don't
+  // know where the flight began — by clearing the prefilled start.
+  await page.goto("/quick-log");
+  const main = page.getByRole("main");
+  const start = main.getByLabel("Tach start", { exact: true });
+  await expect(start).not.toHaveValue("", { timeout: 60_000 });
+  await start.fill("");
+  await main.getByLabel("Tach end", { exact: true }).fill(String(end));
+  await main.getByLabel("Landed at", { exact: true }).fill("KTOA");
+  await main.getByRole("button", { name: "File", exact: true }).click();
+  await Promise.all([
+    page.waitForResponse(
+      (r) => r.url().endsWith("/api/flights") && r.request().method() === "POST"
+    ),
+    page.getByRole("dialog").getByRole("button", { name: "File anyway" }).click(),
+  ]);
 
   // It's in the log, as a row with a gap rather than as no row.
   //

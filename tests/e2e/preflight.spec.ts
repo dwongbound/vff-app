@@ -8,6 +8,8 @@ import {
   signIn,
   waitForCheckoutSaved,
   fillLandedAt,
+  postflightTachStart,
+  shutdownTach,
 } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
@@ -126,9 +128,9 @@ test("filing a flight adds it to the log and advances the tach", async ({ page }
   // arithmetic rather than the app's.
   // The form's groups collapse now — one accordion across the whole page.
   await openMeters(page);
-  const tachStart = await settledTachStart(page);
+  const tachStart = await postflightTachStart(page);
   const end = (Number(tachStart) + 1.5).toFixed(2);
-  await page.getByLabel("Tach end").fill(end);
+  await shutdownTach(page).fill(end);
   await fillLandedAt(page, "KTOA, KTOA");
   await page.getByLabel("Night landings").fill("1");
 
@@ -153,8 +155,8 @@ test("an impossible meter reading is caught before it can be filed", async ({
 }) => {
   await gotoTab(page, "/postflight", "Post-flight");
   await openMeters(page);
-  const tachStart = await settledTachStart(page);
-  await page.getByLabel("Tach end").fill((Number(tachStart) - 5).toFixed(1));
+  const tachStart = await postflightTachStart(page);
+  await shutdownTach(page).fill((Number(tachStart) - 5).toFixed(1));
 
   await expect(page.getByText(/lower than tach start/)).toBeVisible();
   await expect(page.getByRole("button", { name: "File" })).toBeDisabled();

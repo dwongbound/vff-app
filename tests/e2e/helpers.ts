@@ -176,7 +176,7 @@ export async function gotoTab(page: Page, href: string, heading: string) {
  * Open one of the post-flight page's collapsible sections.
  *
  * The whole page is one accordion now — the turn-off card's sections and the
- * form's own groups (Meter readings, The flight, Servicing, Squawks) share a
+ * form's own groups (The flight, Servicing, Squawks) share a
  * single "one open at a time" run, so the same component draws all of them and
  * a member meets one interface across the three checkouts rather than two.
  *
@@ -215,9 +215,35 @@ export async function openPostflightSection(page: Page, title: RegExp) {
   await expect(header).toHaveAttribute("aria-expanded", "true");
 }
 
-/** The meters live behind "Meter readings" now — the commonest one. */
+/** The meter readings live on the turn-off card's Shutdown item now. */
 export async function openMeters(page: Page) {
-  await openPostflightSection(page, /Meter readings/);
+  // There's no separate "Meter readings" group any more (Dylan, 2026-12-07):
+  // the turn-off card's Shutdown section holds the tach and Hobbs, and those
+  // ARE the flight's end readings.
+  await openPostflightSection(page, /Shutdown/);
+}
+
+/** The post-flight form's tach END box — the shutdown item's "Tach" field. */
+export function shutdownTach(page: Page): Locator {
+  return page.locator('[id="shutdown.tach.hours"]');
+}
+
+/** The post-flight form's Hobbs END box — the shutdown item's "Hobbs" field. */
+export function shutdownHobbs(page: Page): Locator {
+  return page.locator('[id="shutdown.tach.hobbs"]');
+}
+
+/**
+ * The start reading the post-flight form will file, off the hint under the
+ * shutdown Tach box ("Start 1592.31 · from the last filed flight"). There's no
+ * start box on that form; call `openMeters` first.
+ */
+export async function postflightTachStart(page: Page): Promise<string> {
+  const hint = page.getByRole("main").getByText(/^Start [\d.]+/).first();
+  await expect(hint).toBeVisible({ timeout: 60_000 });
+  await page.waitForLoadState("networkidle");
+  const text = (await hint.textContent()) ?? "";
+  return /^Start ([\d.]+)/.exec(text)![1];
 }
 
 /**
@@ -397,7 +423,7 @@ export async function expectFormsFitTouchScreen(page: Page) {
   await check("/preflight › Cockpit");
 
   await page.goto("/postflight");
-  for (const section of [/Meter readings/, /The flight/]) {
+  for (const section of [/Shutdown/, /The flight/]) {
     await openPostflightSection(page, section);
     await check(`/postflight › ${section.source}`);
   }
