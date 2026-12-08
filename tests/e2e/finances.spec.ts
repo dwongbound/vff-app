@@ -76,7 +76,9 @@ function figureLine(page: Page, label: string) {
   return page
     .getByRole("main")
     .getByRole("heading", { name: label, exact: true })
-    .locator("xpath=following-sibling::p[1]");
+    // The heading shares a row with the figure's own control (the club
+    // balance's Change), so the figure is that row's next sibling.
+    .locator("xpath=ancestor::div[1]/following-sibling::p[1]");
 }
 
 /** The figure in the club summary card under the given label, in cents. */
@@ -1367,4 +1369,43 @@ test("a member can't send invoices, on the page or through the API", async ({ pa
   expect(preview.status()).toBe(403);
   const send = await page.request.post("/api/finances/invoices", { data: { scope: "all" } });
   expect(send.status()).toBe(403);
+});
+
+test("the Finance Officer sets the club balance, and later lines move from it", async ({
+  page,
+}) => {
+  await signIn(page, "robin@vffclub.test");
+  await gotoTab(page, "/finances", "Finances");
+  await openView(page, "Club (by month)");
+  const main = page.getByRole("main");
+
+  // Type what the bank says. The figure becomes exactly that.
+  await main.getByRole("button", { name: "Change club balance" }).click();
+  const modal = page.getByRole("dialog");
+  await expect(modal.getByText("Set club balance")).toBeVisible();
+  await modal.getByLabel("Club balance").fill("4321.09");
+  await modal.getByRole("button", { name: "Save" }).click();
+  await expect(modal).toBeHidden({ timeout: 30_000 });
+  await expect.poll(() => figure(page, "Club balance")).toBe(432109);
+
+  // The reset is on the books as a club line saying what it did.
+  await expect(main.getByText(/Club balance set to \$4,321\.09 \(was/).first()).toBeVisible();
+
+  // And it's the new starting point: money in afterwards adds to it.
+  await addCharge(page, { club: true, description: unique("After the reset"), amountDollars: 10 });
+  await page.reload();
+  await openView(page, "Club (by month)");
+  await expect.poll(() => figure(page, "Club balance")).toBe(433109);
+});
+
+test("only an officer can set the club balance", async ({ page }) => {
+  await signIn(page, "alex@vffclub.test");
+  const res = await page.request.post("/api/finances/balance", {
+    data: { balanceDollars: 1 },
+  });
+  expect(res.status()).toBe(403);
+  await gotoTab(page, "/finances", "Finances");
+  await expect(
+    page.getByRole("main").getByRole("button", { name: "Change club balance" })
+  ).toHaveCount(0);
 });
