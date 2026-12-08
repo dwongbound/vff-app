@@ -1,13 +1,15 @@
 "use client";
-// Labeled text input. The <label> wraps the caption and the <input>, which
+// Labeled text input. The <label> is tied to the <input> by id, which
 // associates them for accessibility (and lets Playwright's getByLabel find
-// them).
+// them). The required "*" sits BESIDE the label rather than in it: getByLabel
+// reads a label's whole text, aria-hidden or not, so a star inside turned
+// "Password" into "Password*" and broke every exact match (sign-in included).
 //
 // The hint/error line sits OUTSIDE the <label> on purpose: anything inside it
 // becomes part of the field's accessible name, so a hint would turn "Password"
 // into "Password At least 8 characters" for screen readers (and break
 // getByLabel("Password", { exact: true })).
-import { InputHTMLAttributes, ReactNode } from "react";
+import { InputHTMLAttributes, ReactNode, useId } from "react";
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
@@ -50,21 +52,22 @@ export default function Input({
   // `inputMode="numeric"` for a pad with no decimal point on it.
   const inputMode =
     props.inputMode ?? (props.type === "number" ? "decimal" : undefined);
+  // A caller's own id wins (it may be pointed at from elsewhere); otherwise
+  // one is made so the label can name the field.
+  const generatedId = useId();
+  const inputId = props.id ?? generatedId;
 
   return (
     <div className="block">
-      <label className="block">
-        <span className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-          {label}
-          {/* aria-hidden keeps the star out of the field's accessible name,
-              so getByLabel("Landed at", { exact: true }) still finds it. */}
-          {required ? (
-            <span aria-hidden="true" className="ml-0.5 text-red-600 dark:text-red-400">
-              *
-            </span>
-          ) : null}
-        </span>
-        <span className={prefix ? "relative block" : "contents"}>
+      <div className="mb-1 text-sm font-medium text-gray-700 dark:text-gray-300">
+        <label htmlFor={inputId}>{label}</label>
+        {required ? (
+          <span aria-hidden="true" className="ml-0.5 text-red-600 dark:text-red-400">
+            *
+          </span>
+        ) : null}
+      </div>
+      <span className={prefix ? "relative block" : "contents"}>
         {prefix ? (
           <span
             aria-hidden="true"
@@ -74,6 +77,7 @@ export default function Input({
           </span>
         ) : null}
         <input
+          id={inputId}
           aria-invalid={error ? true : undefined}
           aria-required={required ? true : undefined}
           inputMode={inputMode}
@@ -88,8 +92,7 @@ export default function Input({
             } ${prefix ? "pl-18" : ""} ${className}`}
           {...props}
         />
-        </span>
-      </label>
+      </span>
       {error ? (
         <p className="mt-1 text-xs text-red-600 dark:text-red-400">{error}</p>
       ) : hint ? (

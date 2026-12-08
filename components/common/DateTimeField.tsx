@@ -182,17 +182,17 @@ export default function DateTimeField({
 
   return (
     <div className="block">
-      <label
-        htmlFor={inputId}
-        className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300"
-      >
-        {label}
+      {/* The star sits BESIDE the <label>, not in it: Playwright's getByLabel
+          reads a label's whole text, aria-hidden or not, so a star inside
+          turned "Date" into "Date*" and broke exact matches. */}
+      <div className="mb-1 text-sm font-medium text-gray-700 dark:text-gray-300">
+        <label htmlFor={inputId}>{label}</label>
         {required ? (
           <span aria-hidden="true" className="ml-0.5 text-red-600 dark:text-red-400">
             *
           </span>
         ) : null}
-      </label>
+      </div>
       <div className="relative" ref={wrapRef}>
         <input
           id={inputId}
