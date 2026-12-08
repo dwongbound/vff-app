@@ -22,6 +22,12 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
    * bubble instead of the page's message.
    */
   required?: boolean;
+  /**
+   * Fixed text drawn inside the box before what's typed ("KTOA →" on the
+   * Landed at line). Not part of the value and can't be deleted; aria-hidden
+   * so it stays out of the field's accessible name.
+   */
+  prefix?: string;
 }
 
 export default function Input({
@@ -29,6 +35,7 @@ export default function Input({
   hint,
   error,
   required = false,
+  prefix,
   className = "",
   ...props
 }: InputProps) {
@@ -57,6 +64,15 @@ export default function Input({
             </span>
           ) : null}
         </span>
+        <span className={prefix ? "relative block" : "contents"}>
+        {prefix ? (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-gray-500 dark:text-gray-400"
+          >
+            {prefix}
+          </span>
+        ) : null}
         <input
           aria-invalid={error ? true : undefined}
           aria-required={required ? true : undefined}
@@ -69,9 +85,10 @@ export default function Input({
               error
                 ? "border-red-500 focus:border-red-500 focus:ring-red-500"
                 : "border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-600"
-            } ${className}`}
+            } ${prefix ? "pl-18" : ""} ${className}`}
           {...props}
         />
+        </span>
       </label>
       {error ? (
         <p className="mt-1 text-xs text-red-600 dark:text-red-400">{error}</p>

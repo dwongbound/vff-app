@@ -14,7 +14,7 @@
 // typed into Landed at — Dylan: "that's the same thing as landed at" — so
 // "KTOA -> KLGB -> KTOA" is three landings, KTOA twice. An entry with neither says nowhere, so it adds nothing here: the
 // report never puts a landing at an airport nobody wrote down.
-import { parseLandingAirports } from "./landingAirports";
+import { parseLandingAirports, withoutDeparture } from "./landingAirports";
 import { periodOf, type Period } from "./finance";
 
 /** The columns of one flight this report reads. */
@@ -59,14 +59,15 @@ const IDENTIFIER = /^[A-Z0-9]{3,5}$/;
 /**
  * Where one flight's landings were, one airport per landing, from what the
  * pilot logged: the Landed-at list, else every airport in the route, read
- * the same way. Anything in a route that isn't an identifier is skipped. Nothing logged ⇒ no landings here.
+ * the same way except that a route's leading KTOA was where the flight left
+ * from (`withoutDeparture`). Anything in a route that isn't an identifier is skipped. Nothing logged ⇒ no landings here.
  */
 export function landingsOf(flight: LandingReportFlight): string[] {
   if (flight.landingAirports.length > 0) return flight.landingAirports;
   const codes = parseLandingAirports(flight.route ?? "").codes.filter((code) =>
     IDENTIFIER.test(code)
   );
-  return codes;
+  return withoutDeparture(codes);
 }
 
 /**

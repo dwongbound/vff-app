@@ -71,12 +71,15 @@ import {
 import { fetchJsonArray } from "@/lib/api";
 import { useLastFiledFlight } from "@/components/useLastFiledFlight";
 import FuelFields from "@/components/FuelFields";
+import { useLandingFees } from "@/components/useLandingFees";
+import { landingFeesInputFor } from "@/lib/landingFees";
 import { EMPTY_FUEL, editFuel, fuelPayload, hasFuel, restoreFuel, type FuelField } from "@/lib/fuel";
 import { QUEUED_NOTICE } from "@/lib/offline";
 import { flightJob, hasPending } from "@/lib/outbox";
 import { clubDateKey, formatDay, toDateInputValue } from "@/lib/dates";
 import {
   LANDED_AT_HINT,
+  START_AIRPORT,
   landingAirportsError,
   parseLandingAirports,
   requiredLandingAirportsError,
@@ -383,6 +386,10 @@ export default function QuickLogPage() {
   // every keystroke so the count under the box counts up as you type — which
   // is also the fastest way to notice you left one out.
   const landed = useMemo(() => parseLandingAirports(airports), [airports]);
+  // The club's landing fees (Club settings › Airports). Quick Log has no fee
+  // box, so it bills the usual fee for each landing; a different figure is
+  // corrected from the log entry.
+  const feeTable = useLandingFees();
   const airportsError = useMemo(() => landingAirportsError(airports), [airports]);
   const tach = meterError ? null : tachHours(meters);
   const hobbs = meterError ? null : hobbsHours(meters);
@@ -490,6 +497,8 @@ export default function QuickLogPage() {
       landingAirports: landed.codes,
       arrival: landed.arrival,
       route: landed.route,
+      // One fee per landing at a field with a fee on file (Dylan, 2026-12-07).
+      landingFeeDollars: landingFeesInputFor(landed.codes, feeTable),
       // Gallons and the TOTAL, which is what the club stores and credits.
       ...fuelPayload(fuel),
       // Whose card. A club-card fill is the club buying its own fuel and must
@@ -706,7 +715,10 @@ export default function QuickLogPage() {
             required
             value={airports}
             onChange={(e) => setAirports(e.target.value)}
-            placeholder="KTOA, KSMO, KTOA"
+            // Every flight starts at KTOA, shown fixed so the line is landings
+            // only (Dylan, 2026-12-07) — see LandedAtInput.
+            prefix={`${START_AIRPORT} →`}
+            placeholder="KLGB, KTOA"
             error={airportsError ?? undefined}
             hint={airportsHint}
           />

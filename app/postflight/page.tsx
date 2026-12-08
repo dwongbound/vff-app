@@ -51,7 +51,7 @@ import {
 import { clubDateKey, formatDay, formatTime, formatTimeRange, toDateInputValue } from "@/lib/dates";
 import { lastFiledReading, pickStartReading } from "@/lib/flightSession";
 import { useLastFiledFlight } from "@/components/useLastFiledFlight";
-import { landingFeeFor, landingFeeInputFor } from "@/lib/landingFees";
+import { landingFeesFor, landingFeesInputFor } from "@/lib/landingFees";
 import LandedAtInput, { landedAtCodes, landedAtRoute } from "@/components/LandedAtInput";
 import { useLandingFees } from "@/components/useLandingFees";
 import { requiredLandingAirportsError } from "@/lib/landingAirports";
@@ -336,7 +336,14 @@ export default function PostflightPage() {
     setHobbsEnd(typeof recordedHobbs === "number" ? String(recordedHobbs) : "");
   }, [recordedHobbs]);
 
-  // The landing fee follows the airport you say you landed at, by the same
+  // Every landing the fee is owed on: the Landed at list, else the To box.
+  const feeAirports = useMemo(() => {
+    const codes = landedAtCodes(landedAt);
+    return codes.length ? codes : arrival.trim() ? [arrival] : [];
+  }, [landedAt, arrival]);
+
+  // The landing fee follows the airports you say you landed at — one fee per
+  // landing (Dylan, 2026-12-07) — by the same
   // "mirrors until you type in it" rule as the meters above. It's a DEFAULT and
   // not a stamp: the table in Club settings is what the club expects KTOA
   // to charge, while what gets billed is whatever the pilot leaves in the box.
@@ -346,8 +353,8 @@ export default function PostflightPage() {
   // or an untouched box would bill a fee for a field that never charged one.
   useEffect(() => {
     if (edited.landingFee) return;
-    setLandingFee(landingFeeInputFor(arrival, feeTable));
-  }, [arrival, edited.landingFee, feeTable]);
+    setLandingFee(landingFeesInputFor(feeAirports, feeTable));
+  }, [feeAirports, edited.landingFee, feeTable]);
 
   // ── Autosave ────────────────────────────────────────────────────────────
   //
@@ -898,8 +905,8 @@ export default function PostflightPage() {
               setLandingFee(e.target.value);
             }}
             hint={
-              landingFeeFor(arrival, feeTable) != null && !edited.landingFee
-                ? `${arrival.trim().toUpperCase()}'s usual fee — change it if you paid something else`
+              landingFeesFor(feeAirports, feeTable) != null && !edited.landingFee
+                ? "Usual fee per landing — change it if you paid something else"
                 : "dollars, billed to you"
             }
           />

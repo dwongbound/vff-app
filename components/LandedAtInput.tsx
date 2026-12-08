@@ -14,6 +14,7 @@ import {
   LANDED_AT_HINT,
   landingAirportsError,
   parseLandingAirports,
+  START_AIRPORT,
   type LandingAirports,
 } from "@/lib/landingAirports";
 
@@ -52,7 +53,11 @@ export default function LandedAtInput({
         const next = e.target.value;
         onChange(next, landingAirportsError(next) ? null : parseLandingAirports(next));
       }}
-      placeholder="KTOA, KSMO, KTOA"
+      // Every flight starts at KTOA, shown as a fixed "KTOA →" so the line is
+      // landings only: "KTOA, KTOA, KTOA" after it is three circuits, never a
+      // departure plus two (Dylan, 2026-12-07).
+      prefix={`${START_AIRPORT} →`}
+      placeholder="KLGB, KTOA"
       autoCapitalize="characters"
       autoCorrect="off"
       spellCheck={false}
@@ -74,11 +79,12 @@ export function landedAtCodes(value: string): string[] {
 }
 
 /**
- * The line written out as a route ("KTOA → KCMA → KTOA"), or null. The forms
+ * The line written out as a route from the KTOA departure ("KTOA → KCMA →
+ * KTOA" for a "KCMA, KTOA" line), or null. The forms
  * have no separate Route box any more — Dylan, 2026-12-07: "that's the same
  * thing as landed at" — so this is what fills the flight's `route` column.
  */
 export function landedAtRoute(value: string): string | null {
-  const codes = landedAtCodes(value);
-  return codes.length ? codes.join(" → ") : null;
+  if (landingAirportsError(value)) return null;
+  return parseLandingAirports(value).route;
 }
