@@ -16,6 +16,7 @@
 //
 // Photos load from /api/photos/[id], which streams them from storage behind
 // the session check — so there's no public bucket URL anywhere in the client.
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import Badge from "./common/Badge";
 import Button from "./common/Button";
@@ -46,6 +47,8 @@ import type { ApiFlight, ApiMember } from "@/lib/types";
 import { FlightTypeChip, FlightTypeSelect } from "@/components/FlightType";
 import FuelFields from "@/components/FuelFields";
 import FuelSummary from "@/components/FuelSummary";
+import { flightChargeState, type ApiFlightCharge } from "@/lib/flightCharges";
+import { CHARGE_KIND_LABELS, formatMoney } from "@/lib/finance";
 import { editFuel, fuelEntryFor, fuelPayload, type FuelEntry } from "@/lib/fuel";
 import type { Purpose } from "@/lib/constants";
 import { landingAirportsError } from "@/lib/landingAirports";
@@ -719,6 +722,13 @@ export default function FlightDetailModal({
               </ul>
             </section>
 
+            {/* The money this flight wrote: tach time, landing fee, fuel
+                credit — each a line on somebody's statement. Only the lines
+                the viewer could read in Finances arrive here. */}
+            {flight.charges && flight.charges.length > 0 && (
+              <FlightCharges charges={flight.charges} />
+            )}
+
             {/* The instructor's endorsement. Only on a lesson — an entry with no
                 CFI on it has nobody to sign, and a permanently empty "unsigned"
                 section on every solo flight would read as something missing. */}
@@ -1018,4 +1028,46 @@ function landedAtLine(flight: ApiFlight): string | null {
   if (flight.route) return flight.route;
   const ends = [flight.departure, flight.arrival].filter(Boolean);
   return ends.length ? ends.join(" → ") : null;
+}
+
+/** How each state of a line reads at a glance. */
+const CHARGE_STATE_TONES = { Paid: "green", Unpaid: "amber", Void: "gray" } as const;
+
+/**
+ * The flight's statement lines, each with where it stands, and the way to
+ * the Finances page they live on (Dylan, 2026-12-07: link flights with their
+ * transactions).
+ */
+function FlightCharges({ charges }: { charges: ApiFlightCharge[] }) {
+  return (
+    <section>
+      <div className="mb-1 flex items-baseline justify-between gap-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+          Charges
+        </h3>
+        <Link
+          href="/finances"
+          className="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+        >
+          Finances
+        </Link>
+      </div>
+      <ul aria-label="Charges" className="divide-y divide-gray-100 text-sm dark:divide-gray-700">
+        {charges.map((charge) => {
+          const state = flightChargeState(charge);
+          return (
+            <li key={charge.id} className="flex min-h-11 items-center justify-between gap-3 py-1.5">
+              <span className={`min-w-0 ${charge.voided ? "line-through text-gray-400" : ""}`}>
+                {CHARGE_KIND_LABELS[charge.kind] ?? charge.kind}
+              </span>
+              <span className="flex shrink-0 items-center gap-2">
+                <span className="tabular font-medium">{formatMoney(charge.amountCents)}</span>
+                <Badge tone={CHARGE_STATE_TONES[state]}>{state}</Badge>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }
