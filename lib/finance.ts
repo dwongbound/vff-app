@@ -292,7 +292,8 @@ export function fuelCredit(
  * table in lib/landingFees.ts only decides what the form OPENS at — see the
  * note there about why the two are deliberately different jobs.
  *
- * Per flight, not per landing. Eight touch-and-goes is one visit to one desk.
+ * One line per flight, holding every landing's fee (Dylan, 2026-12-07: fees
+ * are per LANDING, so two landings at KTOA is one $12.00 line).
  *
  * A recorded ZERO is meaningful and bills nothing: "they waived it" is a real
  * answer, and it should leave no line on the statement rather than a $0.00 one.
