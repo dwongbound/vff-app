@@ -188,6 +188,16 @@ export async function gotoTab(page: Page, href: string, heading: string) {
  * Idempotent: already-open sections are left alone, because toggling one shut
  * is exactly the failure this helper exists to prevent.
  */
+/**
+ * Fill the post-flight form's "Landed at" line, which a filing form requires
+ * (Dylan, 2026-12-07). Opens "The flight" first — the line lives there and a
+ * collapsed section renders nothing. Three KTOAs is three landings.
+ */
+export async function fillLandedAt(page: Page, airports = "KTOA") {
+  await openPostflightSection(page, /The flight/);
+  await page.getByRole("main").getByLabel("Landed at", { exact: true }).fill(airports);
+}
+
 export async function openPostflightSection(page: Page, title: RegExp) {
   // Matched on `aria-expanded` rather than by role+name, because the sticky
   // progress gauge renders a BUTTON PER SECTION too ("Go to Shutdown — 0 of 11

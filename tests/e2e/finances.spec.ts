@@ -99,7 +99,7 @@ async function unsettled(page: Page): Promise<number> {
 }
 
 /** Open the dashed "+" panel's modal (officer label; a member's differs). */
-async function openAdd(page: Page, label = "Add money") {
+async function openAdd(page: Page, label = "Add transaction") {
   await page.getByRole("main").getByRole("button", { name: label, exact: true }).click();
   const modal = page.getByRole("dialog");
   await expect(modal).toBeVisible();
@@ -481,7 +481,7 @@ test("with a member filtered, a month's + charges that member", async ({ page })
 
   // Unfiltered, the charge opens on everyone.
   const section = main.getByRole("region", { name: monthName(1) });
-  await section.getByRole("button", { name: `Add money in ${monthName(1)}` }).click();
+  await section.getByRole("button", { name: `Add transaction in ${monthName(1)}` }).click();
   const modal = page.getByRole("dialog");
   await expect(modal.getByRole("button", { name: /^Everyone/ })).toHaveAttribute("aria-pressed", "true");
   await modal.getByRole("button", { name: "Close", exact: true }).click();
@@ -494,7 +494,7 @@ test("with a member filtered, a month's + charges that member", async ({ page })
   });
   await main
     .getByRole("region", { name: monthName(1) })
-    .getByRole("button", { name: `Add money in ${monthName(1)}` })
+    .getByRole("button", { name: `Add transaction in ${monthName(1)}` })
     .click();
   await expect(modal.getByRole("button", { name: "Choose people" })).toHaveAttribute("aria-pressed", "true");
   await expect(modal.getByRole("checkbox", { name: "Alex Rivera" })).toBeChecked();
@@ -510,7 +510,7 @@ test("the month header's + adds a line to THAT month", async ({ page }) => {
   const main = page.getByRole("main");
   // Last month: always loaded on the first page (three months at a time).
   const section = main.getByRole("region", { name: monthName(1) });
-  await section.getByRole("button", { name: `Add money in ${monthName(1)}` }).click();
+  await section.getByRole("button", { name: `Add transaction in ${monthName(1)}` }).click();
 
   const modal = page.getByRole("dialog");
   await expect(modal.getByText(monthName(1))).toBeVisible();

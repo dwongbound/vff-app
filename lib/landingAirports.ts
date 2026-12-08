@@ -91,6 +91,26 @@ export function landingAirportsError(input: string): string | null {
   return `"${bad}" doesn't look like an airport identifier — use codes like KTOA or L35, separated by commas.`;
 }
 
+/** The empty-box prompt every filing form shows under "Landed at". */
+export const LANDED_AT_HINT = "All airports landed at, 1 minimum";
+
+/**
+ * What stops a NEW flight being filed on its "Landed at" line, or null: an
+ * unreadable token (as above), or nothing at all. Dylan, 2026-12-07: the line
+ * is required — the landings report counts only what pilots log, so an empty
+ * box is a flight the club can't claim a landing fee back for. Kept apart from
+ * `landingAirportsError` because an empty box isn't wrong while you're still
+ * typing, and the edit modal still saves old entries that never had one.
+ */
+export function requiredLandingAirportsError(input: string): string | null {
+  const bad = landingAirportsError(input);
+  if (bad) return bad;
+  if (parseLandingAirports(input).codes.length === 0) {
+    return "Add at least one airport you landed at.";
+  }
+  return null;
+}
+
 /**
  * A `landingAirports` value off a request body, as the list the column stores.
  *

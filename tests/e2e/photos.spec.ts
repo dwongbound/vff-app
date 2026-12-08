@@ -9,6 +9,7 @@ import {
   openPostflightSection,
   settledTachStart,
   signIn,
+  fillLandedAt,
 } from "./helpers";
 
 // A real 2×2 PNG, hand-assembled so the suite doesn't need a fixture file on
@@ -41,6 +42,7 @@ test("a photo attached to a flight comes back on the log entry", async ({ page }
   });
   await expect(page.getByRole("img", { name: "hobbs.png" })).toBeVisible();
 
+  await fillLandedAt(page);
   await page.getByRole("button", { name: "File" }).click();
   await expect(page.getByText(/Filed 1.2 hours/)).toBeVisible({ timeout: 60_000 });
 

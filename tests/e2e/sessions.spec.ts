@@ -31,6 +31,7 @@ import {
   openMeters,
   settledTachStart,
   signIn,
+  fillLandedAt,
 } from "./helpers";
 
 /**
@@ -169,6 +170,7 @@ test("the preflight opens the log entry and the post-flight form finishes it", a
   // The suite shares one database, so an hours figure is effectively a name.
   const tachEnd = Number((Number(filedStart) + 1.4).toFixed(2));
   await page.getByLabel("Tach end").fill(String(tachEnd));
+  await fillLandedAt(page);
   await page.getByRole("button", { name: "File" }).click();
   await expect(page.getByText(/Filed 1.4 hours/)).toBeVisible({ timeout: 60_000 });
 
@@ -213,6 +215,7 @@ test("a flight can be closed out with no start reading at all", async ({ page })
   // don't know where this flight began.
   await page.getByLabel("Tach start").fill("");
   await page.getByLabel("Tach end").fill(String(end));
+  await fillLandedAt(page);
 
   const file = page.getByRole("button", { name: "File" });
   await expect(file).toBeEnabled();

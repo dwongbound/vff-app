@@ -54,7 +54,7 @@ import { useLastFiledFlight } from "@/components/useLastFiledFlight";
 import { landingFeeFor, landingFeeInputFor } from "@/lib/landingFees";
 import LandedAtInput, { landedAtCodes, landedAtRoute } from "@/components/LandedAtInput";
 import { useLandingFees } from "@/components/useLandingFees";
-import { landingAirportsError } from "@/lib/landingAirports";
+import { requiredLandingAirportsError } from "@/lib/landingAirports";
 import {
   flightCostCents,
   formatCents,
@@ -578,7 +578,7 @@ export default function PostflightPage() {
       setError(meterError ?? "Enter the tach reading at shutdown.");
       return;
     }
-    const landedAtError = landingAirportsError(landedAt);
+    const landedAtError = requiredLandingAirportsError(landedAt);
     if (landedAtError) {
       setError(landedAtError);
       return;
@@ -833,6 +833,7 @@ export default function PostflightPage() {
           />
           <Input
             label="Tach end"
+            required
             type="number"
             inputMode="decimal"
             step="0.1"
@@ -952,6 +953,7 @@ export default function PostflightPage() {
         <div className="grid grid-cols-2 gap-3">
           <DateTimeField
             label="Date flown"
+            required
             mode="date"
             value={flownOn}
             onChange={setFlownOn}
@@ -1015,6 +1017,7 @@ export default function PostflightPage() {
           />
         </div>
         <LandedAtInput
+          required
           value={landedAt}
           onChange={(next, parsed) => {
             setLandedAt(next);

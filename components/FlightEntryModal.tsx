@@ -27,7 +27,7 @@ import { EMPTY_FUEL, editFuel, fuelPayload } from "@/lib/fuel";
 import { toDateInputValue } from "@/lib/dates";
 import { formatHours, tachHours, validateMeters } from "@/lib/hours";
 import { landingFeeFor, landingFeeInputFor } from "@/lib/landingFees";
-import { landingAirportsError } from "@/lib/landingAirports";
+import { requiredLandingAirportsError } from "@/lib/landingAirports";
 import LandedAtInput, { landedAtCodes, landedAtRoute } from "@/components/LandedAtInput";
 import { useLandingFees } from "@/components/useLandingFees";
 import { newRequestId } from "@/lib/outbox";
@@ -148,7 +148,7 @@ export default function FlightEntryModal({
     : null;
 
   const ready =
-    bothTach && !meterError && !landingAirportsError(landedAt) && flownOn !== "" && !busy;
+    bothTach && !meterError && !requiredLandingAirportsError(landedAt) && flownOn !== "" && !busy;
 
   async function save() {
     setError(null);
@@ -233,6 +233,7 @@ export default function FlightEntryModal({
 
         <Input
           label="Date flown"
+          required
           type="date"
           value={flownOn}
           onChange={(e) => setFlownOn(e.target.value)}
@@ -241,6 +242,7 @@ export default function FlightEntryModal({
         <div className="grid gap-3 sm:grid-cols-2">
           <Input
             label="Tach start"
+            required
             type="number"
             inputMode="decimal"
             step="0.1"
@@ -254,6 +256,7 @@ export default function FlightEntryModal({
           />
           <Input
             label="Tach end"
+            required
             type="number"
             inputMode="decimal"
             step="0.1"
@@ -385,6 +388,7 @@ export default function FlightEntryModal({
           />
         </div>
         <LandedAtInput
+          required
           value={landedAt}
           onChange={(next, parsed) => {
             setLandedAt(next);

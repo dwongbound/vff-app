@@ -15,12 +15,20 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   hint?: ReactNode;
   /** Red validation message; replaces the hint while present. */
   error?: string | null;
+  /**
+   * Marks the field as one the form won't go without: a red "*" after the
+   * caption, and `aria-required` for screen readers. Deliberately NOT the
+   * native `required`, which would let the browser block a submit with its own
+   * bubble instead of the page's message.
+   */
+  required?: boolean;
 }
 
 export default function Input({
   label,
   hint,
   error,
+  required = false,
   className = "",
   ...props
 }: InputProps) {
@@ -41,9 +49,17 @@ export default function Input({
       <label className="block">
         <span className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
           {label}
+          {/* aria-hidden keeps the star out of the field's accessible name,
+              so getByLabel("Landed at", { exact: true }) still finds it. */}
+          {required ? (
+            <span aria-hidden="true" className="ml-0.5 text-red-600 dark:text-red-400">
+              *
+            </span>
+          ) : null}
         </span>
         <input
           aria-invalid={error ? true : undefined}
+          aria-required={required ? true : undefined}
           inputMode={inputMode}
           className={`w-full rounded-lg border bg-white px-3 py-2 text-sm
             focus:outline-none focus:ring-1

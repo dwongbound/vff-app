@@ -277,7 +277,7 @@ chips narrow the club views to one member, server-side, with a loader while
 it lands. Paid turns a row green and Void strikes it through, both on the
 spot; only Delete confirms. Lines are a TABLE from `sm` up and a
 stacked LIST below it — one or the other via `useIsWide`, never both in the
-DOM. Money is added through ONE "+" — a dashed panel on a desktop, a
+DOM. Money is added through ONE "+" ("Add transaction") — a dashed panel on a desktop, a
 floating corner button like Reservations' on a phone or tablet
 (`TOUCH_LAYOUT` in components/useMediaQuery.ts, never both in the DOM) →
 `components/finances/AddMoneyModal.tsx`: a member gets Reimburse (their own
@@ -708,6 +708,11 @@ owns the only splash in the app.
   the count and the default arrival. Repeats are counted every time (six
   circuits is KTOA six times), any sane separator is accepted, and an empty box
   is a gap rather than a zero-landing claim. ✅tested
+  REQUIRED on the three filing forms (Quick Log, post-flight, Add flight —
+  Dylan, 2026-12-07): `requiredLandingAirportsError` refuses an empty line,
+  the hint reads `LANDED_AT_HINT`, and the field carries a red "*" (`required`
+  on `Input`/`DateTimeField`, aria-hidden so labels still match exactly). The
+  edit modal leaves it optional for old entries; the API doesn't enforce it.
 - `landingReport.ts` — the club's landings by airport, month by month, for
   claiming landing fees back (Dylan, 2026-11-22). `landingsOf` counts only
   what a pilot LOGGED (Dylan, 2026-12-07: no "assumed"): the Landed-at list,

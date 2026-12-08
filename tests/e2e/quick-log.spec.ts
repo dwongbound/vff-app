@@ -176,6 +176,7 @@ test("the card toggle is visible up front and decides the reimbursement", async 
   await expect(toggle).toHaveAttribute("aria-checked", "true");
 
   await expect(main.getByLabel("Tach start", { exact: true })).not.toHaveValue("");
+  await main.getByLabel("Landed at", { exact: true }).fill("KTOA");
   // No tach end is typed here, so File asks first — this test is about the
   // card toggle, so it answers "File anyway".
   await main.getByRole("button", { name: "File", exact: true }).click();
@@ -281,4 +282,21 @@ test("on a computer, File sits at the right of the form", async ({ page }) => {
   // Flush right, and a button's width rather than the column's.
   expect(Math.abs(box.x + box.width - edges.right)).toBeLessThan(2);
   expect(box.width).toBeLessThan((edges.right - edges.left) / 3);
+});
+
+// "Landed at" is required (Dylan, 2026-12-07): the landings report counts only
+// what pilots log. Starred, and File refuses an empty line before it asks
+// anything else.
+test("File refuses an entry with no airport landed at", async ({ page }) => {
+  const main = page.getByRole("main");
+  const file = main.getByRole("button", { name: "File", exact: true });
+  await expect(file).toBeVisible({ timeout: 60_000 });
+  await expect(main.getByLabel("Landed at", { exact: true })).toHaveAttribute(
+    "aria-required",
+    "true"
+  );
+  await expect(main.getByText("All airports landed at, 1 minimum")).toBeVisible();
+  await file.click();
+  await expect(main.getByText("Add at least one airport you landed at.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
