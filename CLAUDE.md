@@ -710,9 +710,8 @@ owns the only splash in the app.
   is a gap rather than a zero-landing claim. ✅tested
 - `landingReport.ts` — the club's landings by airport, month by month, for
   claiming landing fees back (Dylan, 2026-11-22). `landingsOf` counts only
-  what a pilot LOGGED (Dylan, 2026-12-07: no "assumed"): the Landed-at list,
-  else the route's stops after the departure field (a one-field route is that
-  field); a flight that logged neither adds nothing. Fees go to the last field
+  what a pilot LOGGED in the Landed-at list (Dylan, 2026-12-07: no "assumed",
+  and no reading routes either); a flight without the list adds nothing. Fees go to the last field
   landed at ("Not recorded" when none). Served club-wide by
   `GET /api/reports/landings?months=N` (any member; default 12, max 120; filed
   flights only), drawn by `LandingsByAirport`, a pop-up opened from the log's
