@@ -8,11 +8,13 @@
 //
 // Where each landing was comes from what the pilot LOGGED, and nothing else
 // (Dylan, 2026-12-07: "don't do assumed, just do it based off what people
-// have logged"): `Flight.landingAirports`, the Landed-at line, one entry per
-// landing — KTOA → KSMO → KTOA being three landings at two fields. Nothing is
-// read off a route (a route lists stops, not landings, so turning one into
-// landings is a guess, and he didn't want that either). An entry without the
-// list adds nothing here; the pilot fills its Landed-at line in from the log.
+// have logged"). `Flight.landingAirports` first — one entry per landing,
+// KTOA → KSMO → KTOA being three landings at two fields. An entry that predates
+// that list is read off the ROUTE its pilot typed, the stops after the
+// departure field each counting one landing ("KTOA -> KLGB -> KTOA" is KLGB
+// and KTOA). An entry with neither says nowhere, so it adds nothing here: the
+// report never puts a landing at an airport nobody wrote down.
+import { parseLandingAirports } from "./landingAirports";
 import { periodOf, type Period } from "./finance";
 
 /** The columns of one flight this report reads. */
@@ -21,6 +23,8 @@ export interface LandingReportFlight {
   flownOn: Date | string;
   /** One entry per landing, in order; empty when the pilot didn't say. */
   landingAirports: string[];
+  /** The route as the pilot typed it, read when there's no list. */
+  route: string | null;
   /** What the pilot recorded paying to land, in cents. Null = nothing recorded. */
   landingFeeCents: number | null;
 }
@@ -49,12 +53,21 @@ export interface LandingMonth {
 /** Where a fee goes when its flight logged no airport at all. */
 export const UNKNOWN_AIRPORT = "Not recorded";
 
+/** An airport identifier, loosely — the same shape the Landed-at box takes. */
+const IDENTIFIER = /^[A-Z0-9]{3,5}$/;
+
 /**
- * Where one flight's landings were, one airport per landing: exactly its
- * Landed-at list. Nothing logged ⇒ no landings here.
+ * Where one flight's landings were, one airport per landing, from what the
+ * pilot logged: the Landed-at list, else the route's stops after the first
+ * (a one-field route is that field). Anything in a route that isn't an
+ * identifier is skipped. Nothing logged ⇒ no landings here.
  */
 export function landingsOf(flight: LandingReportFlight): string[] {
-  return flight.landingAirports;
+  if (flight.landingAirports.length > 0) return flight.landingAirports;
+  const codes = parseLandingAirports(flight.route ?? "").codes.filter((code) =>
+    IDENTIFIER.test(code)
+  );
+  return codes.length > 1 ? codes.slice(1) : codes;
 }
 
 /**
