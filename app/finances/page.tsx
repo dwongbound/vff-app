@@ -60,7 +60,7 @@ import { useMe } from "@/components/MeProvider";
 import { fetchJsonArray, fetchJsonObject, sendJson } from "@/lib/api";
 import { getAppScroller } from "@/lib/appScroll";
 import { formatDay } from "@/lib/dates";
-import { CLUB_ACCOUNT, statementsFor } from "@/lib/ledgerView";
+import { CLUB_ACCOUNT, jumpTarget, monthsToReach, statementsFor } from "@/lib/ledgerView";
 import {
   CHARGE_KIND_LABELS,
   clubPosition,
@@ -73,6 +73,7 @@ import {
   balanceContribution,
   owedContribution,
   parseDollars,
+  periodsBetween,
   type ChargeKind,
   type Period,
 } from "@/lib/finance";
@@ -132,6 +133,9 @@ interface Ledger {
   paidCents: number;
   /** The member the MONTHS were narrowed to (club views), or null for all. */
   member: string | null;
+  /** The ledger's span — the month picker's options run newest to oldest. */
+  newestPeriod: Period;
+  oldestPeriod: Period;
 }
 
 
@@ -231,6 +235,8 @@ export default function FinancesPage() {
         members: page.summary?.members ?? [],
         paidCents: page.summary?.paidCents ?? 0,
         member: filter,
+        newestPeriod: page.newestPeriod as Period,
+        oldestPeriod: page.oldestPeriod as Period,
       });
     },
     [club, filter]
@@ -272,6 +278,59 @@ export default function FinancesPage() {
         : current
     );
   }, [ledger]);
+
+  // The month picker (Club by month only; Dylan, 2026-12-07). Choosing a
+  // month reads every month down to it in ONE request if it isn't loaded yet,
+  // then scrolls it to the top — or, since by month skips months with no
+  // lines, the nearest older month that has some. The picker always reads
+  // "Jump to month" again afterwards: it's a shortcut, not a filter, so the
+  // page itself opens exactly as before.
+  const [jumpTo, setJumpTo] = useState<Period | null>(null);
+  const jump = useCallback(
+    async (target: Period) => {
+      if (!ledger) return;
+      const count = monthsToReach(ledger.nextBefore as Period | null, target);
+      if (count > 0 && !loadingMoreRef.current) {
+        loadingMoreRef.current = true;
+        setLoadingMore(true);
+        const gen = generation.current;
+        const page = await fetchJsonObject<ApiLedgerPage>(
+          `/api/finances/ledger?before=${ledger.nextBefore}&months=${count}${
+            ledger.club ? "&all=1" : ""
+          }${ledger.member ? `&member=${encodeURIComponent(ledger.member)}` : ""}`
+        );
+        if (gen !== generation.current) return;
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+        if (!page) {
+          setToast(`Couldn't load ${formatPeriod(target)}. Try again.`);
+          return;
+        }
+        setLedger((cur) =>
+          cur
+            ? { ...cur, months: [...cur.months, ...page.months], nextBefore: page.nextBefore }
+            : cur
+        );
+      }
+      setJumpTo(target);
+    },
+    [ledger]
+  );
+
+  // Scroll once the month is on the page (after the read above has rendered).
+  useEffect(() => {
+    if (!jumpTo) return;
+    const sections = Array.from(
+      document.querySelectorAll<HTMLElement>("main section[data-period]")
+    );
+    const landing = jumpTarget(
+      sections.map((el) => el.dataset.period as Period),
+      jumpTo
+    );
+    const el = sections.find((x) => x.dataset.period === landing);
+    el?.scrollIntoView({ block: "start" });
+    setJumpTo(null);
+  }, [jumpTo, ledger]);
 
   // Lazy loading: a sentinel under the last month, watched against the app's
   // one scroller (the window never scrolls — see lib/appScroll.ts). Visibility
@@ -573,6 +632,27 @@ export default function FinancesPage() {
             </div>
           ) : (
             <>
+          {current.club && view === "month" && (
+            <div className="flex justify-end">
+              <div className="w-full sm:w-56">
+                <Select
+                  label="Jump to month"
+                  hideLabel
+                  value=""
+                  onChange={(e) => {
+                    if (e.target.value) jump(e.target.value as Period);
+                  }}
+                >
+                  <option value="">Jump to month</option>
+                  {periodsBetween(current.newestPeriod, current.oldestPeriod).map((p) => (
+                    <option key={p} value={p}>
+                      {formatPeriod(p)}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+          )}
           <MonthList
               view={current.club ? view : "mine"}
               months={months}
@@ -1102,7 +1182,11 @@ function MonthList({
     return (
       <>
         {shown.map((m) => (
-          <section key={m.period} aria-label={formatPeriod(m.period)}>
+          <section
+            key={m.period}
+            aria-label={formatPeriod(m.period)}
+            data-period={m.period}
+          >
             {header(m)}
             <Card>
               <ChargeLines

@@ -495,6 +495,9 @@ export interface ApiLedgerPage {
   months: ApiLedgerMonth[];
   /** Pass back as `before` for the next (older) page; null = nothing older. */
   nextBefore: string | null;
+  /** The ledger's span, newest and oldest month — the month picker's range. */
+  newestPeriod: string;
+  oldestPeriod: string;
   summary: {
     /** What each member still owes across every month (negative = owed to them). */
     members: { member: ApiUserSummary; outstandingCents: number }[];

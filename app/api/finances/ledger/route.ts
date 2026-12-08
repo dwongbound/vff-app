@@ -170,7 +170,14 @@ export async function GET(req: Request) {
     };
   }
 
-  const payload: ApiLedgerPage = { clubWide, months: page, nextBefore, summary };
+  const payload: ApiLedgerPage = {
+    clubWide,
+    months: page,
+    nextBefore,
+    newestPeriod: newest,
+    oldestPeriod: oldest,
+    summary,
+  };
   return NextResponse.json(payload);
 }
 
