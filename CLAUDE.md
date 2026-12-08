@@ -583,7 +583,11 @@ owns the only splash in the app.
   `flights/active` (GET — the caller's newest OPEN (unfiled) flight on any
   airplane, of ANY age, with the cards signed against it; feeds
   `ActiveFlightBanner`) ·
-  `flights/[id]` (PATCH stamps `editedAt` — except on a write-up-only edit, see
+  `flights/[id]` (GET also returns `charges`: the flight's own statement lines
+  — tach time, landing fee, fuel credit — filtered by `visibleFlightCharges`
+  in lib/flightCharges.ts to what the viewer could read in Finances, drawn as
+  the detail modal's Charges list; Finances links each such line back with
+  `/log?open=<flightId>`, Dylan 2026-12-07. PATCH stamps `editedAt` — except on a write-up-only edit, see
   the gotcha; reads every meter and time through `in body` so they can be
   CLEARED as well as set; `{ filed: true }` closes out an open session from the
   log) · `flights/[id]/sign` (POST/DELETE — the instructor's endorsement, its
