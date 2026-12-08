@@ -454,14 +454,14 @@ test("the flight log fits a phone: three stats in a row, a floating + bottom lef
   );
   expect(new Set(tops).size).toBe(1);
 
-  // Adding a flight is the floating "+" in the bottom-left corner, above the
+  // Adding a flight is the floating "+" in the bottom-right corner, above the
   // pill (Dylan, 2026-12-07) — no header button any more.
   await expect(main.getByRole("button", { name: "Add flight" })).toHaveCount(0);
   const add = page.getByRole("button", { name: "Add flight" });
   await expect(add).toHaveClass(/bg-indigo-600/);
   const addBox = (await add.boundingBox())!;
   const view = page.viewportSize()!;
-  expect(addBox.x).toBeLessThan(40);
+  expect(view.width - (addBox.x + addBox.width)).toBeLessThan(40);
   expect(addBox.y + addBox.height).toBeGreaterThan(view.height - 160);
 
   // Currency is one line — a verdict — with the rest behind the (i).
