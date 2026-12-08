@@ -49,7 +49,7 @@ import {
   type Values,
 } from "@/lib/checkouts";
 import { clubDateKey, formatDay, formatTime, formatTimeRange, toDateInputValue } from "@/lib/dates";
-import { endFollowsCard, lastFiledReading, pickStartReading } from "@/lib/flightSession";
+import { lastFiledReading, pickStartReading } from "@/lib/flightSession";
 import { useLastFiledFlight } from "@/components/useLastFiledFlight";
 import { landingFeeFor, landingFeeInputFor } from "@/lib/landingFees";
 import LandedAtInput, { landedAtCodes, landedAtRoute } from "@/components/LandedAtInput";
@@ -83,11 +83,13 @@ import { isPurpose, type Purpose } from "@/lib/constants";
  * with it.
  */
 const FIRST_FORM_INDEX = TURNOFF_CHECKOUT.sections.length + 1;
+// No "Meter readings" group (Dylan, 2026-12-07): the shutdown item already
+// asks for the tach and Hobbs, so those ARE the end readings, and the start
+// rides along as a hint under them (`meterHints`).
 const FORM_SECTION_INDEX = {
-  meters: FIRST_FORM_INDEX,
-  flight: FIRST_FORM_INDEX + 1,
-  servicing: FIRST_FORM_INDEX + 2,
-  squawks: FIRST_FORM_INDEX + 3,
+  flight: FIRST_FORM_INDEX,
+  servicing: FIRST_FORM_INDEX + 1,
+  squawks: FIRST_FORM_INDEX + 2,
 };
 
 export default function PostflightPage() {
@@ -323,31 +325,16 @@ export default function PostflightPage() {
 
   // END: the two numbers the pilot just wrote on the shutdown item ARE the end
   // readings. Nothing else on the airplane knows them.
-  //
-  // An EMPTY end box always takes them, edited or not. "Edited" is there so a
-  // correction typed into the box stands; an empty box holds no correction, and
-  // leaving it blank under a card that has the reading is the one outcome
-  // nobody wants. It happened: a box typed in and cleared, or a restored draft
-  // that saved the box empty, latched `edited` and the meter card stayed blank
-  // with the reading sitting in the shutdown item above it.
-  //
-  // The box's own value is deliberately NOT a dependency: it is checked when
-  // the card's reading changes, never on every keystroke, or backspacing the
-  // box to type a correction would refill it under the member's thumb.
   const recordedTach = turnoffValues["shutdown.tach.hours"];
   const recordedHobbs = turnoffValues["shutdown.tach.hobbs"];
+  // With no meter boxes of its own any more, the form's end readings simply
+  // ARE the card's, always — a cleared card reading clears them too.
   useEffect(() => {
-    if (endFollowsCard(recordedTach, tachEnd, edited.tachEnd)) {
-      setTachEnd(String(recordedTach));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recordedTach, edited.tachEnd]);
+    setTachEnd(typeof recordedTach === "number" ? String(recordedTach) : "");
+  }, [recordedTach]);
   useEffect(() => {
-    if (endFollowsCard(recordedHobbs, hobbsEnd, edited.hobbsEnd)) {
-      setHobbsEnd(String(recordedHobbs));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recordedHobbs, edited.hobbsEnd]);
+    setHobbsEnd(typeof recordedHobbs === "number" ? String(recordedHobbs) : "");
+  }, [recordedHobbs]);
 
   // The landing fee follows the airport you say you landed at, by the same
   // "mirrors until you type in it" rule as the meters above. It's a DEFAULT and
@@ -534,13 +521,6 @@ export default function PostflightPage() {
     return "from the last filed flight";
   }
 
-  function endHint(box: "tachEnd" | "hobbsEnd"): string | undefined {
-    const recorded = box === "tachEnd" ? recordedTach : recordedHobbs;
-    const shown = box === "tachEnd" ? tachEnd : hobbsEnd;
-    if (edited[box] && shown !== String(recorded)) return undefined;
-    if (typeof recorded === "number") return "from the turn-off checkout";
-    return undefined;
-  }
 
   // Hobbs counts as recorded only when BOTH readings are there. The start is
   // prefilled from the airplane, so without this a pilot who simply doesn't use
@@ -569,13 +549,34 @@ export default function PostflightPage() {
   const cost =
     tach != null ? flightCostCents(meters, selected?.hourlyRateCents) : null;
 
+  /**
+   * The line under each shutdown meter box: where the flight STARTED (the
+   * reading `pickStartReading` chose, and from where) and what that makes the
+   * flight. The start isn't editable here — a wrong one is corrected from the
+   * log entry — so this is the member's one chance to see it before filing.
+   */
+  function meterHint(box: "tach" | "hobbs"): string | undefined {
+    const start = box === "tach" ? tachStart : hobbsStart;
+    if (start === "") return undefined;
+    const from = startHint(box === "tach" ? "tachStart" : "hobbsStart");
+    const span = box === "tach" ? tach : hobbs;
+    const parts = [`Start ${start}`];
+    if (from) parts.push(from);
+    if (span != null) parts.push(`${formatHours(span)} hr`);
+    return parts.join(" · ");
+  }
+  const meterHints = {
+    "shutdown.tach.hours": meterHint("tach"),
+    "shutdown.tach.hobbs": meterHint("hobbs"),
+  };
+
   async function submit() {
     if (!selected || !me) return;
     setError(null);
     setSaved(null);
 
     if (meterError || !hasEndTach) {
-      setError(meterError ?? "Enter the tach reading at shutdown.");
+      setError(meterError ?? "Record the tach in the Shutdown section first.");
       return;
     }
     const landedAtError = requiredLandingAirportsError(landedAt);
@@ -772,8 +773,8 @@ export default function PostflightPage() {
 
       {/* The turn-off checkout comes FIRST: it's the back of the airplane's
           card and you work it standing at the tail, and its shutdown section is
-          where you read the tach off the panel. Recording it here is what
-          prefills the meters below, so the form follows what you actually did
+          where you read the tach off the panel. What you record there
+          IS the flight's end readings, so the form follows what you actually did
           rather than making you jump back up the page.
 
           Rendered by the SAME component the preflight and runway pages use, in
@@ -793,6 +794,7 @@ export default function PostflightPage() {
         onValuesChange={setTurnoffValues}
         openSectionId={openSection}
         onOpenSection={setOpenSection}
+        hints={meterHints}
         status={
           <PostflightDraftBar
             savedAt={draft.savedAt}
@@ -807,120 +809,6 @@ export default function PostflightPage() {
           />
         }
       />
-
-      {/* Meters first — you're reading them off the panel right now. */}
-      <CollapsibleSection
-        index={FORM_SECTION_INDEX.meters}
-        title="Meter readings"
-        subtitle="Off the panel, engine just shut down"
-        meta={tach != null ? `${formatHours(tach)} hr` : undefined}
-        open={openSection === "form.meters"}
-        onToggle={() => toggleFormSection("form.meters")}
-      >
-        <div className="space-y-4 p-4">
-        <div className="grid grid-cols-2 gap-3">
-          <Input
-            label="Tach start"
-            type="number"
-            inputMode="decimal"
-            step="0.1"
-            value={tachStart}
-            onChange={(e) => {
-              setTachStart(e.target.value);
-              setEdited((f) => (f.tachStart ? f : { ...f, tachStart: true }));
-            }}
-            hint={startHint("tachStart")}
-          />
-          <Input
-            label="Tach end"
-            required
-            type="number"
-            inputMode="decimal"
-            step="0.1"
-            value={tachEnd}
-            onChange={(e) => {
-              setTachEnd(e.target.value);
-              // Typing the end pins the START too: the member has read it
-              // against the panel and is working from it, and a reading that
-              // arrives late (the session, today's walk) must not swap it under
-              // them. Accepting a prefilled start fires no change event of its
-              // own, so this is the only signal that they did.
-              setEdited((f) =>
-                f.tachEnd && f.tachStart ? f : { ...f, tachEnd: true, tachStart: true }
-              );
-            }}
-            hint={endHint("tachEnd")}
-          />
-          <Input
-            label="Hobbs start"
-            type="number"
-            inputMode="decimal"
-            step="0.1"
-            value={hobbsStart}
-            onChange={(e) => {
-              setHobbsStart(e.target.value);
-              setEdited((f) => (f.hobbsStart ? f : { ...f, hobbsStart: true }));
-            }}
-            hint={startHint("hobbsStart")}
-          />
-          <Input
-            label="Hobbs end"
-            type="number"
-            inputMode="decimal"
-            step="0.1"
-            value={hobbsEnd}
-            onChange={(e) => {
-              setHobbsEnd(e.target.value);
-              // Same rule as the tach end.
-              setEdited((f) =>
-                f.hobbsEnd && f.hobbsStart ? f : { ...f, hobbsEnd: true, hobbsStart: true }
-              );
-            }}
-            hint={endHint("hobbsEnd")}
-          />
-        </div>
-
-        {meterError && (
-          <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">
-            {meterError}
-          </p>
-        )}
-
-        {/* Live totals: the numbers the club actually cares about, computed as
-            you type so a fat-fingered reading is obvious immediately. */}
-        {tach != null && (
-          <div className="flex flex-wrap gap-x-6 gap-y-1 rounded-lg bg-gray-50 px-3 py-2 text-sm dark:bg-gray-700/50">
-            <span>
-              <span className="text-gray-500 dark:text-gray-400">Tach </span>
-              <span className="font-semibold tabular">{formatHours(tach)} hr</span>
-            </span>
-            {hobbs != null && (
-              <span>
-                <span className="text-gray-500 dark:text-gray-400">Hobbs </span>
-                <span className="font-semibold tabular">{formatHours(hobbs)} hr</span>
-              </span>
-            )}
-            {cost != null && (
-              <span>
-                <span className="text-gray-500 dark:text-gray-400">Est. cost </span>
-                <span className="font-semibold tabular">{formatCents(cost)}</span>
-              </span>
-            )}
-            {/* Its own figure rather than folded into "Est. cost": that number
-                is the tach reading times the rate, and a member checking the
-                arithmetic against the meters has to be able to. */}
-            {Number(landingFee) > 0 && (
-              <span>
-                <span className="text-gray-500 dark:text-gray-400">Landing fee </span>
-                <span className="font-semibold tabular">
-                  {formatCents(Math.round(Number(landingFee) * 100))}
-                </span>
-              </span>
-            )}
-          </div>
-        )}
-        </div>
-      </CollapsibleSection>
 
       {/* The flight itself. */}
       <CollapsibleSection
@@ -1176,6 +1064,44 @@ export default function PostflightPage() {
       </CollapsibleSection>
 
       <div className="space-y-2 pb-2">
+        {meterError && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">
+            {meterError}
+          </p>
+        )}
+        {/* Live totals: the numbers the club actually cares about, computed as
+            you type so a fat-fingered reading is obvious immediately. */}
+        {tach != null && (
+          <div className="flex flex-wrap gap-x-6 gap-y-1 rounded-lg bg-gray-50 px-3 py-2 text-sm dark:bg-gray-700/50">
+            <span>
+              <span className="text-gray-500 dark:text-gray-400">Tach </span>
+              <span className="font-semibold tabular">{formatHours(tach)} hr</span>
+            </span>
+            {hobbs != null && (
+              <span>
+                <span className="text-gray-500 dark:text-gray-400">Hobbs </span>
+                <span className="font-semibold tabular">{formatHours(hobbs)} hr</span>
+              </span>
+            )}
+            {cost != null && (
+              <span>
+                <span className="text-gray-500 dark:text-gray-400">Est. cost </span>
+                <span className="font-semibold tabular">{formatCents(cost)}</span>
+              </span>
+            )}
+            {/* Its own figure rather than folded into "Est. cost": that number
+                is the tach reading times the rate, and a member checking the
+                arithmetic against the meters has to be able to. */}
+            {Number(landingFee) > 0 && (
+              <span>
+                <span className="text-gray-500 dark:text-gray-400">Landing fee </span>
+                <span className="font-semibold tabular">
+                  {formatCents(Math.round(Number(landingFee) * 100))}
+                </span>
+              </span>
+            )}
+          </div>
+        )}
         {queued && (
           <p aria-live="polite" className="text-sm text-amber-700 dark:text-amber-300">
             {QUEUED_NOTICE}
@@ -1194,7 +1120,9 @@ export default function PostflightPage() {
         <Button
           size="lg"
           onClick={submit}
-          disabled={busy || !hasEndTach || Boolean(meterError)}
+          // Not disabled by a MISSING tach: pressing says where to record it,
+          // which a greyed-out button with no reason can't.
+          disabled={busy || Boolean(meterError)}
           className="w-full sm:w-auto"
         >
           {busy ? <LoadingDots size="sm" /> : "File"}
