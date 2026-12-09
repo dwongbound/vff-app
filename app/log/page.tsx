@@ -26,6 +26,7 @@ import InfoTip from "@/components/common/InfoTip";
 import FlightDetailModal from "@/components/FlightDetailModal";
 import FlightEntryModal from "@/components/FlightEntryModal";
 import LandingsByAirport from "@/components/LandingsByAirport";
+import OilByMonth from "@/components/OilByMonth";
 import { FlightTypeChip } from "@/components/FlightType";
 import { RulesModal } from "@/components/OperatingRules";
 import { notifyAircraftChanged, useAircraft } from "@/components/AircraftProvider";
@@ -48,6 +49,8 @@ import {
   type LogOrder,
 } from "@/lib/flightSession";
 import { flightLogSheet } from "@/lib/exports";
+import { currentPeriod } from "@/lib/finance";
+import { formatQuarts, type OilMonth } from "@/lib/oilReport";
 import { xlsxFilename } from "@/lib/xlsx";
 import { REQUIRED_LANDINGS, soloEligibility } from "@/lib/operatingRules";
 import {
@@ -91,6 +94,12 @@ function FlightLog() {
   const [filter, setFilter] = useState<Filter>("mine");
   // The Landings tile's pop-up (Club view): landings by airport.
   const [landingsOpen, setLandingsOpen] = useState(false);
+  // The Oil tile and its pop-up (Club view): quarts added, month by month.
+  // One read feeds both; refetched with the flights so a pull-to-refresh
+  // picks up a fill-up.
+  const [oilOpen, setOilOpen] = useState(false);
+  const [oilMonths, setOilMonths] = useState<OilMonth[] | null>(null);
+  const [oilFailed, setOilFailed] = useState(false);
   // Latest at the top: the log is mostly read for "what happened last". The
   // button beside the switch flips it to read forwards from the start.
   const [order, setOrder] = useState<LogOrder>("newest");
@@ -114,6 +123,12 @@ function FlightLog() {
       `/api/flights?aircraftId=${aircraftId}&limit=300`
     );
     setFlights(rows);
+    fetchJsonObject<{ months: OilMonth[] }>(`/api/reports/oil?aircraftId=${aircraftId}`).then(
+      (report) => {
+        setOilFailed(!report);
+        setOilMonths(report?.months ?? null);
+      }
+    );
     // Handed back as well as stored, so a caller that needs to re-find one row
     // in the new list (the signature flow) doesn't have to wait a render for
     // state to land.
@@ -333,9 +348,13 @@ function FlightLog() {
         </div>
       </header>
 
-      {/* Three across at every width. Labels are short enough for a phone's
-          third of the screen; whose numbers they are is the switch above. */}
-      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+      {/* Three across (Club: four, two-by-two on a phone). Labels are short
+          enough for a phone; whose numbers they are is the switch above. */}
+      <div
+        className={`grid gap-2 sm:gap-3 ${
+          filter === "all" ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"
+        }`}
+      >
         {filter === "all" ? (
           <>
             <HoursStat
@@ -350,6 +369,15 @@ function FlightLog() {
               label="Landings / month"
               value={String(stats.monthLandings)}
               onClick={() => setLandingsOpen(true)}
+            />
+            {/* Same shape as Landings (Dylan, 2026-12-09): this month's
+                quarts, and a tap opens any month. */}
+            <Stat
+              label="Oil / month"
+              value={formatQuarts(
+                oilMonths?.find((m) => m.period === currentPeriod())?.quarts ?? 0
+              )}
+              onClick={() => setOilOpen(true)}
             />
           </>
         ) : asInstructor ? (
@@ -374,6 +402,13 @@ function FlightLog() {
       {/* Where the club landed, month by month, opened from the Landings
           tile. Mounted always so it can animate; it reads nothing until opened. */}
       <LandingsByAirport open={landingsOpen} onClose={() => setLandingsOpen(false)} />
+      <OilByMonth
+        open={oilOpen}
+        onClose={() => setOilOpen(false)}
+        tailNumber={selected.tailNumber}
+        months={oilMonths}
+        failed={oilFailed}
+      />
 
       {/* Your currency is a "Mine" question, so it only appears there — the
           club view is about the airplane and the people flying it.

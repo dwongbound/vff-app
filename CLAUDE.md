@@ -746,6 +746,13 @@ owns the only splash in the app.
   chevron after its label; a bar per airport, month picker, Export in the
   footer; fetched on first open) and exported by `landingReportSheet` in
   `exports.ts`. ✅tested
+- `oilReport.ts` — quarts of oil put into ONE airplane, month by month
+  (Dylan, 2026-12-09: "the same as" the Landings tile): filed flights'
+  `oilAddedQts` plus Add Fuel fill-ups, every month in the window kept (0 when
+  none), newest first. Served by `GET /api/reports/oil?aircraftId=…&months=N`
+  (any member; default 24), read by the log page with its flights: the Club
+  view's fourth tile, "Oil / month" (the Club tiles are 2×2 on a phone), opens
+  `OilByMonth`, a month picker over the quarts and each entry. ✅tested
 - `inflightReference.ts` — the card's takeoff/climb/cruise/descent phases and
   the KTOA (Zamperini Field, the club's home) frequency block, as read-only data. Deliberately NOT checkout items:
   nothing ticked in the air, nothing blocking a sign-off. The climb's Vx / Vy /
