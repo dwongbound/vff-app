@@ -12,7 +12,11 @@
 // Lives in lib/ because a route module may only export Next's own handlers.
 import {
   chargesForFlight,
+  clubRuleLine,
   isBillablePeriod,
+  periodEnd,
+  periodOf,
+  periodStart,
   membersBilledBy,
   recurringKind,
   servicingCredit,
@@ -20,6 +24,7 @@ import {
   type Period,
   type RecurringRule,
 } from "./finance";
+import { tachHours } from "./hours";
 import { prisma } from "./prisma";
 
 /** Everything the derivation needs about a flight. */
@@ -185,9 +190,16 @@ export async function ensureRecurringChargesFor(periods: Period[]) {
       startsOn: true,
       endsOn: true,
       active: true,
+      club: true,
+      aircraftId: true,
     },
   });
   if (rules.length === 0) return;
+
+  await ensureClubRuleLines(
+    rules.filter((r) => r.club),
+    billable
+  );
 
   const members = await prisma.user.findMany({
     select: { id: true, createdAt: true, removedAt: true },
@@ -236,6 +248,65 @@ export async function ensureRecurringChargesFor(periods: Period[]) {
 
   if (rows.length === 0) return;
   // skipDuplicates is what makes the second call a no-op rather than an error.
+  await prisma.charge.createMany({ data: rows, skipDuplicates: true });
+}
+
+/**
+ * Book each CLUB rule's line for every finished month asked about — the lease,
+ * and the engine reserve off that month's filed tach hours (`clubRuleLine`).
+ *
+ * Idempotent through `clubRuleKey` ("<ruleId>:<period>", unique): once a
+ * month's line exists — or has been deleted, which tombstones it — it is never
+ * written again, so a flight filed late for an already-booked month does not
+ * restate it; the officer corrects that line with its pencil.
+ */
+async function ensureClubRuleLines(rules: RecurringRule[], periods: Period[]) {
+  if (rules.length === 0 || periods.length === 0) return;
+
+  // Every airplane-month's filed tach hours, in ONE read over the span asked.
+  const hoursByKey = new Map<string, number>();
+  const aircraftIds = [
+    ...new Set(rules.map((r) => r.aircraftId).filter((id): id is string => !!id)),
+  ];
+  if (aircraftIds.length > 0) {
+    const sorted = [...periods].sort();
+    const flights = await prisma.flight.findMany({
+      where: {
+        aircraftId: { in: aircraftIds },
+        filedAt: { not: null },
+        flownOn: { gte: periodStart(sorted[0]), lt: periodEnd(sorted[sorted.length - 1]) },
+      },
+      select: { aircraftId: true, flownOn: true, tachStart: true, tachEnd: true },
+    });
+    for (const f of flights) {
+      const hours = tachHours(f);
+      if (hours == null || !(hours > 0)) continue;
+      const key = `${f.aircraftId}:${periodOf(f.flownOn)}`;
+      hoursByKey.set(key, (hoursByKey.get(key) ?? 0) + hours);
+    }
+  }
+
+  const rows = [];
+  for (const period of periods) {
+    for (const rule of rules) {
+      const hours = rule.aircraftId
+        ? hoursByKey.get(`${rule.aircraftId}:${period}`) ?? 0
+        : 0;
+      const line = clubRuleLine(rule, period, hours);
+      if (!line) continue;
+      rows.push({
+        memberId: null,
+        kind: "CLUB_RECURRING" as const,
+        amountCents: line.amountCents,
+        description: line.description,
+        period,
+        incurredOn: line.incurredOn,
+        recurringChargeId: rule.id,
+        clubRuleKey: `${rule.id}:${period}`,
+      });
+    }
+  }
+  if (rows.length === 0) return;
   await prisma.charge.createMany({ data: rows, skipDuplicates: true });
 }
 

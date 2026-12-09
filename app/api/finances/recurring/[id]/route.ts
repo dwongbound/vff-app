@@ -12,6 +12,7 @@ import { serializeRecurringCharge } from "@/lib/serialize";
 
 const INCLUDE = {
   member: { select: { id: true, name: true, email: true } },
+  aircraft: { select: { id: true, tailNumber: true } },
 } as const;
 
 export async function PATCH(
@@ -36,7 +37,7 @@ export async function PATCH(
     where: { id },
     // `amountCents` comes along because its SIGN is what makes this rule a
     // charge or a payback, and an amount edit must not silently flip it.
-    select: { id: true, amountCents: true },
+    select: { id: true, amountCents: true, club: true },
   });
   if (!existing) {
     return NextResponse.json({ error: "No such recurring charge." }, { status: 404 });
@@ -63,10 +64,14 @@ export async function PATCH(
     // The direction is KEPT unless the body deliberately changes it. Editing
     // "$50" to "$60" on a payback must not turn a monthly credit into a
     // monthly bill because the form only knew how to send a positive number.
-    const payback =
-      typeof body.payback === "boolean" ? body.payback : isPayback(existing);
+    // A club rule is always money out, whatever the body says.
+    const payback = existing.club
+      ? true
+      : typeof body.payback === "boolean"
+        ? body.payback
+        : isPayback(existing);
     data.amountCents = payback ? -magnitude : magnitude;
-  } else if (typeof body.payback === "boolean") {
+  } else if (typeof body.payback === "boolean" && !existing.club) {
     // Flipping the direction on its own, keeping the amount.
     const magnitude = Math.abs(existing.amountCents);
     data.amountCents = body.payback ? -magnitude : magnitude;

@@ -219,6 +219,14 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   rather than a signed number, because a minus sign in a money box is the sort
   of thing that gets lost, and losing it bills somebody instead of paying them;
   a club-wide payback is refused outright.
+  A CLUB rule (`club`, Dylan 2026-12-08) is the club's own standing cost —
+  the aircraft lease, or with `aircraftId` the engine reserve priced per TACH
+  HOUR on that airplane. It bills nobody (`membersBilledBy` returns []): once
+  each month is OVER, `ensureClubRuleLines` (lib/ledger.ts) books ONE
+  memberless CLUB_RECURRING line for it, dated the month's last day
+  (`clubRuleLine`: the flat amount, or that month's filed tach hours × the
+  rate), made idempotent by `Charge.clubRuleKey` ("<ruleId>:<period>"). Never
+  per flight, and a flight filed late for a booked month doesn't restate it.
 - **Charge** — one statement line, positive = owed, negative = credit.
   `memberId` is NULLABLE: a line with no member is the CLUB's own money (a
   deposit, a grant, an insurance bill it paid) — positive = money in,
@@ -233,7 +241,8 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   the row stays — holding its place in the unique indexes — and every read
   skips it. Hand-entered lines (`isHandEntered`) are removed outright. Kinds:
   `DUES | FLIGHT | FUEL_CREDIT | ONE_OFF | LANDING_FEE | PAYBACK |
-  REIMBURSEMENT` (the last three appended, the safe kind of enum change).
+  REIMBURSEMENT | CLUB_RECURRING` (the last four appended, the safe kind of
+  enum change).
   REIMBURSEMENT is money owed to a member for something they bought for the
   club, often filed by the member themselves — its own kind so an officer can
   tell a self-filed claim from a line they wrote. PAYBACK is deliberately not negative
