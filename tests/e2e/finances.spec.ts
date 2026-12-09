@@ -1034,7 +1034,7 @@ test("money boxes carry a $ and fill in the cents; each person's share is bold",
   await mode(modal, "Charge");
   // The tabs are single words.
   const tabs = modal.getByRole("group", { name: "What kind of money" }).getByRole("button");
-  await expect(tabs).toHaveText(["Reimburse", "Charge", "Club funds", "Recurring"]);
+  await expect(tabs).toHaveText(["Reimburse", "Charge", "Club funds", "Payment", "Recurring"]);
 
   const total = modal.getByLabel("Total", { exact: true });
   await expect(modal.getByText("$", { exact: true })).toBeVisible();
