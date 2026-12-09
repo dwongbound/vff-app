@@ -1474,7 +1474,8 @@ function LineState({ charge }: { charge: ApiCharge }) {
       </span>
     );
   }
-  if (!isPaid(charge) || !charge.paidAt) return null;
+  // A club line has no paid STATE, but may carry the day the club paid out.
+  if (!charge.paidAt) return null;
   return (
     <span
       className="ml-2 inline-block align-middle text-xs font-medium text-green-700 dark:text-green-400"
@@ -1632,7 +1633,9 @@ function EditLineModal({
     if (description.trim() !== charge.description) body.description = description;
     if (signed !== charge.amountCents) body.amountDollars = (signed / 100).toFixed(2);
     if (day !== dateBoxValue(charge.incurredOn)) body.incurredOn = day;
-    if (paid && charge.paidAt && paidDay !== dateBoxValue(charge.paidAt)) body.paidOn = paidDay;
+    // Every line has the box (Dylan, 2026-12-09): on a member line a date
+    // marks it paid and a blank un-pays it; on a club line it's a record.
+    if (paidDay !== (charge.paidAt ? dateBoxValue(charge.paidAt) : "")) body.paidOn = paidDay;
     if (Object.keys(body).length === 0) {
       onClose();
       return;
@@ -1682,14 +1685,13 @@ function EditLineModal({
             onChange={(e) => setDay(e.target.value)}
           />
         </div>
-        {paid && (
-          <Input
-            label="Paid on"
-            type="date"
-            value={paidDay}
-            onChange={(e) => setPaidDay(e.target.value)}
-          />
-        )}
+        <Input
+          label="Paid on"
+          type="date"
+          value={paidDay}
+          onChange={(e) => setPaidDay(e.target.value)}
+          hint={paid || club ? undefined : "A date marks it paid."}
+        />
         {!isHandEntered(charge.kind) && (
           <p className="text-xs text-gray-500 dark:text-gray-400">
             This line is worked out from {REBUILT_FROM[charge.kind] ?? "its source"}; a later

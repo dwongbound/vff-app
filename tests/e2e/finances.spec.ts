@@ -803,6 +803,30 @@ test("the pencil corrects a line's amount, wording and paid date", async ({ page
   expect(new Date(line.paidAt).getDate()).toBe(5);
 });
 
+test("every line's pencil takes a paid date — a club line's too", async ({ page }) => {
+  const label = unique("Club paid out");
+  await signIn(page, "robin@vffclub.test");
+  await addCharge(page, { club: true, description: label, amountDollars: -25 });
+  await gotoTab(page, "/finances", "Finances");
+  await openView(page, "Club");
+  const main = page.getByRole("main");
+  const row = main.getByRole("row").filter({ hasText: label });
+  await expect(row).toBeVisible({ timeout: 30_000 });
+
+  await row.getByRole("button", { name: "Edit" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Paid on").fill("2026-01-07");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(row).toContainText("paid");
+
+  const ledger = await (await page.request.get("/api/finances/ledger?all=1&months=1")).json();
+  const line = ledger.months
+    .flatMap((m: { charges: { description: string; paidAt: string | null }[] }) => m.charges)
+    .find((c: { description: string }) => c.description === label);
+  expect(new Date(line.paidAt).getDate()).toBe(7);
+});
+
 test("deleting a DERIVED line sticks — the month's next read doesn't rebuild it", async ({
   page,
 }) => {
