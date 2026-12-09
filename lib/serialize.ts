@@ -121,6 +121,8 @@ interface ChargeRow {
   paidAt: Date | null;
   paidBy?: UserRow | null;
   createdAt: Date;
+  /** The line's attachments (receipts, invoices) — absent = none loaded. */
+  photos?: PhotoRow[];
 }
 
 export function serializeCharge(c: ChargeRow, viewerId: string): ApiCharge {
@@ -140,6 +142,7 @@ export function serializeCharge(c: ChargeRow, viewerId: string): ApiCharge {
     paidBy: c.paidBy ? serializeUser(c.paidBy) : null,
     createdAt: c.createdAt.toISOString(),
     mine: c.memberId === viewerId,
+    photos: (c.photos ?? []).map(serializePhoto),
   };
 }
 

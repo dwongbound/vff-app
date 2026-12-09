@@ -1,6 +1,7 @@
 // Photo upload. Multipart POST with:
 //   file     — the image itself
-//   subject  — "flight" | "squawk" | "checkout"
+//   subject  — "flight" | "squawk" | "checkout" | "charge" (a finance line's
+//              attachment: a receipt, a bill)
 //   subjectId— the row it documents (must already exist and be yours)
 //   caption  — optional
 //   requestId— optional idempotency key (lib/idempotency.ts): a retried upload
@@ -19,8 +20,16 @@ import { serializePhoto } from "@/lib/serialize";
 import { MAX_PHOTO_BYTES } from "@/lib/constants";
 import { photoContentType } from "@/lib/photoTypes";
 import { isUniqueViolation, requestIdFrom } from "@/lib/idempotency";
+import { canAttachToCharge } from "@/lib/chargeAttachments";
 
-type Subject = "flight" | "squawk" | "checkout";
+type Subject = "flight" | "squawk" | "checkout" | "charge";
+
+const FOLDERS: Record<Subject, "flights" | "squawks" | "checkouts" | "charges"> = {
+  flight: "flights",
+  squawk: "squawks",
+  checkout: "checkouts",
+  charge: "charges",
+};
 
 export async function POST(req: Request) {
   const user = await getSessionUser();
@@ -59,7 +68,7 @@ export async function POST(req: Request) {
     if (replay) return replay;
   }
 
-  if (!["flight", "squawk", "checkout"].includes(subject) || !subjectId) {
+  if (!(subject in FOLDERS) || !subjectId) {
     return NextResponse.json(
       { error: "Say what this photo belongs to." },
       { status: 400 }
@@ -81,22 +90,33 @@ export async function POST(req: Request) {
     );
   }
 
-  // You may only attach to a row you own — otherwise a member could staple
-  // photos onto someone else's flight.
-  const owner = await ownerOf(subject, subjectId);
-  if (owner === null) {
-    return NextResponse.json({ error: "Can't find what that photo belongs to." }, { status: 404 });
-  }
-  if (owner !== user.id && !user.isAdmin) {
-    return NextResponse.json({ error: "That isn't yours." }, { status: 403 });
+  if (subject === "charge") {
+    // A finance line has its own rule (lib/chargeAttachments.ts): the member
+    // it's on, whoever filed it, or the Finance Officer.
+    const line = await prisma.charge.findUnique({
+      where: { id: subjectId },
+      select: { memberId: true, createdById: true, deletedAt: true },
+    });
+    if (!line || line.deletedAt) {
+      return NextResponse.json({ error: "Can't find that line." }, { status: 404 });
+    }
+    if (!canAttachToCharge(user, line)) {
+      return NextResponse.json({ error: "That isn't yours." }, { status: 403 });
+    }
+  } else {
+    // You may only attach to a row you own — otherwise a member could staple
+    // photos onto someone else's flight.
+    const owner = await ownerOf(subject, subjectId);
+    if (owner === null) {
+      return NextResponse.json({ error: "Can't find what that photo belongs to." }, { status: 404 });
+    }
+    if (owner !== user.id && !user.isAdmin) {
+      return NextResponse.json({ error: "That isn't yours." }, { status: 403 });
+    }
   }
 
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const key = photoKey(
-    subject === "flight" ? "flights" : subject === "squawk" ? "squawks" : "checkouts",
-    subjectId,
-    contentType
-  );
+  const key = photoKey(FOLDERS[subject], subjectId, contentType);
 
   await getStorage().put(key, bytes, contentType);
 
@@ -112,6 +132,7 @@ export async function POST(req: Request) {
         flightId: subject === "flight" ? subjectId : null,
         squawkId: subject === "squawk" ? subjectId : null,
         checkoutId: subject === "checkout" ? subjectId : null,
+        chargeId: subject === "charge" ? subjectId : null,
         clientRequestId: requestId,
       },
     });
@@ -143,7 +164,7 @@ async function alreadyUploaded(requestId: string, userId: string) {
 }
 
 /** The user id that owns a subject row, or null when it doesn't exist. */
-async function ownerOf(subject: Subject, id: string): Promise<string | null> {
+async function ownerOf(subject: Exclude<Subject, "charge">, id: string): Promise<string | null> {
   if (subject === "flight") {
     const row = await prisma.flight.findUnique({
       where: { id },

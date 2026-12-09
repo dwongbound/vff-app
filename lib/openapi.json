@@ -796,7 +796,8 @@
               "Landing fee",
               "Monthly payback",
               "Reimbursement",
-              "Monthly club cost"
+              "Monthly club cost",
+              "Payment"
             ]
           },
           "description": {
@@ -833,7 +834,7 @@
             }
           }
         },
-        "description": "The key holder's OWN unpaid statement lines, as already on the books. Null for an instructor-only account."
+        "description": "The key holder's OWN running balance (every standing line, payments included) and, in unpaidLines, their lines from this month and last. Null for an instructor-only account."
       },
       "Snapshot": {
         "type": "object",

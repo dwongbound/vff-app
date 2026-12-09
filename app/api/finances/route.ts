@@ -20,6 +20,7 @@ const CHARGE_INCLUDE = {
   // Who ticked the line off as settled — money marked paid by nobody
   // in particular is how a statement loses an argument later.
   paidBy: { select: { id: true, name: true, email: true } },
+  photos: { orderBy: { createdAt: "asc" as const } },
 } as const;
 
 export async function GET(req: Request) {

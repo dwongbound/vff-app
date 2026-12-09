@@ -1,6 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { clearOpenSessions, gotoTab, signIn } from "./helpers";
 
+/** A 2×2 PNG — the smallest real image, for an attachment. */
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z4AAT" +
+    "AxIYFQwuoQBAB6uAQ/2Ci4dAAAAAElFTkSuQmCC",
+  "base64"
+);
+
 // The club's books, end to end.
 //
 // This is the one tab where a bug costs somebody money, and it was the only
@@ -10,8 +17,9 @@ import { clearOpenSessions, gotoTab, signIn } from "./helpers";
 // names, or that voiding leaves the trail behind instead of deleting it.
 //
 // The page is every month at once now — newest first, sticky month headers,
-// older months loaded as you scroll — with two views: Me and Club. Every change to a line (Paid, Void, the trash
-// can, a month's "Mark all paid") happens ON THE SPOT except Delete, the one
+// older months loaded as you scroll — with two views: Me and Club. Balances RUN: a payment is its own line
+// (Dylan, 2026-12-09), so nothing is marked paid. Every change to a line (Void, the trash
+// can) happens ON THE SPOT except Delete, the one
 // action with no undo and the only one that asks first.
 // Money is added through ONE dashed "+" panel: a member can only claim a
 // reimbursement for themselves; the Finance Officer can reimburse anyone,
@@ -121,7 +129,7 @@ async function ledgerLines(page: Page, all = false) {
     description: string;
     amountCents: number;
     kind: string;
-    paidAt: string | null;
+    voided: boolean;
     period: string;
     member: { name: string } | null;
   }[] = [];
@@ -227,7 +235,6 @@ test("a member can only claim a reimbursement for themselves", async ({ page }) 
   await expect(main.getByRole("heading", { name: "Your balance" })).toBeVisible();
   // No officer tools on the lines.
   await expect(main.getByRole("button", { name: "Void" })).toHaveCount(0);
-  await expect(main.getByRole("button", { name: "Mark all paid" })).toHaveCount(0);
 
   const before = (await page.request.get("/api/finances/ledger").then((r) => r.json()))
     .summary.members[0]?.outstandingCents ?? 0;
@@ -269,8 +276,11 @@ test("a member can only claim a reimbursement for themselves", async ({ page }) 
     data: { memberId: robin, description: "Nice try", amountDollars: -10 },
   });
   expect(credit.status()).toBe(400);
-  const paid = await page.request.post("/api/finances/charges/paid", { data: { ids: ["x"] } });
-  expect(paid.status()).toBe(403);
+  // Recording a payment is the officer's.
+  const payment = await page.request.post("/api/finances/charges", {
+    data: { payment: true, memberId: robin, amountDollars: 10 },
+  });
+  expect(payment.status()).toBe(403);
   const rules = await page.request.post("/api/finances/recurring", {
     data: { description: "Nice try", amountDollars: 10 },
   });
@@ -308,7 +318,6 @@ test("a member can split a bill with another member, and it lands on their state
   const lines = (await ledgerLines(page)).filter((c) => c.description.startsWith(label));
   expect(lines).toHaveLength(1);
   expect(lines[0].amountCents).toBe(4000);
-  expect(lines[0].paidAt).toBeNull();
 
   // Tidy up as the officer.
   for (const line of (await ledgerLines(page, true)).filter((c) =>
@@ -593,9 +602,9 @@ test("voiding a line asks first, then strikes it through rather than deleting it
   const row = main.getByRole("row").filter({ hasText: label });
   await expect(row).toBeVisible({ timeout: 30_000 });
 
-  // No dialog: the row is struck through on the spot, and Paid greys out —
-  // settle it OR unwind it, not both. (Wait for the save itself before the
-  // reload below: the row changes before the server has it, by design.)
+  // No dialog: the row is struck through on the spot. (Wait for the save
+  // itself before the reload below: the row changes before the server has
+  // it, by design.)
   const saved = page.waitForResponse(
     (r) => r.url().includes("/api/finances/charges/") && r.request().method() === "PATCH"
   );
@@ -604,7 +613,6 @@ test("voiding a line asks first, then strikes it through rather than deleting it
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(row).toHaveAttribute("data-state", "voided");
   await expect(row.getByText("voided")).toBeVisible();
-  await expect(row.getByRole("button", { name: "Paid", exact: true })).toBeDisabled();
 
   // The line stays on the statement — the trail of what was charged and unwound
   // is the point, so a void is not a delete. And it sticks on the server.
@@ -620,10 +628,11 @@ test("voiding a line asks first, then strikes it through rather than deleting it
   await expect(row.getByRole("button", { name: "Void" })).toBeEnabled();
 });
 
-test("marking a line paid takes it off the outstanding list, and can be undone", async ({
+test("a payment is its own line, and brings the member's running balance down", async ({
   page,
 }) => {
   const label = unique("Tiedown share");
+  const paidLabel = unique("Zelle");
   await signIn(page, "robin@vffclub.test");
   await addCharge(page, {
     memberId: await memberId(page, "Alex Rivera"),
@@ -631,94 +640,116 @@ test("marking a line paid takes it off the outstanding list, and can be undone",
     amountDollars: 33,
   });
   await gotoTab(page, "/finances", "Finances");
-
-  // By month lists every member's lines together.
   await openView(page, "Club");
   const main = page.getByRole("main");
   const row = main.getByRole("row").filter({ hasText: label });
   await expect(row).toBeVisible({ timeout: 30_000 });
-  await expect(row.getByRole("cell", { name: "Alex Rivera" })).toBeVisible();
+  // There is no "paid" any more: no Paid button, no Mark all paid, no filter.
+  await expect(row.getByRole("button", { name: "Paid", exact: true })).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Mark all paid" })).toHaveCount(0);
+  await expect(main.getByRole("switch", { name: "Show settled lines" })).toHaveCount(0);
+
   const owedBefore = await figure(page, "Members owe");
   const worthBefore = await figure(page, "Club balance");
   const missingBefore = await unsettled(page);
 
-  // No dialog: the row turns green on the spot and Void greys out.
-  await row.getByRole("button", { name: "Paid", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(row).toHaveAttribute("data-state", "paid");
-  await expect(row).toHaveClass(/bg-green-/);
-  await expect(row.getByText(/✓ paid/)).toBeVisible();
-  await expect(row.getByRole("button", { name: "Void" })).toBeDisabled();
+  const modal = await openAdd(page);
+  await mode(modal, "Payment");
+  await modal.getByLabel("Member").selectOption({ label: "Alex Rivera" });
+  await modal.getByLabel("What for").fill(paidLabel);
+  await modal.getByLabel("Amount", { exact: true }).fill("33");
+  await expect(modal.getByText("Alex Rivera's balance goes down $33.00.")).toBeVisible();
+  await modal.getByRole("button", { name: "Record payment" }).click();
+  await expect(modal).toBeHidden({ timeout: 30_000 });
 
-  // The club's figures move by exactly the line, with no reload. The club's
-  // worth is money that has MOVED: paying adds the line to the balance and
-  // takes it out of the "missing" bracket beside it.
+  const paymentRow = main.getByRole("row").filter({ hasText: paidLabel });
+  await expect(paymentRow).toBeVisible({ timeout: 30_000 });
+  await expect(paymentRow).toContainText("Payment");
+  await expect(paymentRow).toContainText("-$33.00");
+  // The charge itself is untouched.
+  await expect(row).toHaveAttribute("data-state", "open");
+
+  // The member owes less, and the club holds more.
   await expect.poll(() => figure(page, "Members owe")).toBe(owedBefore - 3300);
   await expect.poll(() => figure(page, "Club balance")).toBe(worthBefore + 3300);
   await expect.poll(() => unsettled(page)).toBe(missingBefore - 3300);
 
-  // The header filter opens on All; Unpaid hides what's settled…
-  const filter = main.getByRole("switch", { name: "Show settled lines" });
-  await expect(filter).toHaveAttribute("aria-checked", "true");
-  await filter.click();
-  await expect(row).toHaveCount(0);
-  // …and it's still there, marked, one flip away.
-  await filter.click();
-  await expect(row).toHaveAttribute("data-state", "paid");
-
-  // Paid sticks on the server.
-  const stored = (await ledgerLines(page, true)).find((c) => c.description === label);
-  expect(stored?.paidAt).toBeTruthy();
-
-  await row.getByRole("button", { name: "Unpay" }).click();
-  await expect(row).toHaveAttribute("data-state", "open");
-  await expect(row.getByText(/✓ paid/)).toBeHidden();
+  // Voiding the payment puts the balance back.
+  await paymentRow.getByRole("button", { name: "Void" }).click();
   await expect.poll(() => figure(page, "Members owe")).toBe(owedBefore);
   await expect.poll(() => figure(page, "Club balance")).toBe(worthBefore);
-  await expect.poll(() => unsettled(page)).toBe(missingBefore);
 });
 
-test("Mark all paid settles a whole month in one tap", async ({ page }) => {
+test("a month header says what that month's charges come to", async ({ page }) => {
   const a = unique("Month-end line A");
-  const b = unique("Month-end line B");
   await signIn(page, "robin@vffclub.test");
   const alex = await memberId(page, "Alex Rivera");
-  // Two months back: inside the first page, and clear of the months the
-  // other specs write into.
-  for (const description of [a, b]) {
-    await addCharge(page, { memberId: alex, description, amountDollars: 20, incurredOn: dayIn(2) });
-  }
+  await addCharge(page, { memberId: alex, description: a, amountDollars: 20, incurredOn: dayIn(2) });
   await gotoTab(page, "/finances", "Finances");
   await openView(page, "Club");
 
   const main = page.getByRole("main");
   const section = main.getByRole("region", { name: monthName(2) });
   await expect(section.getByRole("row").filter({ hasText: a })).toBeVisible({ timeout: 30_000 });
-  const worthBefore = await figure(page, "Club balance");
 
-  // On the spot, like a single line's Paid — no dialog.
-  await section.getByRole("button", { name: "Mark all paid" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-
-  for (const label of [a, b]) {
-    await expect(section.getByRole("row").filter({ hasText: label }).getByText(/✓ paid/)).toBeVisible();
-  }
-  // Nothing left open in that month, so the button goes.
-  await expect(section.getByRole("button", { name: "Mark all paid" })).toHaveCount(0);
-  // The month header now reads "$0.00 unpaid" — it counts only what is still
-  // owed. (There are no per-member cards any more: one Club view.)
-  await expect(section.getByText("$0.00 unpaid").first()).toBeVisible();
-  // And the club's worth went up by at least the two lines we know about.
-  expect(await figure(page, "Club balance")).toBeGreaterThanOrEqual(worthBefore + 4000);
-
-  // Every line in that month is settled on the server, voided ones aside.
-  const res = await page.request
-    .get(`/api/finances?period=${dayIn(2).slice(0, 7)}&all=1`)
-    .then((r) => r.json());
-  const lines = res.statements.flatMap(
-    (s: { charges: { voided: boolean; paidAt: string | null }[] }) => s.charges
+  // The month's member lines (payments and voided ones aside), from the API.
+  const period = dayIn(2).slice(0, 7);
+  const lines = (await ledgerLines(page, true)).filter(
+    (c) => c.period === period && c.member !== null && c.kind !== "PAYMENT"
   );
-  expect(lines.filter((c: { voided: boolean; paidAt: string | null }) => !c.voided && !c.paidAt)).toHaveLength(0);
+  const expected = lines.filter((c) => !c.voided).reduce((sum, c) => sum + c.amountCents, 0);
+  const money = `$${(Math.abs(expected) / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
+  await expect(section.getByText(`${money} owed`).first()).toBeVisible();
+});
+
+test("a line takes attachments, and opens them from the row", async ({ page }) => {
+  const label = unique("Receipt line");
+  await signIn(page, "robin@vffclub.test");
+  const line = await addCharge(page, {
+    memberId: await memberId(page, "Alex Rivera"),
+    description: label,
+    amountDollars: 12,
+  });
+  const upload = await page.request.post("/api/photos", {
+    multipart: {
+      subject: "charge",
+      subjectId: line.id,
+      file: { name: "receipt.png", mimeType: "image/png", buffer: PNG },
+    },
+  });
+  expect(upload.status()).toBe(201);
+
+  await gotoTab(page, "/finances", "Finances");
+  await openView(page, "Club");
+  const row = page.getByRole("main").getByRole("row").filter({ hasText: label });
+  await expect(row).toBeVisible({ timeout: 30_000 });
+  const clip = row.getByRole("link", { name: "Attachment 1" });
+  await expect(clip).toBeVisible();
+  const img = await page.request.get((await clip.getAttribute("href"))!);
+  expect(img.status()).toBe(200);
+
+  // The pencil shows it, and can take it off.
+  await row.getByRole("button", { name: "Edit" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("img", { name: "Attachment" })).toBeVisible();
+  // A member line has no paid date any more.
+  await expect(dialog.getByLabel("Paid on")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Remove attachment" }).click();
+  await expect(dialog.getByRole("img", { name: "Attachment" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await expect(row.getByRole("link", { name: "Attachment 1" })).toHaveCount(0);
+
+  // Somebody else's line is none of another member's business.
+  await signIn(page, "sam@vffclub.test");
+  const again = await page.request.post("/api/photos", {
+    multipart: {
+      subject: "charge",
+      subjectId: line.id,
+      file: { name: "receipt.png", mimeType: "image/png", buffer: PNG },
+    },
+  });
+  expect(again.status()).toBe(403);
 });
 
 test("the trash can deletes a hand-entered line after confirming", async ({ page }) => {
@@ -763,7 +794,7 @@ test("the trash can deletes a hand-entered line after confirming", async ({ page
   await expect(main.getByRole("row").filter({ hasText: label })).toHaveCount(0);
 });
 
-test("the pencil corrects a line's amount, wording and paid date", async ({ page }) => {
+test("the pencil corrects a line's amount and wording", async ({ page }) => {
   const label = unique("Pencil line");
   const fixed = unique("Pencil fixed");
   await signIn(page, "robin@vffclub.test");
@@ -788,22 +819,9 @@ test("the pencil corrects a line's amount, wording and paid date", async ({ page
   const edited = main.getByRole("row").filter({ hasText: fixed });
   await expect(edited).toContainText("$12.34");
 
-  // Once it's paid, the pencil also says WHEN.
-  await edited.getByRole("button", { name: "Paid" }).click();
-  await expect(edited).toHaveAttribute("data-state", "paid");
-  await edited.getByRole("button", { name: "Edit" }).click();
-  await dialog.getByLabel("Paid on").fill("2026-01-05");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
-
-  const ledger = await (await page.request.get("/api/finances/ledger?all=1&months=1")).json();
-  const line = ledger.months
-    .flatMap((m: { charges: { description: string; paidAt: string | null }[] }) => m.charges)
-    .find((c: { description: string }) => c.description === fixed);
-  expect(new Date(line.paidAt).getDate()).toBe(5);
 });
 
-test("every line's pencil takes a paid date — a club line's too", async ({ page }) => {
+test("a club line's pencil takes the day the club paid it out", async ({ page }) => {
   const label = unique("Club paid out");
   await signIn(page, "robin@vffclub.test");
   await addCharge(page, { club: true, description: label, amountDollars: -25 });
@@ -927,9 +945,6 @@ test("club funds move the club's balance on the spot, and touch no member", asyn
     .getByRole("row")
     .filter({ hasText: label });
   await expect(row).toBeVisible({ timeout: 30_000 });
-  // Nobody to chase, so nothing to mark paid: no Paid, no Unpay, no green.
-  await expect(row.getByRole("button", { name: "Paid", exact: true })).toHaveCount(0);
-  await expect(row.getByRole("button", { name: "Unpay" })).toHaveCount(0);
   await expect(row).toHaveAttribute("data-state", "open");
 
   // It counts at once: the balance drops, nothing becomes "missing", no
@@ -948,11 +963,6 @@ test("club funds move the club's balance on the spot, and touch no member", asyn
   await openView(page, "Club");
   const monthRow = main.getByRole("row").filter({ hasText: label });
   await expect(monthRow.getByRole("cell", { name: "Club", exact: true })).toBeVisible();
-  // It isn't owed (nobody owes it), so the Unpaid filter hides it.
-  const filter = main.getByRole("switch", { name: "Show settled lines" });
-  await filter.click();
-  await expect(monthRow).toHaveCount(0);
-  await filter.click();
 
   // Deleting it — the one confirmed action — gives the balance back.
   await monthRow.getByRole("button", { name: "Delete" }).click();

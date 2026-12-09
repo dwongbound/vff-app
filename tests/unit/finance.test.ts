@@ -131,41 +131,35 @@ describe("totals", () => {
     });
   });
 
-  // Paying is not voiding, and the difference is what these two assert: a
-  // voided line never happened, a paid one happened and has been settled.
-  it("counts a paid line toward what's settled, not out of the month", () => {
-    const settled = totals([
-      { amountCents: 25_000, voided: false, paidAt: "2026-08-09T00:00:00.000Z" },
-      { amountCents: 13_500, voided: false, paidAt: null },
+  // A payment is its own line (Dylan, 2026-12-09): it doesn't change what
+  // the month cost, only what's left of it.
+  it("counts a payment toward what's paid, not what the month cost", () => {
+    const month = totals([
+      { amountCents: 25_000, voided: false },
+      { amountCents: 13_500, voided: false },
+      { amountCents: -25_000, voided: false, kind: "PAYMENT" },
     ]);
-    // The month still cost what it cost…
-    expect(settled.chargedCents).toBe(38_500);
-    expect(settled.balanceCents).toBe(38_500);
-    // …and only one of the two lines is still owed.
-    expect(settled.paidCents).toBe(25_000);
-    expect(settled.outstandingCents).toBe(13_500);
+    expect(month.chargedCents).toBe(38_500);
+    expect(month.creditedCents).toBe(0);
+    expect(month.balanceCents).toBe(38_500);
+    expect(month.paidCents).toBe(25_000);
+    expect(month.outstandingCents).toBe(13_500);
   });
 
-  it("nets a settled credit the same way the balance does", () => {
-    // A member paid their dues and took the fuel credit off it in one go: the
-    // pair nets to what actually changed hands.
-    const netted = totals([
-      { amountCents: 25_000, voided: false, paidAt: "2026-08-09T00:00:00.000Z" },
-      { amountCents: -7_000, voided: false, paidAt: "2026-08-09T00:00:00.000Z" },
+  it("reads a payout to the member as negative paid", () => {
+    const month = totals([
+      { amountCents: -7_000, voided: false },
+      { amountCents: 7_000, voided: false, kind: "PAYMENT" },
     ]);
-    expect(netted.balanceCents).toBe(18_000);
-    expect(netted.paidCents).toBe(18_000);
-    expect(netted.outstandingCents).toBe(0);
+    expect(month.creditedCents).toBe(7_000);
+    expect(month.paidCents).toBe(-7_000);
+    expect(month.outstandingCents).toBe(0);
   });
 
-  it("ignores a paid flag on a voided line", () => {
-    // Nothing was owed, so nothing can have been settled.
-    const voided = totals([
-      { amountCents: 25_000, voided: true, paidAt: "2026-08-09T00:00:00.000Z" },
-    ]);
-    expect(voided.balanceCents).toBe(0);
-    expect(voided.paidCents).toBe(0);
-    expect(voided.outstandingCents).toBe(0);
+  it("skips a voided payment", () => {
+    const month = totals([{ amountCents: -25_000, voided: true, kind: "PAYMENT" }]);
+    expect(month.paidCents).toBe(0);
+    expect(month.outstandingCents).toBe(0);
   });
 });
 
@@ -420,49 +414,34 @@ describe("the all-months ledger", () => {
     expect(periodsBetween("2026-01", "2026-02")).toEqual([]);
   });
 
-  it("counts a line toward what's owed only while it stands unsettled", () => {
+  it("adds every standing line, payments included, to the running balance", () => {
     expect(outstandingContribution({ amountCents: 2500, voided: false })).toBe(2500);
     expect(outstandingContribution({ amountCents: -900, voided: false })).toBe(-900);
-    expect(
-      outstandingContribution({ amountCents: 2500, voided: false, paidAt: "2026-08-02" })
-    ).toBe(0);
+    expect(outstandingContribution({ amountCents: -2500, voided: false, kind: "PAYMENT" })).toBe(-2500);
     expect(outstandingContribution({ amountCents: 2500, voided: true })).toBe(0);
   });
 
-  it("counts a line toward the club's worth only once it's paid", () => {
+  it("counts only payments toward the club's worth", () => {
     expect(paidContribution({ amountCents: 2500, voided: false })).toBe(0);
-    expect(
-      paidContribution({ amountCents: 2500, voided: false, paidAt: "2026-08-02" })
-    ).toBe(2500);
-    // A paid credit is money that left the club.
-    expect(
-      paidContribution({ amountCents: -900, voided: false, paidAt: "2026-08-02" })
-    ).toBe(-900);
-    expect(
-      paidContribution({ amountCents: 2500, voided: true, paidAt: "2026-08-02" })
-    ).toBe(0);
-    // Every standing line is in exactly one half.
-    for (const line of [
-      { amountCents: 700, voided: false },
-      { amountCents: 700, voided: false, paidAt: "2026-08-02" },
-    ]) {
-      expect(paidContribution(line) + outstandingContribution(line)).toBe(700);
-    }
+    // Paid in: the club has it.
+    expect(paidContribution({ amountCents: -2500, voided: false, kind: "PAYMENT" })).toBe(2500);
+    // Paid out: it left the club.
+    expect(paidContribution({ amountCents: 900, voided: false, kind: "PAYMENT" })).toBe(-900);
+    expect(paidContribution({ amountCents: -2500, voided: true, kind: "PAYMENT" })).toBe(0);
   });
 
   it("counts a club line (no member) toward the balance at once, never as owed", () => {
     const club = { member: null, amountCents: -120_000, voided: false };
     expect(balanceContribution(club)).toBe(-120_000);
     expect(owedContribution(club)).toBe(0);
-    // Its paid flag means nothing — there is nobody to have paid.
-    expect(balanceContribution({ ...club, paidAt: "2026-10-01" })).toBe(-120_000);
     expect(balanceContribution({ ...club, voided: true })).toBe(0);
 
     const member = { member: { id: "m" }, amountCents: 5000, voided: false };
     expect(balanceContribution(member)).toBe(0);
     expect(owedContribution(member)).toBe(5000);
-    expect(balanceContribution({ ...member, paidAt: "2026-10-01" })).toBe(5000);
-    expect(owedContribution({ ...member, paidAt: "2026-10-01" })).toBe(0);
+    const payment = { ...member, amountCents: -5000, kind: "PAYMENT" };
+    expect(balanceContribution(payment)).toBe(5000);
+    expect(owedContribution(payment)).toBe(-5000);
     // The db shape (memberId) reads the same way.
     expect(balanceContribution({ memberId: null, amountCents: 700, voided: false })).toBe(700);
   });

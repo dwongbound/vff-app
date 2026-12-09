@@ -7,6 +7,7 @@
 // squawk and the maintenance sheet (all open to members), the club's bookings
 // (the calendar every member reads), THEIR OWN flight log and THEIR OWN money.
 // Never another member's statement, paperwork or log.
+import { currentPeriod, shiftPeriod } from "./finance";
 import { prisma } from "./prisma";
 import { can } from "./positions";
 import { CLUB_TIME_ZONE } from "./constants";
@@ -150,9 +151,12 @@ async function readFlying(user: KeyUser, now: Date) {
 async function readMoney(user: KeyUser) {
   // An instructor-only account has no statement — the same 403 Finances gives.
   if (!can(user, "finance:read-own")) return null;
-  const unpaid = await prisma.charge.findMany({
-    where: { memberId: user.id, deletedAt: null, voided: false, paidAt: null },
-    select: { kind: true, amountCents: true, description: true, incurredOn: true },
+  // Balances run (Dylan, 2026-12-09): the figure is every standing line,
+  // payments included; the lines listed are this month's and last month's.
+  const lines = await prisma.charge.findMany({
+    where: { memberId: user.id, deletedAt: null, voided: false },
+    select: { kind: true, amountCents: true, description: true, incurredOn: true, period: true },
   });
-  return agentMoney(unpaid);
+  const recent = shiftPeriod(currentPeriod(), -1);
+  return agentMoney(lines, (c) => c.period >= recent);
 }

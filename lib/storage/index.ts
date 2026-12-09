@@ -108,7 +108,7 @@ export function getStorage(): StorageDriver {
  * photos be deleted with one prefix listing if it ever comes to that.
  */
 export function photoKey(
-  subject: "flights" | "squawks" | "checkouts",
+  subject: "flights" | "squawks" | "checkouts" | "charges",
   subjectId: string,
   contentType: string
 ): string {

@@ -238,12 +238,18 @@ export interface AgentChargeRow {
 }
 
 /**
- * What the member owes the club right now, across every month: the same rule
- * as the Finances page's headline (standing, unpaid, not deleted — the caller
- * selects those rows). Positive = they owe; negative = the club owes them.
+ * What the member owes the club right now: their RUNNING balance, every
+ * standing line with payments included (the caller selects standing rows) —
+ * the Finances page's headline. Positive = they owe; negative = the club owes
+ * them. `listed` picks the lines shown under it (recent ones); the field keeps
+ * its old name, `unpaidLines`, so existing clients still read it.
  */
-export function agentMoney(unpaid: AgentChargeRow[]) {
-  const total = unpaid.reduce((sum, c) => sum + c.amountCents, 0);
+export function agentMoney<T extends AgentChargeRow>(
+  lines: T[],
+  listed: (line: T) => boolean = () => true
+) {
+  const total = lines.reduce((sum, c) => sum + c.amountCents, 0);
+  const unpaid = lines.filter(listed);
   return {
     outstandingDollars: dollars(total),
     meaning:
