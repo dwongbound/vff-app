@@ -1877,7 +1877,7 @@ function RulesModal({
   // billing somebody instead of paying them.
   const [payback, setPayback] = useState(false);
   // The third direction: the CLUB pays — the aircraft lease, the engine
-  // reserve. Bills nobody; booked on the club's books once each month is over.
+  // reserve. Bills nobody; booked on the club's books on each month's last day.
   const [clubCost, setClubCost] = useState(false);
   // A club cost is flat per month ("") or per tach hour on an airplane (its id).
   const [perTachOn, setPerTachOn] = useState("");
@@ -2150,7 +2150,7 @@ function RulesModal({
 
             <p className="text-xs text-gray-500 dark:text-gray-400">
               {clubCost
-                ? "A cost the club pays out of its own account — the aircraft lease, the engine reserve. It bills nobody: once each month is over, one line goes on the club's books (per tach hour: that month's filed tach hours × the rate)."
+                ? "A cost the club pays out of its own account — the aircraft lease, the engine reserve. It bills nobody: on the last day of each month, one line goes on the club's books (per tach hour: that month's filed tach hours × the rate)."
                 : payback
                 ? "A monthly payback credits one member's statement, starting this month — the club paying somebody to run the website, mow the tiedown or keep the books. Stopping it later leaves the months it already paid alone."
                 : "A monthly charge bills every member, starting this month — or one member, if you name them below."}
