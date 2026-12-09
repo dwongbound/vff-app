@@ -70,66 +70,19 @@ test("files a flight from four numbers, and counts the airports as landings", as
   expect(flight.filedAt).not.toBeNull();
 });
 
-// The whole point of allowing this: a member who never got the shutdown
-// reading should still be able to record that the flight happened, because a
-// row with a gap is a better record than no row. It bills nothing until the
-// number arrives, and the log has to make it findable so it does.
-test("files an incomplete entry with no tach end, and the log flags it", async ({
-  page,
-}) => {
+// Tach start, tach end and oil are required (Dylan, 2026-12-09): a missing
+// one is said in the error line, and nothing is filed.
+test("refuses to file without a tach end, and oil opens at 0", async ({ page }) => {
   const main = page.getByRole("main");
-
-  // The button is never disabled by a missing reading, and it always says
-  // "File" — the missing reading is explained in a confirmation instead, the
-  // same bargain the checkout pages' Complete button strikes.
-  // Same wait: the incomplete case still needs the START prefill to have
-  // landed, or the entry files with both meters missing and the badge below
-  // reads "Needs tach start & tach end".
-  await expect(main.getByLabel("Tach start", { exact: true })).not.toHaveValue("");
-  const file = main.getByRole("button", { name: "File", exact: true });
-  await expect(file).toBeEnabled();
+  await expect(main.getByLabel("Oil added", { exact: true })).toHaveValue("0");
   await main.getByLabel("Landed at", { exact: true }).fill("KTOA");
-
-  // It asks first, and says what the gap means and how to close it.
-  await file.click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText("File without a tach end?")).toBeVisible();
-  await expect(dialog.getByText(/Needs tach end/)).toBeVisible();
-  await expect(dialog.getByText(/open the entry in the Flight log/)).toBeVisible();
-  // "Keep editing" changes nothing.
-  await dialog.getByRole("button", { name: "Keep editing" }).click();
-  await expect(dialog).toBeHidden();
-  await file.click();
-
-  // Read the id off the POST rather than off "the newest flight": several
-  // specs file on the same day against one database, and `?limit=1` hands
-  // back whichever the list happens to sort first — which is how this
-  // assertion first passed against another test's flight.
-  const [posted] = await Promise.all([
-    page.waitForResponse(
-      (r) => r.url().endsWith("/api/flights") && r.request().method() === "POST"
-    ),
-    dialog.getByRole("button", { name: "File anyway" }).click(),
-  ]);
-  const flight = (await posted.json()) as {
-    id: string;
-    tachEnd: number | null;
-    filedAt: string | null;
-  };
-
-  // The confirmation, specifically — "marked incomplete" alone also matches
-  // the hint beside the button, which is on screen before anything is filed.
-  await expect(main.getByText(/^Filed on .* with no tach end/)).toBeVisible();
-  // FILED with a gap — not left open. An entry stuck open would say the
-  // airplane never came back.
-  expect(flight.tachEnd).toBeNull();
-  expect(flight.filedAt).not.toBeNull();
-
-  // And it is findable: an entry nobody can see is one nobody fixes.
-  await page.goto("/log");
-  await expect(
-    page.getByRole("main").getByText("Needs tach end").first()
-  ).toBeVisible();
+  let posted = false;
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/flights") && r.method() === "POST") posted = true;
+  });
+  await main.getByRole("button", { name: "File", exact: true }).click();
+  await expect(main.getByText("Enter the tach start and end.")).toBeVisible();
+  expect(posted).toBe(false);
 });
 
 // A missing number is filed; a WRONG one is refused. Tach end below tach start
@@ -162,7 +115,7 @@ test("the card toggle is visible up front and decides the reimbursement", async 
   page,
 }) => {
   const main = page.getByRole("main");
-  await main.getByRole("button", { name: /Fuel & oil/ }).click();
+  await main.getByRole("button", { name: /^Fuel/ }).click();
 
   const toggle = main.getByRole("switch", { name: /club's card/i });
   await expect(toggle).toBeVisible();
@@ -180,14 +133,13 @@ test("the card toggle is visible up front and decides the reimbursement", async 
 
   await expect(main.getByLabel("Tach start", { exact: true })).not.toHaveValue("");
   await main.getByLabel("Landed at", { exact: true }).fill("KTOA");
-  // No tach end is typed here, so File asks first — this test is about the
-  // card toggle, so it answers "File anyway".
-  await main.getByRole("button", { name: "File", exact: true }).click();
+  const start = Number(await main.getByLabel("Tach start", { exact: true }).inputValue());
+  await main.getByLabel("Tach end", { exact: true }).fill((start + 0.5).toFixed(2));
   const [posted] = await Promise.all([
     page.waitForResponse(
       (r) => r.url().endsWith("/api/flights") && r.request().method() === "POST"
     ),
-    page.getByRole("dialog").getByRole("button", { name: "File anyway" }).click(),
+    main.getByRole("button", { name: "File", exact: true }).click(),
   ]);
   const flight = (await posted.json()) as {
     fuelCostCents: number | null;
