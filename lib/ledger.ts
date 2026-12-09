@@ -13,6 +13,7 @@
 import {
   chargesForFlight,
   clubRuleLine,
+  currentPeriod,
   isBillablePeriod,
   periodEnd,
   periodOf,
@@ -20,6 +21,7 @@ import {
   membersBilledBy,
   recurringKind,
   servicingCredit,
+  shiftPeriod,
   type BillableServicing,
   type Period,
   type RecurringRule,
@@ -257,8 +259,10 @@ export async function ensureRecurringChargesFor(periods: Period[]) {
  *
  * Idempotent through `clubRuleKey` ("<ruleId>:<period>", unique): once a
  * month's line exists — or has been deleted, which tombstones it — it is never
- * written again, so a flight filed late for an already-booked month does not
- * restate it; the officer corrects that line with its pencil.
+ * written again. The one exception is a per-tach line for this month or last,
+ * which follows the hours filed (a flight on the last day, filed after the
+ * line booked); a flight filed later than that does not restate it, and the
+ * officer corrects that line with its pencil.
  */
 async function ensureClubRuleLines(rules: RecurringRule[], periods: Period[]) {
   if (rules.length === 0 || periods.length === 0) return;
@@ -308,6 +312,23 @@ async function ensureClubRuleLines(rules: RecurringRule[], periods: Period[]) {
   }
   if (rows.length === 0) return;
   await prisma.charge.createMany({ data: rows, skipDuplicates: true });
+
+  // A per-tach line is booked on the month's last day, often before that
+  // day's flying is filed. So for the month just booked and the one before
+  // it, bring the line up to the hours now on file; older months stay put.
+  const fresh = new Set([currentPeriod(), shiftPeriod(currentPeriod(), -1)]);
+  const restate = rows.filter((r) => fresh.has(r.period) && r.description.includes(" tach hr @ "));
+  for (const r of restate) {
+    await prisma.charge.updateMany({
+      where: {
+        clubRuleKey: r.clubRuleKey,
+        voided: false,
+        deletedAt: null,
+        amountCents: { not: r.amountCents },
+      },
+      data: { amountCents: r.amountCents, description: r.description },
+    });
+  }
 }
 
 /**

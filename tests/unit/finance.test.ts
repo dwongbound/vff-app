@@ -566,7 +566,15 @@ describe("club rules", () => {
 
   it("books nothing for the month still running, or before it started", () => {
     expect(clubRuleLine(lease, "2026-12", 0, dec9)).toBeNull();
+    expect(clubRuleLine(lease, "2026-12", 0, new Date(2026, 11, 30, 23, 59))).toBeNull();
     expect(clubRuleLine(lease, "2026-09", 0, dec9)).toBeNull();
+  });
+
+  it("books ON the month's last day, from its first minute", () => {
+    const line = clubRuleLine(lease, "2026-12", 0, new Date(2026, 11, 31, 0, 1));
+    expect(line?.amountCents).toBe(-140_000);
+    expect(line?.incurredOn.getDate()).toBe(31);
+    expect(clubRuleLine(lease, "2027-02", 0, new Date(2027, 1, 28, 8))).not.toBeNull();
   });
 
   it("prices the engine reserve off the month's tach hours", () => {
