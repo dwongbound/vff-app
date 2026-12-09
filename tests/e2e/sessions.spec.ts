@@ -162,7 +162,9 @@ test("the preflight opens the log entry and the post-flight form finishes it", a
   await openMeters(page);
   const filedStart = await postflightTachStart(page);
   expect(Number(filedStart)).toBeGreaterThanOrEqual(aircraft.lastTach ?? 0);
-  await expect(page.getByText(/from the last filed flight/)).toBeVisible();
+  // .first(): the Hobbs box carries the same kind of hint once any filed
+  // flight has a Hobbs reading.
+  await expect(page.getByText(/from the last filed flight/).first()).toBeVisible();
 
   // 1.4 rather than a rounder figure on purpose: `photos.spec.ts` finds its own
   // freshly filed entry by looking for a row reading 1.2, and a second 1.2-hour
