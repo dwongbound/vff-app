@@ -46,6 +46,9 @@ import Modal from "@/components/common/Modal";
 import Select from "@/components/common/Select";
 import SpreadsheetIcon from "@/components/common/SpreadsheetIcon";
 import Toggle from "@/components/common/Toggle";
+import PhotoUploader from "@/components/PhotoUploader";
+import { NoImageSupport, usePhotoSupport } from "@/components/PhotoSupportProvider";
+import { uploadChargeFiles } from "@/lib/chargeUploads";
 import AddMoneyModal from "@/components/finances/AddMoneyModal";
 import ExportFinancesModal from "@/components/finances/ExportFinancesModal";
 import SendInvoicesModal from "@/components/finances/SendInvoicesModal";
@@ -101,6 +104,9 @@ const KIND_TONES: Record<ChargeKind, "gray" | "indigo" | "green" | "amber"> = {
   // The club's own standing cost (lease, engine reserve) — plain, like the
   // other derived lines; nobody has anything to do about it.
   CLUB_RECURRING: "gray",
+  // Money that MOVED between a member and the club — what brings a balance
+  // down (or, paid out, settles what the club owed them).
+  PAYMENT: "green",
 };
 
 type View = "mine" | "month";
@@ -114,12 +120,12 @@ const VIEW_LABELS: Record<View, string> = {
 const PAGE_MONTHS = 3;
 
 /**
- * What a line's buttons do. Paid and Void (and their undos) happen on the
- * spot — the row turning green or being struck through IS the confirmation,
- * and the undo is right there on the same row. Delete is the one that asks,
- * because it's the one you can't take back.
+ * What a line's buttons do. Void (and its undo) happens on the spot — the row
+ * being struck through IS the confirmation, and Restore is right there on the
+ * same row. Delete is the one that asks, because it's the one you can't take
+ * back. There is no "Paid": a payment is its own line (Dylan, 2026-12-09).
  */
-type LineAction = "paid" | "unpaid" | "void" | "restore" | "edit" | "delete";
+type LineAction = "void" | "restore" | "edit" | "delete";
 
 interface Ledger {
   /** Which scope these months were read for — Mine, or the whole club. */
@@ -176,10 +182,6 @@ export default function FinancesPage() {
   const generation = useRef(0);
   const loadingMoreRef = useRef(false);
 
-  // Every view opens on ALL; "Unpaid" narrows any of them to the
-  // lines still to settle (and drops months with none).
-  const [showSettled, setShowSettled] = useState(true);
-
   const [addFor, setAddFor] = useState<Period | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -192,7 +194,7 @@ export default function FinancesPage() {
   // The line the pencil opened, for correcting its amount, wording or dates.
   const [editing, setEditing] = useState<ApiCharge | null>(null);
   // Lines with a write in flight: their buttons lock until it lands, so a
-  // double tap can't send Paid twice or race a Paid against its own undo.
+  // double tap can't send Void twice or race a Void against its own undo.
   const [inFlight, setInFlight] = useState<ReadonlySet<string>>(new Set());
   // A refused on-the-spot change. The row has already been put back; this
   // says why, in a toast rather than at the top of a page scrolled far away.
@@ -412,14 +414,6 @@ export default function FinancesPage() {
   /** The line as it will stand once `action` lands — drawn before it does. */
   function predicted(charge: ApiCharge, action: Exclude<LineAction, "delete" | "edit">): ApiCharge {
     switch (action) {
-      case "paid":
-        return {
-          ...charge,
-          paidAt: new Date().toISOString(),
-          paidBy: me ? { id: me.id, name: me.name, email: me.email } : null,
-        };
-      case "unpaid":
-        return { ...charge, paidAt: null, paidBy: null };
       case "void":
         return { ...charge, voided: true };
       case "restore":
@@ -428,7 +422,7 @@ export default function FinancesPage() {
   }
 
   /**
-   * Paid / Unpay / Void / Restore: no dialog. The row changes the moment it's
+   * Void / Restore: no dialog. The row changes the moment it's
    * tapped (the change IS the feedback), the server is told, and its copy of
    * the line replaces the guess — or, if it refuses, the row goes back to how
    * it was and a toast says why.
@@ -450,9 +444,7 @@ export default function FinancesPage() {
     const result = await sendJson<ApiCharge>(
       `/api/finances/charges/${charge.id}`,
       "PATCH",
-      action === "paid" || action === "unpaid"
-        ? { paid: action === "paid" }
-        : { voided: action === "void" }
+      { voided: action === "void" }
     );
     lock([charge.id], false);
     if (!result.ok || !result.data) {
@@ -461,27 +453,6 @@ export default function FinancesPage() {
       return;
     }
     applyChange(guess, result.data);
-  }
-
-  /** "Mark all paid" on a month — on the spot too, every line at once. */
-  async function settleMonth(lines: ApiCharge[]) {
-    const ids = lines.map((c) => c.id);
-    if (ids.some((id) => inFlight.has(id))) return;
-    const guesses = lines.map((c) => predicted(c, "paid"));
-    lock(ids, true);
-    lines.forEach((c, i) => applyChange(c, guesses[i]));
-    const result = await sendJson<ApiCharge[]>("/api/finances/charges/paid", "POST", { ids });
-    lock(ids, false);
-    if (!result.ok || !Array.isArray(result.data)) {
-      lines.forEach((c, i) => applyChange(guesses[i], c));
-      setToast(result.error ?? "Couldn't mark that month paid — nothing was changed.");
-      return;
-    }
-    const guessById = new Map(guesses.map((g) => [g.id, g]));
-    for (const after of result.data) {
-      const guess = guessById.get(after.id);
-      if (guess) applyChange(guess, after);
-    }
   }
 
   async function confirmDelete() {
@@ -575,16 +546,7 @@ export default function FinancesPage() {
               ))}
             </div>
           )}
-          <div className="flex items-center justify-end gap-3">
-            {wide && exportButton}
-            <Toggle
-              label="Show settled lines"
-              checked={showSettled}
-              onChange={setShowSettled}
-              offLabel="Unpaid"
-              onLabel="All"
-            />
-          </div>
+          {wide && <div className="flex items-center justify-end gap-3">{exportButton}</div>}
         </div>
       </header>
 
@@ -652,11 +614,9 @@ export default function FinancesPage() {
           <MonthList
               view={current.club ? view : "mine"}
               months={months}
-              showSettled={showSettled}
               canManage={canManage}
               inFlight={inFlight}
               onAction={act}
-              onSettle={settleMonth}
               onAdd={(period) => setAddFor(period)}
               finished={current.nextBefore === null}
             />
@@ -804,10 +764,6 @@ function ErrorLine({ message }: { message: string }) {
   );
 }
 
-function sumOf(charges: ApiCharge[]): number {
-  return charges.reduce((sum, c) => sum + c.amountCents, 0);
-}
-
 /** The chip's name for a filtered member — they're always in the summary. */
 function filterName(
   members: { member: ApiUserSummary }[],
@@ -899,7 +855,7 @@ function BalanceSummary({
           </p>
         </div>
         <p className="text-xs text-gray-500 dark:text-gray-400">
-          All months, unpaid only
+          Every charge, less every payment
         </p>
       </Card>
     );
@@ -913,9 +869,9 @@ function BalanceSummary({
   const owing = [...members].sort(
     (a, b) => b.outstandingCents - a.outstandingCents || a.member.name.localeCompare(b.member.name)
   );
-  // The balance is money that has MOVED: a paid member charge adds, a paid
-  // credit subtracts, a club line (no member) counts at once, and an unpaid
-  // member line changes nothing until it's met. What members still owe, or
+  // The balance is money that has MOVED: a member's payment in adds, a payout
+  // subtracts, a club line (no member) counts at once, and a member charge
+  // changes nothing until a payment meets it. What members still owe, or
   // are owed, is the bracketed figure beside it — positive = money the club
   // is still missing, negative = money it still owes out.
   const unsettled = owedToClubCents - owedByClubCents;
@@ -933,7 +889,7 @@ function BalanceSummary({
           label="Club balance"
           cents={paidCents}
           aside={unsettledNote(unsettled)}
-          hint="paid only"
+          hint="money in hand"
           strong
           action={
             onChangeBalance && (
@@ -1074,45 +1030,30 @@ function Figure({
 function MonthList({
   view,
   months,
-  showSettled,
   canManage,
   inFlight,
   onAction,
-  onSettle,
   onAdd,
   finished,
 }: {
   view: View;
   months: ApiLedgerMonth[];
-  /** Everything (true) or only what's still to settle (false) — every view. */
-  showSettled: boolean;
   canManage: boolean;
   inFlight: ReadonlySet<string>;
   onAction: (action: LineAction, charge: ApiCharge) => void;
-  onSettle: (lines: ApiCharge[]) => void;
   onAdd: (period: Period) => void;
   finished: boolean;
 }) {
   const header = (m: ApiLedgerMonth) => {
-    const open = m.charges.filter((c) => owedContribution(c) !== 0);
-    const busy = open.some((c) => inFlight.has(c.id));
+    const { owedCents, paymentsCents } = monthFigures(m.charges);
     return (
       <MonthHeader
         period={m.period}
-        figure={sumOf(open)}
+        figure={owedCents}
+        payments={paymentsCents}
         actions={
           canManage ? (
             <>
-              {open.length > 0 && (
-                <Button
-                  size="sm"
-                  variant="success"
-                  disabled={busy}
-                  onClick={() => onSettle(open)}
-                >
-                  Mark all paid
-                </Button>
-              )}
               {view === "month" && (
                 <Button
                   size="sm"
@@ -1133,24 +1074,17 @@ function MonthList({
 
   const lineProps = { canManage, inFlight, onAction };
 
-  // What each month shows under the filter. "Unpaid" drops settled lines
-  // AND the months left with none — a run of "nothing outstanding" headers is
-  // noise. "All" keeps every month in Me (an empty month is an
-  // answer: nothing was billed), while Club still skips months with no lines.
+  // Me keeps every month (an empty month is an answer: nothing was billed);
+  // Club skips months with no lines.
   const shown = months
-    .map((m) => ({
-      ...m,
-      lines: showSettled
-        ? m.charges
-        : m.charges.filter((c) => owedContribution(c) !== 0),
-    }))
-    .filter((m) => m.lines.length > 0 || (showSettled && view !== "month"));
+    .map((m) => ({ ...m, lines: m.charges }))
+    .filter((m) => m.lines.length > 0 || view !== "month");
 
   if (shown.length === 0 && finished) {
     return (
       <Card>
         <p className="text-sm text-gray-500 dark:text-gray-400">
-          {showSettled ? "No charges yet." : "Nothing unpaid."}
+          No charges yet.
         </p>
       </Card>
     );
@@ -1208,10 +1142,14 @@ function MonthList({
 function MonthHeader({
   period,
   figure,
+  payments,
   actions,
 }: {
   period: Period;
+  /** What the month's charges come to (credits taken off), payments aside. */
   figure: number;
+  /** What was paid in that month, net of payouts — shown only when nonzero. */
+  payments: number;
   actions?: ReactNode;
 }) {
   return (
@@ -1226,7 +1164,16 @@ function MonthHeader({
           <span className={`tabular font-semibold ${figureTone(figure)}`}>
             {formatMoney(figure)}
           </span>{" "}
-          unpaid
+          {figure < 0 ? "owed back" : "owed"}
+          {payments !== 0 && (
+            <>
+              {" · "}
+              <span className="tabular font-semibold text-green-600 dark:text-green-400">
+                {formatMoney(Math.abs(payments))}
+              </span>{" "}
+              {payments > 0 ? "paid" : "paid out"}
+            </>
+          )}
         </p>
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
@@ -1251,29 +1198,34 @@ interface LineProps {
  * on a phone, where the same five columns plus three buttons had nowhere to
  * go but sideways.
  *
- * A line's STATE is drawn on the whole row, because with no dialog the row is
- * the confirmation: PAID turns it green and VOIDED strikes it through, and in
- * both the row's other action greys out — the one live button left is the
- * undo (Unpay / Restore), plus the trash can.
+ * A VOIDED line is struck through on the whole row, because with no dialog
+ * the row is the confirmation; Restore is the undo, beside the trash can.
  */
 function ChargeLines(props: LineProps) {
   const wide = useIsWide();
   return wide ? <ChargeTable {...props} /> : <ChargeList {...props} />;
 }
 
-/**
- * Settled by a member paying it. Never true of a club line (no member) —
- * whatever its stored flag says, there is nobody whose paying it would be.
- */
-function isPaid(charge: ApiCharge): boolean {
-  return !isClubLine(charge) && Boolean(charge.paidAt);
+/** A line's state, as the `data-state` the rows carry (and e2e reads). */
+function lineState(charge: ApiCharge): "voided" | "open" {
+  if (charge.voided) return "voided";
+  return "open";
 }
 
-/** A line's state, as the `data-state` the rows carry (and e2e reads). */
-function lineState(charge: ApiCharge): "voided" | "paid" | "open" {
-  if (charge.voided) return "voided";
-  if (isPaid(charge)) return "paid";
-  return "open";
+/**
+ * A month header's two figures, member lines only (a club line is nobody's
+ * debt): what the month's charges come to, credits taken off, and what was
+ * PAID that month (payments in less payouts, as a positive "paid in").
+ */
+function monthFigures(lines: ApiCharge[]): { owedCents: number; paymentsCents: number } {
+  let owedCents = 0;
+  let paymentsCents = 0;
+  for (const c of lines) {
+    if (c.voided || isClubLine(c)) continue;
+    if (c.kind === "PAYMENT") paymentsCents -= c.amountCents;
+    else owedCents += c.amountCents;
+  }
+  return { owedCents, paymentsCents };
 }
 
 /** The bracket beside the club balance: what members still owe, or are owed. */
@@ -1290,17 +1242,15 @@ function figureTone(cents: number): string {
   return "";
 }
 
-/** The row's look for its state — green when paid, struck through when voided. */
+/** The row's look for its state — faded when voided. */
 function rowTone(charge: ApiCharge): string {
   if (charge.voided) return "opacity-60";
-  if (isPaid(charge)) return "bg-green-50 dark:bg-green-900/20";
   return "";
 }
 
-/** Text in a settled row: struck through when voided, quietened when paid. */
+/** Text in a voided row: struck through. */
 function textTone(charge: ApiCharge): string {
   if (charge.voided) return "text-gray-400 line-through dark:text-gray-500";
-  if (isPaid(charge)) return "text-gray-500 dark:text-gray-400";
   return "";
 }
 
@@ -1313,9 +1263,9 @@ function ChargeTable({
   onAction,
 }: LineProps) {
   return (
-    // Bleeds to the card's edges (-mx-4, the Card's own padding) so a paid
-    // row's green runs the full width of the card; the first and last cells
-    // put the padding back inside the row.
+    // Bleeds to the card's edges (-mx-4, the Card's own padding) so the row
+    // dividers run the full width of the card; the first and last cells put
+    // the padding back inside the row.
     <div className="-mx-4 overflow-x-auto">
       <table className="w-full border-collapse text-sm">
         <caption className="sr-only">{caption}</caption>
@@ -1465,43 +1415,65 @@ function MemberName({ charge }: { charge: ApiCharge }) {
   );
 }
 
-/** "voided" / "✓ paid 3 Aug" beside a line — paid and voided are not the same claim. */
+/**
+ * Beside a line: "voided", a paperclip count when it has attachments, and on
+ * a CLUB line the day the club paid it out (a record, from the pencil).
+ */
 function LineState({ charge }: { charge: ApiCharge }) {
+  // One paperclip per attachment, each opening it — the reader's way in; an
+  // officer adds and removes them from the pencil.
+  const clip =
+    charge.photos.length > 0 ? (
+      <span className="ml-2 inline-flex items-center gap-1 align-middle text-xs">
+        {charge.photos.map((p, i) => (
+          <a
+            key={p.id}
+            href={`/api/photos/${p.id}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Attachment ${i + 1}`}
+            title={p.caption ?? `Attachment ${i + 1}`}
+            className="no-underline hover:opacity-70"
+          >
+            📎
+          </a>
+        ))}
+      </span>
+    ) : null;
   if (charge.voided) {
     return (
-      <span className="ml-2 inline-block align-middle text-xs uppercase tracking-wide text-gray-400">
-        voided
-      </span>
+      <>
+        <span className="ml-2 inline-block align-middle text-xs uppercase tracking-wide text-gray-400">
+          voided
+        </span>
+        {clip}
+      </>
     );
   }
-  // A club line has no paid STATE, but may carry the day the club paid out.
-  if (!charge.paidAt) return null;
+  if (!isClubLine(charge) || !charge.paidAt) return clip;
   return (
-    <span
-      className="ml-2 inline-block align-middle text-xs font-medium text-green-700 dark:text-green-400"
-      title={charge.paidBy ? `Marked paid by ${charge.paidBy.name}` : undefined}
-    >
-      ✓ paid {formatDay(new Date(charge.paidAt))}
-    </span>
+    <>
+      <span
+        className="ml-2 inline-block align-middle text-xs text-gray-500 dark:text-gray-400"
+        title={charge.paidBy ? `Recorded by ${charge.paidBy.name}` : undefined}
+      >
+        paid {formatDay(new Date(charge.paidAt))}
+      </span>
+      {clip}
+    </>
   );
 }
 
 function amountTone(charge: ApiCharge): string {
   if (charge.voided) return "text-gray-400 line-through dark:text-gray-500";
-  if (isPaid(charge)) return "text-gray-500 dark:text-gray-400";
   return charge.amountCents < 0 ? "text-green-600 dark:text-green-400" : "";
 }
 
 /**
- * Paid · Void · 🗑, on every line.
- *
- *   open    — Paid (green) and Void (grey) both live.
- *   paid    — Unpay is the undo; Void is greyed out (settle it OR unwind it,
- *             not both — unpay first if it should never have stood).
- *   voided  — Restore is the undo; Paid is greyed out.
- *
- * The pencil opens Edit (amount, wording, date, paid date). Only the trash
- * can asks first — it's the one action with no undo.
+ * Void · ✎ · 🗑, on every line. Void's undo is Restore on the same spot. The
+ * pencil opens Edit (amount, wording, date, attachments, and on a club line
+ * the day it was paid out). Only the trash can asks first — it's the one
+ * action with no undo.
  */
 function LineActions({
   charge,
@@ -1512,35 +1484,9 @@ function LineActions({
   busy: boolean;
   onAction: (action: LineAction, charge: ApiCharge) => void;
 }) {
-  const paid = isPaid(charge);
   const voided = charge.voided;
-  // A club line (no member) is the club's own money — nobody to pay it, so
-  // no Paid/Unpay at all: it counts the moment it exists, unless voided.
-  const club = isClubLine(charge);
-
-  let settle: ReactNode = null;
-  if (!club && paid) {
-    settle = (
-      <Button size="sm" variant="ghost" disabled={busy} onClick={() => onAction("unpaid", charge)}>
-        Unpay
-      </Button>
-    );
-  } else if (!club) {
-    settle = (
-      <Button
-        size="sm"
-        variant="success"
-        disabled={busy || voided}
-        onClick={() => onAction("paid", charge)}
-      >
-        Paid
-      </Button>
-    );
-  }
-
   return (
     <div className="flex items-center justify-end gap-1.5">
-      {settle}
       {voided ? (
         <Button size="sm" variant="secondary" disabled={busy} onClick={() => onAction("restore", charge)}>
           Restore
@@ -1549,7 +1495,7 @@ function LineActions({
         <Button
           size="sm"
           variant="secondary"
-          disabled={busy || paid}
+          disabled={busy}
           onClick={() => onAction("void", charge)}
         >
           Void
@@ -1595,8 +1541,9 @@ function dateBoxValue(iso: string): string {
 }
 
 /**
- * The pencil: correct a line's amount, wording, date and — once it's paid —
- * the day it was paid. The DIRECTION is a switch rather than a minus sign
+ * The pencil: correct a line's amount, wording and date, add or remove its
+ * attachments, and — on a CLUB line only — record the day the club paid it
+ * out. A member line has no paid date: a payment is its own line. The DIRECTION is a switch rather than a minus sign
  * (a lost "-" would bill somebody instead of crediting them, the same reason
  * the payback rule takes a flag). Changing the date to another month moves
  * the line there; a monthly dues line is held to its own month by the server.
@@ -1611,7 +1558,9 @@ function EditLineModal({
   onClose: () => void;
 }) {
   const club = isClubLine(charge);
-  const paid = isPaid(charge);
+  const { enabled: photosEnabled } = usePhotoSupport();
+  const [photos, setPhotos] = useState(charge.photos);
+  const [files, setFiles] = useState<File[]>([]);
   const [description, setDescription] = useState(charge.description);
   const [amount, setAmount] = useState((Math.abs(charge.amountCents) / 100).toFixed(2));
   const [negative, setNegative] = useState(charge.amountCents < 0);
@@ -1633,22 +1582,49 @@ function EditLineModal({
     if (description.trim() !== charge.description) body.description = description;
     if (signed !== charge.amountCents) body.amountDollars = (signed / 100).toFixed(2);
     if (day !== dateBoxValue(charge.incurredOn)) body.incurredOn = day;
-    // Every line has the box (Dylan, 2026-12-09): on a member line a date
-    // marks it paid and a blank un-pays it; on a club line it's a record.
-    if (paidDay !== (charge.paidAt ? dateBoxValue(charge.paidAt) : "")) body.paidOn = paidDay;
-    if (Object.keys(body).length === 0) {
+    // Club lines only: the day the club paid it out, a record.
+    if (club && paidDay !== (charge.paidAt ? dateBoxValue(charge.paidAt) : "")) body.paidOn = paidDay;
+    const removed = photos.length !== charge.photos.length;
+    if (Object.keys(body).length === 0 && files.length === 0 && !removed) {
       onClose();
       return;
     }
     setError(null);
     setBusy(true);
-    const result = await sendJson<ApiCharge>(`/api/finances/charges/${charge.id}`, "PATCH", body);
+    let after: ApiCharge = { ...charge, photos };
+    if (Object.keys(body).length > 0) {
+      const result = await sendJson<ApiCharge>(`/api/finances/charges/${charge.id}`, "PATCH", body);
+      if (!result.ok || !result.data) {
+        setBusy(false);
+        setError(result.error ?? "Couldn't save that line.");
+        return;
+      }
+      after = { ...result.data, photos };
+    }
+    if (files.length > 0) {
+      const upload = await uploadChargeFiles(charge.id, files);
+      after = { ...after, photos: [...photos, ...upload.uploaded] };
+      if (upload.error) {
+        setBusy(false);
+        setPhotos(after.photos);
+        setFiles([]);
+        setError(upload.error);
+        return;
+      }
+    }
     setBusy(false);
-    if (!result.ok || !result.data) {
-      setError(result.error ?? "Couldn't save that line.");
+    await onSaved(after);
+  }
+
+  /** Take one attachment off the line, on the spot. */
+  async function removePhoto(id: string) {
+    setError(null);
+    const result = await sendJson<unknown>(`/api/photos/${id}`, "DELETE");
+    if (!result.ok) {
+      setError(result.error ?? "Couldn't remove that attachment.");
       return;
     }
-    await onSaved(result.data);
+    setPhotos((current) => current.filter((p) => p.id !== id));
   }
 
   return (
@@ -1685,12 +1661,55 @@ function EditLineModal({
             onChange={(e) => setDay(e.target.value)}
           />
         </div>
-        <Input
-          label="Paid on"
-          type="date"
-          value={paidDay}
-          onChange={(e) => setPaidDay(e.target.value)}
-          hint={paid || club ? undefined : "A date marks it paid."}
+        {club && (
+          <Input
+            label="Paid on"
+            type="date"
+            value={paidDay}
+            onChange={(e) => setPaidDay(e.target.value)}
+          />
+        )}
+        {photos.length > 0 && (
+          <div>
+            <span className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+              Attached
+            </span>
+            {!photosEnabled ? (
+              <NoImageSupport />
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {photos.map((p) => (
+                  <div
+                    key={p.id}
+                    className="relative h-20 w-20 overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700"
+                  >
+                    <a href={`/api/photos/${p.id}`} target="_blank" rel="noopener noreferrer">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- the
+                          bytes come from an authed API route, not a static asset */}
+                      <img
+                        src={`/api/photos/${p.id}`}
+                        alt={p.caption ?? "Attachment"}
+                        className="h-full w-full object-cover"
+                      />
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => removePhoto(p.id)}
+                      aria-label="Remove attachment"
+                      className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-xs text-white"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        <PhotoUploader
+          files={files}
+          onChange={setFiles}
+          label={photos.length > 0 ? "Add more" : "Attachments"}
         />
         {!isHandEntered(charge.kind) && (
           <p className="text-xs text-gray-500 dark:text-gray-400">

@@ -41,26 +41,25 @@ describe("chargeEditData", () => {
     expect(chargeEditData(dues, { incurredOn: "2026-10-15" }, "o1").ok).toBe(true);
   });
 
-  it("sets when a paid line was paid, and who says so", () => {
-    const edit = chargeEditData(memberLine, { paidOn: "2026-10-05" }, "o1");
+  const clubLine = { ...memberLine, memberId: null, paidAt: null };
+
+  it("sets when the club paid a club line, and who says so", () => {
+    const edit = chargeEditData(clubLine, { paidOn: "2026-10-05" }, "o1");
     expect(edit.ok && edit.data).toMatchObject({ paidById: "o1" });
     expect(edit.ok && (edit.data.paidAt as Date).getDate()).toBe(5);
   });
 
-  it("takes a paid date on an unpaid line and on a club line", () => {
-    const unpaid = chargeEditData({ ...memberLine, paidAt: null }, { paidOn: "2026-10-05" }, "o1");
-    expect(unpaid.ok && unpaid.data.paidAt).toBeInstanceOf(Date);
-    const club = chargeEditData({ ...memberLine, memberId: null, paidAt: null }, { paidOn: "2026-10-05" }, "o1");
-    expect(club.ok && club.data.paidAt).toBeInstanceOf(Date);
+  it("refuses a paid date on a member line — payments are their own lines", () => {
+    expect(chargeEditData(memberLine, { paidOn: "2026-10-05" }, "o1").ok).toBe(false);
   });
 
-  it("clears the paid date on a blank box", () => {
-    const edit = chargeEditData(memberLine, { paidOn: "" }, "o1");
+  it("clears a club line's paid date on a blank box", () => {
+    const edit = chargeEditData(clubLine, { paidOn: "" }, "o1");
     expect(edit.ok && edit.data).toMatchObject({ paidAt: null, paidById: null });
   });
 
   it("refuses a paid date in the future", () => {
-    expect(chargeEditData(memberLine, { paidOn: "2099-01-01" }, "o1").ok).toBe(false);
+    expect(chargeEditData(clubLine, { paidOn: "2099-01-01" }, "o1").ok).toBe(false);
   });
 
   it("refuses a zero amount and a blank description", () => {

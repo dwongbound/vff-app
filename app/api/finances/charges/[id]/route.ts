@@ -2,14 +2,13 @@
 //
 // PATCH /api/finances/charges/[id] — finance:manage.
 //   { voided, voidReason }             — unwind a line, keeping the record.
-//   { paid }                           — tick it off as settled, or un-tick it.
 //   { amountDollars, description,      — fix a line that was simply wrong:
 //     incurredOn, paidOn }               its amount, wording, date (moving it
-//                                        to that month) or when it was paid.
+//                                        to that month) or, on a CLUB line,
+//                                        when the club paid it.
 //
-// Paying and voiding are different claims and are stored separately: a voided
-// line should never have stood, a paid one stood and has been met. Only the
-// second leaves the month's totals alone (see `totals` in lib/finance.ts).
+// There is no "paid" tick any more (Dylan, 2026-12-09): balances run, and
+// money paid is its own PAYMENT line (POST /api/finances/charges).
 //
 // Voiding rather than deleting is the rule for anything derived: a flight's
 // fuel credit that an officer voids stays voided even if the flight is later
@@ -35,6 +34,7 @@ const INCLUDE = {
   // Who ticked the line off as settled — money marked paid by nobody
   // in particular is how a statement loses an argument later.
   paidBy: { select: { id: true, name: true, email: true } },
+  photos: { orderBy: { createdAt: "asc" as const } },
 } as const;
 
 export async function PATCH(
@@ -79,14 +79,6 @@ export async function PATCH(
         ? body.voidReason.trim()
         : null
       : null;
-  }
-
-  // Settled, or un-settled if the officer ticked the wrong row. Deliberately
-  // NOT the same write as voiding: this line stood and has been met, so it
-  // keeps its amount and simply stops counting toward what's outstanding.
-  if (typeof body.paid === "boolean") {
-    data.paidAt = body.paid ? new Date() : null;
-    data.paidById = body.paid ? officer.id : null;
   }
 
   // Amount, wording, the line's date (and so its month) and when it was paid

@@ -425,6 +425,11 @@ export interface ApiCharge {
   createdAt: string;
   /** True when the line belongs to the signed-in member. */
   mine: boolean;
+  /**
+   * Attachments — a receipt, a bill — stored exactly like a squawk's photos
+   * and read back through /api/photos/[id]. Empty when there are none.
+   */
+  photos: ApiPhoto[];
 }
 
 /** A standing monthly rule — the club's dues, or a private arrangement. */

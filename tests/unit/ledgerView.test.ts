@@ -29,6 +29,7 @@ function line(over: Partial<ApiCharge>): ApiCharge {
     paidBy: null,
     createdAt: new Date(2026, 9, 1).toISOString(),
     mine: false,
+    photos: [],
     ...over,
   };
 }

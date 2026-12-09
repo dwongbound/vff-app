@@ -50,7 +50,7 @@ export async function prepareInvoices(opts: {
       memberId: { in: ids },
       deletedAt: null,
       voided: false,
-      ...(scope === "all" ? { paidAt: null } : { period: scope }),
+      ...(scope === "all" ? {} : { period: scope }),
     },
     select: {
       memberId: true,
@@ -60,17 +60,26 @@ export async function prepareInvoices(opts: {
       period: true,
       incurredOn: true,
       voided: true,
-      paidAt: true,
     },
   });
-  // What each member owes across EVERY month — the line under a month's
-  // invoice. Same rule as the ledger summary: standing and unsettled.
+  // Each member's running balance across EVERY month — the line under a
+  // month's invoice — and, for a month, what they owed before it.
+  const live = { memberId: { in: ids }, deletedAt: null, voided: false };
   const owed = await prisma.charge.groupBy({
     by: ["memberId"],
-    where: { memberId: { in: ids }, deletedAt: null, voided: false, paidAt: null },
+    where: live,
     _sum: { amountCents: true },
   });
   const owedBy = new Map(owed.map((o) => [o.memberId, o._sum.amountCents ?? 0]));
+  const before =
+    scope === "all"
+      ? []
+      : await prisma.charge.groupBy({
+          by: ["memberId"],
+          where: { ...live, period: { lt: scope } },
+          _sum: { amountCents: true },
+        });
+  const beforeBy = new Map(before.map((o) => [o.memberId, o._sum.amountCents ?? 0]));
   const sends = await prisma.invoiceSend.findMany({
     where: { memberId: { in: ids }, scope },
     orderBy: { sentAt: "desc" },
@@ -85,6 +94,7 @@ export async function prepareInvoices(opts: {
       memberName: m.name,
       charges: charges.filter((c) => c.memberId === m.id),
       balanceDueCents: owedBy.get(m.id) ?? 0,
+      previousBalanceCents: beforeBy.get(m.id) ?? 0,
       officerName: opts.officerName,
       financesUrl: opts.financesUrl,
     });

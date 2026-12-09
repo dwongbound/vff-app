@@ -8,10 +8,9 @@
 // moving it away would have the next read of the month write it straight
 // back — the member billed twice. Its day within the month is free to change.
 //
-// The paid date is on EVERY line (Dylan, 2026-12-09), club lines included:
-// on a member line it IS the paid state (a date marks it paid, a blank
-// unmarks it); on a club line it only records when the club paid another
-// party — the club balance counts a club line either way.
+// A CLUB line may carry a paid date (Dylan, 2026-12-09): when the club paid
+// another party — a record only, the club balance counts it either way. A
+// member line has none: balances run, and money paid is its own PAYMENT line.
 import { parseDollars, periodOf } from "@/lib/finance";
 
 /** The stored line, as far as the rules need it. */
@@ -80,7 +79,10 @@ export function chargeEditData(
   }
 
   if ("paidOn" in body) {
-    // A blank box clears the date (un-pays a member line).
+    if (existing.memberId) {
+      return { ok: false, error: "Add a payment instead — member lines have no paid date." };
+    }
+    // A blank box clears the date.
     if (body.paidOn === null || body.paidOn === "") {
       data.paidAt = null;
       data.paidById = null;

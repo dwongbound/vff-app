@@ -32,9 +32,8 @@ describe("visibleFlightCharges", () => {
 
 describe("flightChargeState", () => {
   const [base] = visibleFlightCharges([row()], "pilot", false);
-  it("reads Void over Paid over Unpaid", () => {
-    expect(flightChargeState(base)).toBe("Unpaid");
-    expect(flightChargeState({ ...base, paidAt: "2026-12-01T00:00:00.000Z" })).toBe("Paid");
-    expect(flightChargeState({ ...base, voided: true, paidAt: "2026-12-01T00:00:00.000Z" })).toBe("Void");
+  it("reads Void or Charged — there is no paid state any more", () => {
+    expect(flightChargeState(base)).toBe("Charged");
+    expect(flightChargeState({ ...base, voided: true })).toBe("Void");
   });
 });

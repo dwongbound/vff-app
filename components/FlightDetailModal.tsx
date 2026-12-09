@@ -1031,7 +1031,7 @@ function landedAtLine(flight: ApiFlight): string | null {
 }
 
 /** How each state of a line reads at a glance. */
-const CHARGE_STATE_TONES = { Paid: "green", Unpaid: "amber", Void: "gray" } as const;
+const CHARGE_STATE_TONES = { Charged: "indigo", Void: "gray" } as const;
 
 /**
  * The flight's statement lines, each with where it stands, and the way to
