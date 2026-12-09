@@ -416,9 +416,8 @@ test("Finances fits a phone: title and Export share a row, the balance reads on 
   expect(Math.abs(exp.y + exp.height / 2 - (title.y + title.height / 2))).toBeLessThan(12);
   expect(exp.x).toBeGreaterThan(title.x + title.width);
 
-  // The switch is worded short: Unpaid / All.
-  await expect(main.getByText("Unpaid", { exact: true })).toBeVisible();
-  await expect(main.getByText("All", { exact: true })).toBeVisible();
+  // No paid/unpaid filter any more: balances are running sums.
+  await expect(main.getByText("Unpaid", { exact: true })).toHaveCount(0);
 
   // The verdict and the amount share one line.
   const verdict = main.locator("[data-tone]");

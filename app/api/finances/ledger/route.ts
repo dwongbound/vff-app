@@ -39,6 +39,7 @@ import type { ApiLedgerPage } from "@/lib/types";
 const CHARGE_INCLUDE = {
   member: { select: { id: true, name: true, email: true } },
   paidBy: { select: { id: true, name: true, email: true } },
+  photos: { orderBy: { createdAt: "asc" as const } },
 } as const;
 
 const DEFAULT_MONTHS = 3;
@@ -131,12 +132,13 @@ export async function GET(req: Request) {
 
   let summary: ApiLedgerPage["summary"] = null;
   if (!before) {
-    // Outstanding = standing and unsettled — `owedContribution`'s rule, done
-    // by the database across every month at once. A line with no member is
-    // the club's own money and is never outstanding, so its group is dropped.
+    // Each member's RUNNING balance: every standing line, payments included
+    // (Dylan, 2026-12-09) — `owedContribution`'s rule, done by the database
+    // across every month at once. A line with no member is the club's own
+    // money and is never owed, so its group is dropped.
     const sums = await prisma.charge.groupBy({
       by: ["memberId"],
-      where: { ...scope, voided: false, paidAt: null },
+      where: { ...scope, voided: false },
       _sum: { amountCents: true },
     });
     const memberIds = sums.flatMap((s) => (s.memberId ? [s.memberId] : []));
@@ -153,14 +155,14 @@ export async function GET(req: Request) {
     });
     const byId = new Map(memberSums.map((s) => [s.memberId, s._sum.amountCents ?? 0]));
     // A club-wide reader sees the club's worth (`clubBalanceCents`); a member
-    // reading their own books sees what of theirs has been paid.
+    // reading their own books sees what they've paid in, all time.
     const paid = clubWide
       ? null
       : await prisma.charge.aggregate({
-          where: { ...scope, voided: false, paidAt: { not: null } },
+          where: { ...scope, voided: false, kind: "PAYMENT" },
           _sum: { amountCents: true },
         });
-    const paidCents = paid ? (paid._sum.amountCents ?? 0) : await clubBalanceCents();
+    const paidCents = paid ? -(paid._sum.amountCents ?? 0) : await clubBalanceCents();
     summary = {
       members: people.map((p) => ({
         member: serializeUser(p),

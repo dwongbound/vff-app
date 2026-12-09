@@ -3,8 +3,9 @@
 // Laid out like a bill people already know how to read: the club's band
 // across the top, who it's for and the one number that matters (what's due)
 // side by side, then every line in a table, a short totals block, and how to
-// pay. Paid lines say PAID beside them rather than relying on colour alone,
-// and credits read as credits ("−$188.73", in green), never as a bill.
+// pay. Payments are their own lines (Dylan, 2026-12-09: running balances),
+// tagged PAYMENT or PAID OUT rather than relying on colour alone, and credits
+// read as credits ("−$188.73", in green), never as a bill.
 //
 // Pure: takes the statement `invoiceFor` already worked out and returns bytes.
 import { CLUB_NAME, CLUB_TIME_ZONE } from "./constants";
@@ -35,17 +36,20 @@ export interface StatementRow {
   what: string;
   kind: string;
   amountCents: number;
-  paid: boolean;
+  /** A PAYMENT line: money that changed hands, not a charge. */
+  payment: boolean;
 }
 
 export interface Statement {
   title: string;
-  /** "August 2026" or "Everything unpaid". */
+  /** "August 2026" or "All activity". */
   label: string;
   /** Group the table by month ("all") or not (a single month). */
   grouped: boolean;
   memberName: string;
   rows: StatementRow[];
+  /** What the member owed before the first row (0 on a full statement). */
+  previousBalanceCents: number;
   /** The member's balance across every month, when it says more than the headline. */
   balanceDueCents: number | null;
   financesUrl: string;
@@ -115,41 +119,37 @@ function balancePhrase(cents: number): string {
 }
 
 export interface StatementTotals {
-  /** Every charge on the statement, paid or not. */
+  /** What was owed before the statement's first line. */
+  previousCents: number;
+  /** Every charge on the statement. */
   chargedCents: number;
   /** Every credit (fuel credit, reimbursement, payback): owed TO the member. */
   owedCents: number;
-  /** The credits the club has already paid out to the member. */
-  paidOutCents: number;
-  /** The charges the member has already paid the club. */
-  paidClubCents: number;
-  /** Charges − owed + paid out − paid club: what the member still has to send. */
+  /** Payments: what the member paid the club, less what the club paid them out. */
+  paymentsCents: number;
+  /** Previous + charges − owed − payments: the running balance at the end. */
   dueCents: number;
 }
 
 /**
- * The totals block, as four sums a member can check against the table by
- * eye (Dylan, 2026-11-16): Charges, Owed (every credit), Paid out (credits
- * the club has already settled) and Paid club (charges the member has
- * already settled). Amount due = charges − owed + paid out − paid club,
- * which is the same figure as the app's outstanding balance.
+ * The totals block, sums a member can check against the table by eye:
+ * Previous balance, Charges, Owed (every credit) and Payments. Amount due is
+ * the running balance (Dylan, 2026-12-09), the same figure as the app's.
  */
-export function statementTotals(rows: Pick<StatementRow, "amountCents" | "paid">[]): StatementTotals {
+export function statementTotals(
+  rows: Pick<StatementRow, "amountCents" | "payment">[],
+  previousCents = 0
+): StatementTotals {
   let chargedCents = 0;
   let owedCents = 0;
-  let paidOutCents = 0;
-  let paidClubCents = 0;
+  let paymentsCents = 0;
   for (const row of rows) {
-    if (row.amountCents >= 0) {
-      chargedCents += row.amountCents;
-      if (row.paid) paidClubCents += row.amountCents;
-    } else {
-      owedCents += -row.amountCents;
-      if (row.paid) paidOutCents += -row.amountCents;
-    }
+    if (row.payment) paymentsCents -= row.amountCents;
+    else if (row.amountCents >= 0) chargedCents += row.amountCents;
+    else owedCents += -row.amountCents;
   }
-  const dueCents = chargedCents - owedCents + paidOutCents - paidClubCents;
-  return { chargedCents, owedCents, paidOutCents, paidClubCents, dueCents };
+  const dueCents = previousCents + chargedCents - owedCents - paymentsCents;
+  return { previousCents, chargedCents, owedCents, paymentsCents, dueCents };
 }
 
 /** A totals figure with its sign in front ("−$40.00"), but a bare "$0.00" for zero. */
@@ -166,7 +166,7 @@ export function statementPdf(s: Statement): Uint8Array<ArrayBuffer> {
   // ── Band ──
   doc.rect(0, 0, PAGE_WIDTH, 92, { fill: BRAND });
   doc.text(MARGIN, 44, CLUB_NAME, { font: "bold", size: 22, color: "#ffffff" });
-  doc.text(MARGIN, 66, s.grouped ? "Statement of unpaid charges" : "Monthly statement", {
+  doc.text(MARGIN, 66, s.grouped ? "Account statement" : "Monthly statement", {
     size: 11,
     color: "#fde4d6",
   });
@@ -176,11 +176,11 @@ export function statementPdf(s: Statement): Uint8Array<ArrayBuffer> {
   // ── Who it's for, and the number that matters ──
   doc.text(MARGIN, 128, "STATEMENT FOR", { font: "bold", size: 8, color: MUTED });
   doc.text(MARGIN, 148, fitText(s.memberName, "bold", 16, 280), { font: "bold", size: 16, color: INK });
-  doc.text(MARGIN, 166, s.grouped ? "Every unpaid line, oldest first" : s.label, { size: 10, color: MUTED });
+  doc.text(MARGIN, 166, s.grouped ? "Every line, oldest first" : s.label, { size: 10, color: MUTED });
 
   const boxX = RIGHT - 220;
   const boxH = s.balanceDueCents === null ? 70 : 86;
-  const sums = statementTotals(s.rows);
+  const sums = statementTotals(s.rows, s.previousBalanceCents);
   const head = headline(sums.dueCents);
   doc.rect(boxX, 112, 220, boxH, { fill: BRAND_TINT });
   doc.rect(boxX, 112, 4, boxH, { fill: head.color });
@@ -239,13 +239,13 @@ export function statementPdf(s: Statement): Uint8Array<ArrayBuffer> {
     doc.text(COL_DATE, y + 15, row.date, { size: 10, color: MUTED });
     doc.text(COL_WHAT, y + 15, fitText(row.what, "regular", 10.5, WHAT_WIDTH), { size: 10.5, color: INK });
     doc.text(COL_WHAT, y + 27, fitText(row.kind, "regular", 8.5, WHAT_WIDTH), { size: 8.5, color: MUTED });
-    // A settled line is tagged by WHICH WAY the money went: a charge the
-    // member paid the club (green), or a credit the club paid out (blue).
-    if (row.paid) {
-      const credit = row.amountCents < 0;
-      const tag = credit ? "PAID OUT" : "PAID CLUB";
-      doc.rect(COL_STATUS - 2, y + 7, 52, 13, { fill: credit ? BLUE_TINT : GREEN_TINT });
-      doc.text(COL_STATUS + 24, y + 16.5, tag, { font: "bold", size: 7.5, color: credit ? BLUE : GREEN, align: "center" });
+    // A payment is tagged by WHICH WAY the money went: the member paid the
+    // club (green), or the club paid the member out (blue).
+    if (row.payment) {
+      const fromMember = row.amountCents < 0;
+      const tag = fromMember ? "PAYMENT" : "PAID OUT";
+      doc.rect(COL_STATUS - 2, y + 7, 52, 13, { fill: fromMember ? GREEN_TINT : BLUE_TINT });
+      doc.text(COL_STATUS + 24, y + 16.5, tag, { font: "bold", size: 7.5, color: fromMember ? GREEN : BLUE, align: "center" });
     }
     doc.text(COL_AMOUNT, y + 15, money(row.amountCents), {
       font: "bold",
@@ -260,10 +260,10 @@ export function statementPdf(s: Statement): Uint8Array<ArrayBuffer> {
   // ── How to pay (left) beside the totals (right) ── kept together on one page.
   const note = paymentNote(sums.dueCents);
   const totals: [string, string][] = [
+    ...(s.grouped ? [] : [["Previous balance", money(sums.previousCents)] as [string, string]]),
     ["Charges", formatMoney(sums.chargedCents)],
     ["Owed", signed("\u2212", sums.owedCents)],
-    ["Paid out", signed("+", sums.paidOutCents)],
-    ["Paid club", signed("\u2212", sums.paidClubCents)],
+    ["Payments", sums.paymentsCents < 0 ? signed("+", -sums.paymentsCents) : signed("\u2212", sums.paymentsCents)],
   ];
   const totalsHeight = totals.length * 18 + 40;
   const payWidth = RIGHT - MARGIN - 250;

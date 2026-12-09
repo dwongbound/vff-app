@@ -22,8 +22,15 @@
 //                    with no member, which has nobody to chase and so no
 //                    paid/unpaid state: it changes the club's balance on the
 //                    spot.
+//   Payment         money a member handed over (Zelle, a check), or money
+//                    the club paid out to a member. Its own line: a member's
+//                    balance is every charge minus every payment, so nothing
+//                    is ever "marked paid" (Dylan, 2026-12-09).
 //   Recurring & rate the standing rules and the hourly rate, which live in
 //                    their own dialog.
+//
+// A single line (a claim, club funds, a payment) can carry attachments — a
+// receipt, a bill — uploaded once the line exists (lib/chargeUploads.ts).
 //
 // Every amount is typed as a POSITIVE number. The direction is always a named
 // choice, never a minus sign, for the same reason the old one-off form gave:
@@ -35,6 +42,8 @@ import MoneyInput from "@/components/common/MoneyInput";
 import LoadingDots from "@/components/common/LoadingDots";
 import Modal from "@/components/common/Modal";
 import Select from "@/components/common/Select";
+import PhotoUploader from "@/components/PhotoUploader";
+import { uploadChargeFiles } from "@/lib/chargeUploads";
 import { fetchJsonArray, sendJson } from "@/lib/api";
 import {
   chargeShares,
@@ -46,9 +55,9 @@ import {
   periodEnd,
   type Period,
 } from "@/lib/finance";
-import type { ApiMember } from "@/lib/types";
+import type { ApiCharge, ApiMember } from "@/lib/types";
 
-type Mode = "reimburse" | "charge" | "funds" | "recurring";
+type Mode = "reimburse" | "charge" | "funds" | "payment" | "recurring";
 
 /** The modes a member who isn't an officer gets, in the control's order. */
 const MEMBER_MODES: Mode[] = ["reimburse", "charge"];
@@ -58,6 +67,7 @@ const OFFICER_TITLES: Record<Mode, string> = {
   reimburse: "Reimburse a member",
   charge: "Charge members",
   funds: "Club funds",
+  payment: "Record a payment",
   recurring: "Recurring charges & rate",
 };
 
@@ -65,6 +75,7 @@ const MODE_LABELS: Record<Mode, string> = {
   reimburse: "Reimburse",
   charge: "Charge",
   funds: "Club funds",
+  payment: "Payment",
   recurring: "Recurring",
 };
 
@@ -132,6 +143,12 @@ export default function AddMoneyModal({
   const [picked, setPicked] = useState<Set<string>>(() => new Set(presetMemberIds));
   // Club funds: which way the money moved.
   const [fundsIn, setFundsIn] = useState(true);
+  // Payment: who, and which way — received from them, or paid out to them.
+  const [payer, setPayer] = useState(presetMemberIds[0] ?? "");
+  const [paidOut, setPaidOut] = useState(false);
+  // Attachments for a single-line form, uploaded after the line is saved.
+  const [files, setFiles] = useState<File[]>([]);
+  const attachable = mode === "reimburse" || mode === "funds" || mode === "payment";
 
   const flying = useMemo(
     () => (roster ?? []).filter((m) => m.clubMember).sort((a, b) => a.name.localeCompare(b.name)),
@@ -157,7 +174,12 @@ export default function AddMoneyModal({
 
   async function submit() {
     setError(null);
-    if (!description.trim()) {
+    if (mode === "payment" && !payer) {
+      setError("Pick the member.");
+      return;
+    }
+    // A payment's wording is optional: the server says "Payment received".
+    if (!description.trim() && mode !== "payment") {
       setError("Say what it's for.");
       return;
     }
@@ -189,6 +211,15 @@ export default function AddMoneyModal({
         memberIds: everyone ? [] : chargeTargets.map((m) => m.id),
         incurredOn,
       });
+    } else if (mode === "payment") {
+      result = await sendJson<ApiCharge>("/api/finances/charges", "POST", {
+        payment: true,
+        memberId: payer,
+        paidOut,
+        description,
+        amountDollars: dollars,
+        incurredOn,
+      });
     } else if (mode === "funds") {
       result = await sendJson("/api/finances/charges", "POST", {
         club: true,
@@ -206,11 +237,24 @@ export default function AddMoneyModal({
         incurredOn,
       });
     }
-    setBusy(false);
     if (!result.ok) {
+      setBusy(false);
       setError(result.error ?? "Could not save that.");
       return;
     }
+    const saved = result.data as ApiCharge | null | undefined;
+    if (attachable && files.length > 0 && saved?.id) {
+      const upload = await uploadChargeFiles(saved.id, files);
+      if (upload.error) {
+        // The line is saved; say what didn't make it rather than undoing it.
+        setBusy(false);
+        setFiles([]);
+        setError(`Saved, but ${upload.error.toLowerCase()} Attach it again from the line's pencil.`);
+        onSaved();
+        return;
+      }
+    }
+    setBusy(false);
     onSaved();
   }
 
@@ -223,6 +267,12 @@ export default function AddMoneyModal({
       const member = (roster ?? []).find((m) => m.id === reimburseFor);
       if (!member) return null;
       return `The club will owe ${member.name} ${money}.`;
+    }
+    if (mode === "payment") {
+      const member = (roster ?? []).find((m) => m.id === payer);
+      if (!member) return null;
+      if (paidOut) return `${member.name}'s balance goes up ${money} — the club paid them.`;
+      return `${member.name}'s balance goes down ${money}.`;
     }
     if (mode === "funds") {
       if (fundsIn) return `The club balance goes up ${money}.`;
@@ -247,6 +297,7 @@ export default function AddMoneyModal({
       const n = chargeTargets.length;
       return `Charge ${n} ${n === 1 ? "person" : "people"}`;
     }
+    if (mode === "payment") return paidOut ? "Record payout" : "Record payment";
     if (fundsIn) return "Add to club";
     return "Take from club";
   }
@@ -256,6 +307,7 @@ export default function AddMoneyModal({
   function placeholderText(): string {
     if (mode === "reimburse") return "Oil — 2 quarts, receipt in the binder";
     if (mode === "charge") return "Hangar door repair";
+    if (mode === "payment") return paidOut ? "Paid out" : "Payment received";
     if (fundsIn) return "County airport grant";
     return "Annual insurance premium";
   }
@@ -292,7 +344,7 @@ export default function AddMoneyModal({
             role="group"
             aria-label="What kind of money"
             className={`grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1 dark:bg-gray-700/50 ${
-              modes.length > 2 ? "sm:grid-cols-4" : ""
+              modes.length > 2 ? "grid-cols-3 sm:grid-cols-5" : ""
             }`}
           >
             {modes.map((m) => (
@@ -343,6 +395,31 @@ export default function AddMoneyModal({
                     </option>
                   ))}
               </Select>
+            )}
+
+            {mode === "payment" && (
+              <>
+                <Select label="Member" value={payer} onChange={(e) => setPayer(e.target.value)}>
+                  <option value="">Pick a member</option>
+                  {(roster ?? [])
+                    .slice()
+                    .sort((a, b) => a.name.localeCompare(b.name))
+                    .map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                </Select>
+                <Segmented
+                  label="Which way"
+                  options={[
+                    { value: false, title: "Received", blurb: "They paid the club" },
+                    { value: true, title: "Paid out", blurb: "The club paid them" },
+                  ]}
+                  value={paidOut}
+                  onChange={setPaidOut}
+                />
+              </>
             )}
 
             {mode === "funds" && (
@@ -440,11 +517,20 @@ export default function AddMoneyModal({
               </fieldset>
             )}
 
+            {attachable && (
+              <PhotoUploader
+                files={files}
+                onChange={setFiles}
+                label="Attachments"
+                hint="A receipt or a bill — optional."
+              />
+            )}
+
             {preview && (
               <p
                 role="status"
                 className={`rounded-lg px-3 py-2 text-sm ${
-                  mode === "reimburse" || (mode === "funds" && fundsIn)
+                  mode === "reimburse" || (mode === "funds" && fundsIn) || (mode === "payment" && !paidOut)
                     ? "bg-green-50 text-green-800 dark:bg-green-900/30 dark:text-green-200"
                     : "bg-gray-50 text-gray-700 dark:bg-gray-700/40 dark:text-gray-200"
                 }`}

@@ -54,9 +54,10 @@ export function visibleFlightCharges(
     }));
 }
 
-/** Where a line stands, in a word: "Void", "Paid" or "Unpaid". */
-export function flightChargeState(charge: ApiFlightCharge): "Void" | "Paid" | "Unpaid" {
-  if (charge.voided) return "Void";
-  if (charge.paidAt) return "Paid";
-  return "Unpaid";
+/**
+ * Where a line stands, in a word. Balances run (Dylan, 2026-12-09), so a line
+ * is either on the books ("Charged") or voided — there's no "paid".
+ */
+export function flightChargeState(charge: ApiFlightCharge): "Void" | "Charged" {
+  return charge.voided ? "Void" : "Charged";
 }
