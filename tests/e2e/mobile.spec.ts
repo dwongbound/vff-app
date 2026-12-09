@@ -211,7 +211,7 @@ test("the fuel card toggle works with a finger", async ({ page }) => {
   await page.goto("/quick-log");
   const main = page.getByRole("main");
 
-  await main.getByRole("button", { name: /Fuel & oil/ }).click();
+  await main.getByRole("button", { name: /^Fuel/ }).click();
   const toggle = main.getByRole("switch", { name: /club's card/i });
   await expect(toggle).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-checked", "false");

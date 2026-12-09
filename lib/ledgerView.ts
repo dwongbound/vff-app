@@ -37,12 +37,13 @@ export function statementsFor(charges: ApiCharge[], period: Period): ApiStatemen
     list.push(charge);
     byOwner.set(key, list);
   }
-  const statements = [...byOwner.values()].map((lines) => ({
-    member: ownerOf(lines[0]),
-    period,
-    charges: lines,
-    ...totals(lines),
-  }));
+  const statements = [...byOwner.values()].map((lines) => {
+    const member = ownerOf(lines[0]);
+    // A club line's paid date only says when the club paid someone; it never
+    // settles anything, so the club's totals ignore it.
+    const counted = member === CLUB_ACCOUNT ? lines.map((c) => ({ ...c, paidAt: null })) : lines;
+    return { member, period, charges: lines, ...totals(counted) };
+  });
   return statements.sort((a, b) => {
     if (a.member === CLUB_ACCOUNT) return -1;
     if (b.member === CLUB_ACCOUNT) return 1;
