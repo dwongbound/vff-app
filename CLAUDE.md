@@ -269,9 +269,9 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   balance is club lines minus member payments (`clubBalanceCents`). Month
   headers read what that month's member charges come to ("$X owed") plus any
   payments. `/api/finances/charges/paid` and PATCH `{ paid }` are gone;
-  `paidAt` survives only as a CLUB line's "Paid on" record. Migration
-  `20261210000100_paid_lines_to_payments` turned every old paid mark into one
-  PAYMENT per member per marked moment, so balances didn't move. Invoices:
+  `paidAt` survives only as a CLUB line's "Paid on" record. Old paid marks on
+  member lines were NOT converted (Dylan, 2026-12-09): they're ignored, so
+  those lines count as owed until an officer records the payments by hand. Invoices:
   month = previous balance + charges − owed − payments; "all" = account
   statement of every line.
 - **Charge attachments.** `Photo.chargeId` (cascade): a receipt or bill on a
