@@ -21,6 +21,7 @@ import {
   isPayback,
   isPeriod,
   membersBilledBy,
+  clubRuleLine,
   parseDollars,
   periodEnd,
   periodOf,
@@ -524,5 +525,58 @@ describe("setting the club balance", () => {
     const current = -12_34;
     const adj = balanceAdjustment(current, 5_000_00)!;
     expect(current + adj.amountCents).toBe(5_000_00);
+  });
+});
+
+// Dylan, 2026-12-08: the aircraft lease ($1,400/mo) and the engine reserve
+// ($35/tach hr) are the club's own costs, booked once a month is over.
+describe("club rules", () => {
+  const lease: RecurringRule = {
+    id: "lease",
+    label: "Aircraft lease",
+    amountCents: -140_000,
+    memberId: null,
+    startsOn: new Date(2026, 9, 15), // October
+    endsOn: null,
+    active: true,
+    club: true,
+    aircraftId: null,
+  };
+  const reserve: RecurringRule = {
+    ...lease,
+    id: "reserve",
+    label: "Engine reserve",
+    amountCents: -3_500,
+    aircraftId: "n8318b",
+  };
+  const dec9 = new Date(2026, 11, 9);
+  const roster = [{ id: "m", joinedAt: new Date(2025, 0, 1) }];
+
+  it("never bills a member", () => {
+    expect(membersBilledBy(lease, "2026-11", roster)).toEqual([]);
+  });
+
+  it("books the flat amount once the month is over, dated its last day", () => {
+    const line = clubRuleLine(lease, "2026-11", 0, dec9);
+    expect(line?.amountCents).toBe(-140_000);
+    expect(line?.description).toBe("Aircraft lease");
+    expect(line?.incurredOn.getMonth()).toBe(10);
+    expect(line?.incurredOn.getDate()).toBe(30);
+  });
+
+  it("books nothing for the month still running, or before it started", () => {
+    expect(clubRuleLine(lease, "2026-12", 0, dec9)).toBeNull();
+    expect(clubRuleLine(lease, "2026-09", 0, dec9)).toBeNull();
+  });
+
+  it("prices the engine reserve off the month's tach hours", () => {
+    const line = clubRuleLine(reserve, "2026-11", 12.34, dec9);
+    expect(line?.amountCents).toBe(-43_190);
+    expect(line?.description).toBe("Engine reserve — 12.34 tach hr @ $35.00/hr");
+    expect(clubRuleLine(reserve, "2026-10", 0, dec9)).toBeNull();
+  });
+
+  it("leaves member rules alone", () => {
+    expect(clubRuleLine({ ...lease, club: false }, "2026-11", 0, dec9)).toBeNull();
   });
 });

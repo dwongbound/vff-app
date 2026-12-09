@@ -795,7 +795,8 @@
               "Charge",
               "Landing fee",
               "Monthly payback",
-              "Reimbursement"
+              "Reimbursement",
+              "Monthly club cost"
             ]
           },
           "description": {
