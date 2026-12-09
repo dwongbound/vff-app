@@ -433,7 +433,7 @@ export default function QuickLogPage() {
       setError(meterError);
       return;
     }
-    const missing = requiredBoxesError() ?? requiredLandingAirportsError(airports);
+    const missing = requiredLandingAirportsError(airports) ?? requiredBoxesError();
     if (missing) {
       setError(missing);
       return;
@@ -447,7 +447,7 @@ export default function QuickLogPage() {
     setSaved(null);
     setQueued(false);
 
-    const problem = meterError ?? requiredBoxesError() ?? requiredLandingAirportsError(airports);
+    const problem = meterError ?? requiredLandingAirportsError(airports) ?? requiredBoxesError();
     if (problem) {
       setError(problem);
       return;
