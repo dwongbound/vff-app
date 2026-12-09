@@ -1526,3 +1526,63 @@ test("Club jumps straight to an older month", async ({ page }) => {
   // A shortcut, not a filter: it reads "Jump to month" again.
   await expect(picker).toHaveValue("");
 });
+
+// Dylan, 2026-12-08: the club owes the lessor $1,400 a month and $35 per tach
+// hour, "slapped on at the end of each month vs per flight".
+test("a club cost books one line on the club's books once each month is over", async ({
+  page,
+}) => {
+  const label = unique("Aircraft lease");
+  await signIn(page, "robin@vffclub.test");
+  await gotoTab(page, "/finances", "Finances");
+
+  const modal = await openAdd(page);
+  await mode(modal, "Recurring");
+  await modal.getByRole("button", { name: "Open recurring charges & rate" }).click();
+  const rules = page
+    .getByRole("dialog")
+    .filter({ has: page.getByRole("heading", { name: "Recurring charges & rate" }) });
+  await rules.getByRole("button", { name: "Club pays", exact: true }).click();
+  await rules.getByLabel("Name").fill(label);
+  await rules.getByLabel("Paid per month").fill("1400");
+  const last = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1);
+  await rules
+    .getByLabel("Starts")
+    .fill(`${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, "0")}`);
+  await rules.getByRole("button", { name: "Add", exact: true }).click();
+  const row = rules.getByRole("row").filter({ hasText: label });
+  await expect(row).toContainText("The club");
+  await expect(row).toContainText("$1,400.00/mo");
+
+  // Last month is over, so it's booked; this month isn't, so it isn't. Nobody
+  // is billed for it.
+  const booked = (await ledgerLines(page, true)).filter((c) => c.description === label);
+  expect(booked).toHaveLength(1);
+  expect(booked[0].amountCents).toBe(-140_000);
+  expect(booked[0].kind).toBe("CLUB_RECURRING");
+  expect(booked[0].member).toBeNull();
+  expect(booked[0].period).not.toBe(thisPeriod());
+  // A second read books nothing more.
+  expect(
+    (await ledgerLines(page, true)).filter((c) => c.description === label)
+  ).toHaveLength(1);
+
+  // A club cost can't also bill a member.
+  const both = await page.request.post("/api/finances/recurring", {
+    data: {
+      label: "Nope",
+      amountDollars: 5,
+      club: true,
+      memberId: await memberId(page, "Robin Patel"),
+    },
+  });
+  expect(both.status()).toBe(400);
+
+  // Tidy up: stop the rule, take the line off the books.
+  const all: { id: string; label: string }[] = await page.request
+    .get("/api/finances/recurring")
+    .then((r) => r.json());
+  const rule = all.find((r) => r.label === label)!;
+  await page.request.patch(`/api/finances/recurring/${rule.id}`, { data: { active: false } });
+  await page.request.delete(`/api/finances/charges/${booked[0].id}`);
+});

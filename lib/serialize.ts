@@ -148,6 +148,8 @@ interface RecurringChargeRow {
   label: string;
   amountCents: number;
   member: UserRow | null;
+  club: boolean;
+  aircraft: { id: string; tailNumber: string } | null;
   startsOn: Date;
   endsOn: Date | null;
   active: boolean;
@@ -162,6 +164,8 @@ export function serializeRecurringCharge(
     label: r.label,
     amountCents: r.amountCents,
     member: r.member ? serializeUser(r.member) : null,
+    club: r.club,
+    aircraft: r.aircraft ? { id: r.aircraft.id, tailNumber: r.aircraft.tailNumber } : null,
     startsOn: r.startsOn.toISOString(),
     endsOn: r.endsOn?.toISOString() ?? null,
     active: r.active,

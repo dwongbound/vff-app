@@ -19,6 +19,7 @@ import { serializeRecurringCharge } from "@/lib/serialize";
 
 const INCLUDE = {
   member: { select: { id: true, name: true, email: true } },
+  aircraft: { select: { id: true, tailNumber: true } },
 } as const;
 
 export async function GET() {
@@ -69,11 +70,33 @@ export async function POST(req: Request) {
       { status: 400 }
     );
   }
+  // A CLUB rule is the club's own standing cost (the lease, the engine
+  // reserve): always money OUT, so always stored negative, and it bills nobody.
+  // `aircraftId` makes it per tach hour on that airplane rather than flat.
+  const club = body.club === true;
   const payback = body.payback === true;
-  const amountCents = payback ? -magnitude : magnitude;
+  const amountCents = club || payback ? -magnitude : magnitude;
+
+  let aircraftId: string | null = null;
+  if (club && typeof body.aircraftId === "string" && body.aircraftId) {
+    const aircraft = await prisma.aircraft.findUnique({
+      where: { id: body.aircraftId },
+      select: { id: true },
+    });
+    if (!aircraft) {
+      return NextResponse.json({ error: "No such airplane." }, { status: 404 });
+    }
+    aircraftId = aircraft.id;
+  }
 
   // Null memberId = every member. That's the dues case.
   const memberId = typeof body.memberId === "string" && body.memberId ? body.memberId : null;
+  if (club && memberId) {
+    return NextResponse.json(
+      { error: "A club cost is paid by the club — it can't also bill a member." },
+      { status: 400 }
+    );
+  }
   if (memberId) {
     // A standing charge for a removed member would never bill anyone.
     const member = await prisma.user.findFirst({
@@ -89,7 +112,7 @@ export async function POST(req: Request) {
   // for and is much more likely to be somebody forgetting to pick a name.
   // Refused rather than guessed at: the money goes out either way, and this
   // is the one mistake here that is expensive and silent.
-  if (payback && !memberId) {
+  if (payback && !club && !memberId) {
     return NextResponse.json(
       { error: "Choose who the payback goes to — a payback has to name a member." },
       { status: 400 }
@@ -110,6 +133,8 @@ export async function POST(req: Request) {
       label,
       amountCents,
       memberId,
+      club,
+      aircraftId,
       startsOn,
       endsOn,
       createdById: officer.id,

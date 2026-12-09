@@ -74,7 +74,8 @@ export type ChargeKind =
   | "ONE_OFF"
   | "LANDING_FEE"
   | "PAYBACK"
-  | "REIMBURSEMENT";
+  | "REIMBURSEMENT"
+  | "CLUB_RECURRING";
 
 export const CHARGE_KIND_LABELS: Record<ChargeKind, string> = {
   DUES: "Dues",
@@ -84,6 +85,7 @@ export const CHARGE_KIND_LABELS: Record<ChargeKind, string> = {
   LANDING_FEE: "Landing fee",
   PAYBACK: "Monthly payback",
   REIMBURSEMENT: "Reimbursement",
+  CLUB_RECURRING: "Monthly club cost",
 };
 
 /**
@@ -383,6 +385,14 @@ export interface RecurringRule {
   startsOn: Date;
   endsOn: Date | null;
   active: boolean;
+  /**
+   * A CLUB rule bills no member: it is the club paying out (the lease, the
+   * engine reserve), booked by `clubRuleLine`. Optional so every rule written
+   * before club rules existed reads as a member rule.
+   */
+  club?: boolean;
+  /** Set on a club rule priced per TACH HOUR on this airplane. */
+  aircraftId?: string | null;
 }
 
 /**
@@ -437,6 +447,8 @@ export function membersBilledBy(
   period: Period,
   members: { id: string; joinedAt: Date; leftAt?: Date | null }[]
 ): string[] {
+  // A club rule is the club's own cost — it must never land on a member.
+  if (rule.club) return [];
   if (!ruleAppliesTo(rule, period)) return [];
   const start = periodStart(period);
   const end = periodEnd(period);
@@ -447,6 +459,40 @@ export function membersBilledBy(
     return eligible.some((m) => m.id === rule.memberId) ? [rule.memberId] : [];
   }
   return eligible.map((m) => m.id);
+}
+
+/**
+ * The one line a CLUB rule books for a month, or null when there is nothing
+ * to book.
+ *
+ * Booked only once the month is OVER (Dylan, 2026-12-08: "slapped on at the
+ * end of each month vs per flight"), dated its last day. A flat rule (the
+ * lease) books its amount; a per-tach-hour rule (the engine reserve) books
+ * `tachHoursFlown` × its rate, and nothing for a month the airplane didn't
+ * fly. The rule's amount is stored negative, so the line is too: money out.
+ */
+export function clubRuleLine(
+  rule: RecurringRule,
+  period: Period,
+  tachHoursFlown: number,
+  now: Date = new Date()
+): { amountCents: number; description: string; incurredOn: Date } | null {
+  if (!rule.club || !ruleAppliesTo(rule, period)) return null;
+  if (period >= currentPeriod(now)) return null;
+  const lastDay = new Date(periodEnd(period).getTime() - 12 * 60 * 60 * 1000);
+  if (!rule.aircraftId) {
+    return { amountCents: rule.amountCents, description: rule.label, incurredOn: lastDay };
+  }
+  const hours = Math.round(tachHoursFlown * 100) / 100;
+  const amountCents = Math.round(hours * rule.amountCents);
+  if (amountCents === 0) return null;
+  return {
+    amountCents,
+    description: `${rule.label} — ${hours.toFixed(2)} tach hr @ ${formatMoney(
+      Math.abs(rule.amountCents)
+    )}/hr`,
+    incurredOn: lastDay,
+  };
 }
 
 /**
