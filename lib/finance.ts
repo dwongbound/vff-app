@@ -465,8 +465,9 @@ export function membersBilledBy(
  * The one line a CLUB rule books for a month, or null when there is nothing
  * to book.
  *
- * Booked only once the month is OVER (Dylan, 2026-12-08: "slapped on at the
- * end of each month vs per flight"), dated its last day. A flat rule (the
+ * Booked ON the month's LAST DAY (Dylan, 2026-12-08: "slapped on at the end
+ * of each month vs per flight" — and "it should book on the last day of the
+ * month"), dated that day. A flat rule (the
  * lease) books its amount; a per-tach-hour rule (the engine reserve) books
  * `tachHoursFlown` × its rate, and nothing for a month the airplane didn't
  * fly. The rule's amount is stored negative, so the line is too: money out.
@@ -478,8 +479,12 @@ export function clubRuleLine(
   now: Date = new Date()
 ): { amountCents: number; description: string; incurredOn: Date } | null {
   if (!rule.club || !ruleAppliesTo(rule, period)) return null;
-  if (period >= currentPeriod(now)) return null;
-  const lastDay = new Date(periodEnd(period).getTime() - 12 * 60 * 60 * 1000);
+  // Booked ON the month's last day (Dylan, 2026-12-08), not the day after:
+  // from that day's local midnight on, the month's line exists.
+  const end = periodEnd(period);
+  const lastDayStart = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1);
+  if (now < lastDayStart) return null;
+  const lastDay = new Date(end.getTime() - 12 * 60 * 60 * 1000);
   if (!rule.aircraftId) {
     return { amountCents: rule.amountCents, description: rule.label, incurredOn: lastDay };
   }
