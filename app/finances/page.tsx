@@ -98,6 +98,9 @@ const KIND_TONES: Record<ChargeKind, "gray" | "indigo" | "green" | "amber"> = {
   // colour is what makes a credit legible at a glance in a column of debits.
   PAYBACK: "green",
   REIMBURSEMENT: "green",
+  // The club's own standing cost (lease, engine reserve) — plain, like the
+  // other derived lines; nobody has anything to do about it.
+  CLUB_RECURRING: "gray",
 };
 
 type View = "mine" | "month";
@@ -1714,6 +1717,7 @@ function TrashIcon() {
 const REBUILT_FROM: Partial<Record<ChargeKind, string>> = {
   DUES: "its recurring rule",
   PAYBACK: "its recurring rule",
+  CLUB_RECURRING: "its recurring rule",
   FLIGHT: "its flight",
   LANDING_FEE: "its flight",
   FUEL_CREDIT: "its flight or fill-up",
@@ -1831,6 +1835,25 @@ function SetBalanceModal({
  * follows it. This is the only place the rate can be set: it's a price, so it
  * doesn't belong in club settings next to the tail number and the fuel capacity.
  */
+/** The rules table's "Billed to" cell, in words. */
+function recurringAppliesTo(rule: ApiRecurringCharge): string {
+  if (rule.club) {
+    if (rule.aircraft) return `The club · ${rule.aircraft.tailNumber} tach hours`;
+    return "The club";
+  }
+  if (rule.member) return rule.member.name;
+  return "Every member";
+}
+
+/** The rules table's amount cell: which way, how much, and per what. */
+function recurringAmount(rule: ApiRecurringCharge): string {
+  const money = formatMoney(Math.abs(rule.amountCents));
+  if (rule.club && rule.aircraft) return `${money}/tach hr`;
+  if (rule.club) return `${money}/mo`;
+  if (isPayback(rule)) return `${money}/mo to them`;
+  return `${money}/mo`;
+}
+
 function RulesModal({
   fleet,
   initialAircraftId,
@@ -1853,6 +1876,13 @@ function RulesModal({
   // money box is the sort of thing that gets lost, and losing it here means
   // billing somebody instead of paying them.
   const [payback, setPayback] = useState(false);
+  // The third direction: the CLUB pays — the aircraft lease, the engine
+  // reserve. Bills nobody; booked on the club's books once each month is over.
+  const [clubCost, setClubCost] = useState(false);
+  // A club cost is flat per month ("") or per tach hour on an airplane (its id).
+  const [perTachOn, setPerTachOn] = useState("");
+  // First month the rule applies to, as the <input type="month"> holds it.
+  const [startMonth, setStartMonth] = useState(currentPeriod());
   // Who it applies to. Blank = every member, which is the dues case and the
   // only one the form used to allow — a rule for ONE person was reachable
   // through the API and nowhere in the UI. A payback has to name somebody.
@@ -1901,8 +1931,12 @@ function RulesModal({
       label,
       // Always POSITIVE dollars plus a direction — the server combines them.
       amountDollars: amount,
-      payback,
-      memberId: ruleMemberId || null,
+      payback: !clubCost && payback,
+      club: clubCost,
+      aircraftId: clubCost && perTachOn ? perTachOn : null,
+      memberId: clubCost ? null : ruleMemberId || null,
+      // Mid-month noon, so no timezone can tip it into the month beside it.
+      startsOn: `${startMonth}-15T12:00:00`,
     });
     setBusy(false);
     if (!result.ok) {
@@ -1912,6 +1946,9 @@ function RulesModal({
     setLabel("");
     setAmount("");
     setPayback(false);
+    setClubCost(false);
+    setPerTachOn("");
+    setStartMonth(currentPeriod());
     setRuleMemberId("");
     await loadRules();
     onChanged();
@@ -2034,10 +2071,16 @@ function RulesModal({
                             a minus sign in the amount column. Which direction
                             the money goes is the most important thing about
                             the row, and a leading "−" is one glyph. */}
-                        {isPayback(rule) && (
+                        {rule.club ? (
                           <span className="ml-2 align-middle">
-                            <Badge tone="green">Payback</Badge>
+                            <Badge tone="amber">Club pays</Badge>
                           </span>
+                        ) : (
+                          isPayback(rule) && (
+                            <span className="ml-2 align-middle">
+                              <Badge tone="green">Payback</Badge>
+                            </span>
+                          )
                         )}
                         {!rule.active && (
                           <span className="ml-2 text-xs uppercase tracking-wide text-gray-400">
@@ -2046,16 +2089,14 @@ function RulesModal({
                         )}
                       </td>
                       <td className="py-2 pr-3 text-gray-500 dark:text-gray-400">
-                        {rule.member ? rule.member.name : "Every member"}
+                        {recurringAppliesTo(rule)}
                       </td>
                       <td
                         className={`tabular whitespace-nowrap py-2 pr-3 text-right font-medium ${
-                          isPayback(rule) ? "text-green-700 dark:text-green-400" : ""
+                          isPayback(rule) && !rule.club ? "text-green-700 dark:text-green-400" : ""
                         }`}
                       >
-                        {isPayback(rule)
-                          ? `${formatMoney(Math.abs(rule.amountCents))}/mo to them`
-                          : `${formatMoney(rule.amountCents)}/mo`}
+                        {recurringAmount(rule)}
                       </td>
                       <td className="py-2 text-right">
                         <button
@@ -2084,16 +2125,20 @@ function RulesModal({
                 unlabelled state here is "money leaves the club". */}
             <div className="flex flex-wrap gap-2">
               {[
-                { value: false, label: "Charge members" },
-                { value: true, label: "Pay a member" },
+                { payback: false, club: false, label: "Charge members" },
+                { payback: true, club: false, label: "Pay a member" },
+                { payback: false, club: true, label: "Club pays" },
               ].map((option) => (
                 <button
-                  key={String(option.value)}
+                  key={option.label}
                   type="button"
-                  onClick={() => setPayback(option.value)}
-                  aria-pressed={payback === option.value}
+                  onClick={() => {
+                    setPayback(option.payback);
+                    setClubCost(option.club);
+                  }}
+                  aria-pressed={payback === option.payback && clubCost === option.club}
                   className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-                    payback === option.value
+                    payback === option.payback && clubCost === option.club
                       ? "bg-indigo-600 text-white shadow-sm"
                       : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
                   }`}
@@ -2104,7 +2149,9 @@ function RulesModal({
             </div>
 
             <p className="text-xs text-gray-500 dark:text-gray-400">
-              {payback
+              {clubCost
+                ? "A cost the club pays out of its own account — the aircraft lease, the engine reserve. It bills nobody: once each month is over, one line goes on the club's books (per tach hour: that month's filed tach hours × the rate)."
+                : payback
                 ? "A monthly payback credits one member's statement, starting this month — the club paying somebody to run the website, mow the tiedown or keep the books. Stopping it later leaves the months it already paid alone."
                 : "A monthly charge bills every member, starting this month — or one member, if you name them below."}
             </p>
@@ -2114,15 +2161,23 @@ function RulesModal({
                 label="Name"
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
-                placeholder={payback ? "Website upkeep" : "Monthly membership"}
+                placeholder={
+                  clubCost ? "Aircraft lease" : payback ? "Website upkeep" : "Monthly membership"
+                }
               />
               <MoneyInput
-                label={payback ? "Paid per month" : "Amount per month"}
+                label={
+                  clubCost && perTachOn
+                    ? "Paid per tach hour"
+                    : payback || clubCost
+                      ? "Paid per month"
+                      : "Amount per month"
+                }
                 value={amount}
                 onChange={setAmount}
-                placeholder={payback ? "50.00" : "250.00"}
+                placeholder={clubCost ? "1400.00" : payback ? "50.00" : "250.00"}
                 hint={
-                  payback
+                  payback || clubCost
                     ? "Enter it as a positive amount — the direction is the toggle above."
                     : undefined
                 }
@@ -2133,6 +2188,20 @@ function RulesModal({
                 whole club every month, which is far likelier to be a forgotten
                 name than a rebate the club voted for. The server refuses it
                 too — this select just never lets you get there. */}
+            {clubCost ? (
+              <Select
+                label="Charged"
+                value={perTachOn}
+                onChange={(e) => setPerTachOn(e.target.value)}
+              >
+                <option value="">Per month</option>
+                {fleet.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    Per tach hour — {a.tailNumber}
+                  </option>
+                ))}
+              </Select>
+            ) : (
             <Select
               label={payback ? "Paid to" : "Billed to"}
               value={ruleMemberId}
@@ -2149,6 +2218,17 @@ function RulesModal({
                 </option>
               ))}
             </Select>
+            )}
+
+            {/* The first month it applies to. Earlier months are booked on the
+                next load, which is how a lease that began before the app is
+                caught up. */}
+            <Input
+              label="Starts"
+              type="month"
+              value={startMonth}
+              onChange={(e) => setStartMonth(e.target.value)}
+            />
 
             <div className="flex justify-end">
               <Button
@@ -2159,10 +2239,11 @@ function RulesModal({
                   busy ||
                   !label.trim() ||
                   amount === "" ||
-                  (payback && !ruleMemberId)
+                  !startMonth ||
+                  (payback && !clubCost && !ruleMemberId)
                 }
               >
-                {payback ? "Add payback" : "Add"}
+                {payback && !clubCost ? "Add payback" : "Add"}
               </Button>
             </div>
           </div>

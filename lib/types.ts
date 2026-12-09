@@ -432,8 +432,12 @@ export interface ApiRecurringCharge {
   id: string;
   label: string;
   amountCents: number;
-  /** Null = billed to every member. */
+  /** Null = billed to every member (or nobody, on a club rule). */
   member: ApiUserSummary | null;
+  /** The club's own standing cost, booked at each month's end; never billed. */
+  club: boolean;
+  /** On a club rule: priced per tach hour on this airplane, not flat. */
+  aircraft: { id: string; tailNumber: string } | null;
   startsOn: string;
   endsOn: string | null;
   active: boolean;

@@ -142,6 +142,10 @@ enum ChargeKind {
   // Its own kind so an officer reading the books can tell a self-filed claim
   // from a line they wrote. Stored negative. Appended, as above.
   REIMBURSEMENT
+  // A line on the CLUB's own books (no member) written by a club RecurringCharge
+  // once each month is over: the aircraft lease, or the engine reserve worked
+  // out from that month's tach hours. Stored negative (money out). Appended.
+  CLUB_RECURRING
 }
 
 model User {
@@ -276,6 +280,9 @@ model Aircraft {
   // price, not a fleet fact.
   hourlyRateCents Int?
   fuelCapacityGal Float? // usable fuel, from the airplane's POH
+
+  // Club rules priced per tach hour on this airplane (the engine reserve).
+  recurringCharges RecurringCharge[]
   homeBase        String? // airport identifier, e.g. "KBFI"
 
   // Live meter readings, advanced by each filed flight so the next pilot's
@@ -930,6 +937,17 @@ model RecurringCharge {
   endsOn   DateTime?
   active   Boolean   @default(true)
 
+  // A CLUB rule bills nobody: it is money the club itself pays out, booked as
+  // one memberless CLUB_RECURRING line once each month is OVER (Dylan,
+  // 2026-12-08: "slapped on at the end of each month vs per flight"). Its
+  // `amountCents` is stored negative. With `aircraftId` set it is priced per
+  // TACH HOUR — the engine reserve — and the month's line is that airplane's
+  // filed tach hours for the month × the rate; without it, a flat monthly sum
+  // (the lease). `memberId` is always null on a club rule.
+  club       Boolean   @default(false)
+  aircraft   Aircraft? @relation(fields: [aircraftId], references: [id], onDelete: SetNull)
+  aircraftId String?
+
   createdBy   User   @relation("RecurringChargeAuthor", fields: [createdById], references: [id], onDelete: Cascade)
   createdById String
 
@@ -1017,6 +1035,11 @@ model Charge {
   // derived kinds and leave hand-entered lines free to repeat:
   //   • one dues line per member, per rule, per month
   //   • one FLIGHT charge and one FUEL_CREDIT per flight
+  // Club rule lines have no member, and Postgres treats NULLs as distinct in
+  // the index above, so they carry their own key "<ruleId>:<period>" — what
+  // makes materialising them idempotent (createMany skipDuplicates).
+  clubRuleKey String? @unique
+
   @@unique([memberId, recurringChargeId, period])
   @@unique([flightId, kind])
   //   • one FUEL_CREDIT per standalone fill-up
