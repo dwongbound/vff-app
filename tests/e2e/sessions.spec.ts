@@ -209,23 +209,19 @@ test("a flight can be closed out with no start reading at all", async ({ page })
   const aircraft = await fleet(page);
   const end = Number(((aircraft.lastTach ?? 1000) + 2).toFixed(2));
 
-  // On Quick Log: the post-flight form has no start box any more (its start
-  // is always the prefilled one), so this is where a member says they don't
-  // know where the flight began — by clearing the prefilled start.
-  await page.goto("/quick-log");
-  const main = page.getByRole("main");
-  const start = main.getByLabel("Tach start", { exact: true });
-  await expect(start).not.toHaveValue("", { timeout: 60_000 });
-  await start.fill("");
-  await main.getByLabel("Tach end", { exact: true }).fill(String(end));
-  await main.getByLabel("Landed at", { exact: true }).fill("KTOA");
-  await main.getByRole("button", { name: "File", exact: true }).click();
-  await Promise.all([
-    page.waitForResponse(
-      (r) => r.url().endsWith("/api/flights") && r.request().method() === "POST"
-    ),
-    page.getByRole("dialog").getByRole("button", { name: "File anyway" }).click(),
-  ]);
+  // Quick Log now requires both readings (Dylan, 2026-12-09), so the gap is
+  // filed through the API, which still takes one when told it's on purpose.
+  const posted = await page.request.post("/api/flights", {
+    data: {
+      aircraftId: aircraft.id,
+      flownOn: new Date().toISOString(),
+      tachStart: null,
+      tachEnd: end,
+      acknowledgeIncomplete: true,
+      landingAirports: ["KTOA"],
+    },
+  });
+  expect(posted.ok()).toBeTruthy();
 
   // It's in the log, as a row with a gap rather than as no row.
   //

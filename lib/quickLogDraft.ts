@@ -64,8 +64,10 @@ export function quickLogDraftKey({
  * forward), and saving that would greet every visit with a "draft" nobody wrote.
  */
 export function quickLogHasProgress(form: QuickLogForm): boolean {
-  return [form.tachEnd, form.hobbsEnd, form.airports, form.fuelAdded, form.fuelPrice, form.fuelCost, form.oilAdded]
-    .some((value) => value.trim() !== "");
+  // Oil opens at "0" (it's required), so only a non-zero amount is progress.
+  const oil = form.oilAdded.trim();
+  const typed = [form.tachEnd, form.hobbsEnd, form.airports, form.fuelAdded, form.fuelPrice, form.fuelCost];
+  return typed.some((value) => value.trim() !== "") || (oil !== "" && Number(oil) !== 0);
 }
 
 const STRING_FIELDS = [

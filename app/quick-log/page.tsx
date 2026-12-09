@@ -42,16 +42,15 @@
 // draft is per member and per airplane, and goes the moment the flight is
 // filed (or the member presses Discard).
 //
-// The button always says "File". A missing tach reading doesn't stop it — an
-// honest gap beats no record — but it ASKS first, in a dialog that says what
-// the gap means and how to close it, rather than renaming the button.
+// Tach start, tach end and oil added are REQUIRED (Dylan, 2026-12-09): oil
+// opens at 0 and takes quarters (0.25, 0.5). A missing one is said in the
+// error line under the form rather than filed as a gap.
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Badge from "@/components/common/Badge";
 import Banner from "@/components/common/Banner";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
-import ConfirmModal from "@/components/common/ConfirmModal";
 import Input from "@/components/common/Input";
 import InfoTip from "@/components/common/InfoTip";
 import Toggle from "@/components/common/Toggle";
@@ -115,7 +114,8 @@ export default function QuickLogPage() {
   const [fuel, setFuel] = useState(EMPTY_FUEL);
   const setFuelField = (field: FuelField, value: string) =>
     setFuel((current) => editFuel(current, field, value));
-  const [oilAdded, setOilAdded] = useState("");
+  // Required, so it opens at 0 rather than blank (Dylan, 2026-12-09).
+  const [oilAdded, setOilAdded] = useState("0");
   // Whose card the fuel went on. Defaults to the member's own, which is the
   // case that needs paying back — the safer default is the one that can't
   // quietly swallow money somebody is owed. Same default, and the same
@@ -140,8 +140,6 @@ export default function QuickLogPage() {
   const [queued, setQueued] = useState(false);
   const outbox = useOutbox();
   const { me } = useMe();
-  // A missing tach reading asks before it files — see the note at the top.
-  const [confirmingGap, setConfirmingGap] = useState(false);
 
   // ── Three reads, all fired in PARALLEL on mount ─────────────────────────
   //
@@ -228,8 +226,9 @@ export default function QuickLogPage() {
     setTachEnd("");
     setHobbsEnd("");
     setAirports("");
+    setOilAdded("0");
     setFuel(EMPTY_FUEL);
-    setOilAdded("");
+    setOilAdded("0");
     setPaidPersonally(true);
     setPurpose("");
     setShowFuel(false);
@@ -252,11 +251,11 @@ export default function QuickLogPage() {
       setFuel(
         restoreFuel({ gallons: draft.fuelAdded, price: draft.fuelPrice, total: draft.fuelCost })
       );
-      setOilAdded(draft.oilAdded);
+      setOilAdded(draft.oilAdded || "0");
       setPaidPersonally(draft.paidPersonally);
       setPurpose(isPurpose(draft.purpose) ? draft.purpose : "");
       setEdited(draft.edited);
-      setShowFuel(Boolean(draft.fuelAdded || draft.fuelPrice || draft.fuelCost || draft.oilAdded));
+      setShowFuel(Boolean(draft.fuelAdded || draft.fuelPrice || draft.fuelCost));
       setDraftSavedAt(draft.savedAt);
     } else if (restoredFor !== null) {
       // Switched airplane, and this one has no draft: start clean.
@@ -415,35 +414,28 @@ export default function QuickLogPage() {
   const airportsHint = airportsHintText();
 
   /**
-   * Which tach reading is missing, worded the way the log's badge words it
-   * ("Needs tach end"), so the dialog and the log say the same thing.
+   * Why the required boxes can't be filed yet, or null: both tach readings
+   * and the oil added (0 is an answer, blank isn't).
    */
-  function missingTach(): string {
-    if (tachStart === "" && tachEnd === "") return "start & tach end";
-    if (tachEnd === "") return "end";
-    return "start";
+  function requiredBoxesError(): string | null {
+    if (tachStart === "" || tachEnd === "") return "Enter the tach start and end.";
+    const oil = Number(oilAdded);
+    if (oilAdded.trim() === "" || !Number.isFinite(oil) || oil < 0) {
+      return "Enter the oil added in quarts (0 if none).";
+    }
+    return null;
   }
-  const missingReading = missingTach();
 
-  /**
-   * The File button. A tach reading missing at either end asks first (the
-   * dialog explains the gap and how to close it); anything else files.
-   */
+  /** The File button: refuses a meter error or an empty required box, else files. */
   function requestFile() {
     setError(null);
     if (meterError) {
       setError(meterError);
       return;
     }
-    // Before the tach-gap question: no point asking about a missing reading
-    // on an entry that can't be filed anyway.
-    const landedAtProblem = requiredLandingAirportsError(airports);
-    if (landedAtProblem) {
-      setError(landedAtProblem);
-      return;
-    }
-    if (tachStart === "" || tachEnd === "") {
-      setConfirmingGap(true);
+    const missing = requiredBoxesError() ?? requiredLandingAirportsError(airports);
+    if (missing) {
+      setError(missing);
       return;
     }
     void submit();
@@ -451,22 +443,13 @@ export default function QuickLogPage() {
 
   async function submit() {
     if (!selected || !me) return;
-    setConfirmingGap(false);
     setError(null);
     setSaved(null);
     setQueued(false);
 
-    // An empty tach end is no longer a refusal — see `acknowledgeIncomplete`
-    // below. A real meter ERROR still is: "tach end below tach start" is a
-    // misread number, not a missing one, and filing it would put a wrong
-    // figure in the log rather than an honest gap.
-    if (meterError) {
-      setError(meterError);
-      return;
-    }
-    const landedAtProblem = requiredLandingAirportsError(airports);
-    if (landedAtProblem) {
-      setError(landedAtProblem);
+    const problem = meterError ?? requiredBoxesError() ?? requiredLandingAirportsError(airports);
+    if (problem) {
+      setError(problem);
       return;
     }
 
@@ -480,13 +463,8 @@ export default function QuickLogPage() {
       // exactly right.
       flightId: session?.id ?? null,
       flownOn: new Date(`${flownOn}T12:00:00`).toISOString(), // local midday: date-only, TZ-safe
-      tachStart: tachStart === "" ? null : Number(tachStart),
-      tachEnd: tachEnd === "" ? null : Number(tachEnd),
-      // "I know this is missing a reading and I want to file it anyway." The
-      // server refuses a blank tach end without it, so a stale client can't
-      // drop the number by accident — the same bargain the checkouts route
-      // strikes over a half-ticked card.
-      acknowledgeIncomplete: true,
+      tachStart: Number(tachStart),
+      tachEnd: Number(tachEnd),
       hobbsStart: hobbsPair ? Number(hobbsStart) : null,
       hobbsEnd: hobbsPair ? Number(hobbsEnd) : null,
       // The airports line becomes the three columns the log already has: how
@@ -507,7 +485,7 @@ export default function QuickLogPage() {
       fuelPaidPersonally: paidPersonally,
       // Not set = let the server take the open session's type, if it has one.
       ...(purpose ? { purpose } : {}),
-      oilAddedQts: oilAdded === "" ? null : Number(oilAdded),
+      oilAddedQts: Number(oilAdded),
       // No turn-off answers, and that's the honest thing: those ticks mean "I
       // confirmed this at the airplane", and there is no way to answer them
       // from a form that never asked. The API's own fallback applies.
@@ -533,19 +511,11 @@ export default function QuickLogPage() {
     }
 
     setBusy(false);
-    const filedHours = tachHours(meters);
-    const gaps = [
-      tachStart === "" ? "start" : null,
-      tachEnd === "" ? "end" : null,
-    ].filter(Boolean);
+    const filedHours = tachHours(meters) ?? 0;
     if (result.kind === "queued") {
       setQueued(true);
     } else {
-      setSaved(
-        filedHours != null
-          ? `Filed ${formatHours(filedHours)} hours on ${selected.tailNumber}.`
-          : `Filed on ${selected.tailNumber} with no tach ${gaps.join(" or ")} reading — it's in the log marked incomplete, and adding the number there bills the hours.`
-      );
+      setSaved(`Filed ${formatHours(filedHours)} hours on ${selected.tailNumber}.`);
     }
 
     // Ready for the next one, with the meters where the airplane now reads.
@@ -559,7 +529,7 @@ export default function QuickLogPage() {
     setEdited({ tachStart: tachEnd !== "", hobbsStart: hobbsEnd !== "" });
     setAirports("");
     setFuel(EMPTY_FUEL);
-    setOilAdded("");
+    setOilAdded("0");
     setPaidPersonally(true);
     setPurpose("");
     setShowFuel(false);
@@ -647,6 +617,7 @@ export default function QuickLogPage() {
         <div className="grid gap-3 sm:grid-cols-2">
           <Input
             label="Tach start"
+            required
             type="number"
             step="0.1"
             min="0"
@@ -659,6 +630,7 @@ export default function QuickLogPage() {
           />
           <Input
             label="Tach end"
+            required
             type="number"
             step="0.1"
             min="0"
@@ -733,6 +705,20 @@ export default function QuickLogPage() {
 
         <FlightTypeSelect value={purpose} onChange={setPurpose} />
 
+        {/* Required, opening at 0, in quarters (Dylan, 2026-12-09). */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input
+            label="Oil added"
+            required
+            type="number"
+            step="0.25"
+            min="0"
+            value={oilAdded}
+            onChange={(e) => setOilAdded(e.target.value)}
+            hint="Quarts. 0 if none; 0.25 or 0.5 for part of one"
+          />
+        </div>
+
         {meterError ? (
           <p className="text-sm text-red-600 dark:text-red-400">{meterError}</p>
         ) : null}
@@ -776,13 +762,13 @@ export default function QuickLogPage() {
         >
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-semibold">
-              Fuel &amp; oil <span className="font-normal text-gray-400">— optional</span>
+              Fuel <span className="font-normal text-gray-400">— optional</span>
             </span>
             <span className="block text-xs text-gray-500 dark:text-gray-400">
-              {hasFuel(fuel) || oilAdded
+              {hasFuel(fuel)
                 ? `${fuel.gallons || "—"} gal${fuel.total ? ` · $${fuel.total}` : ""}${
                     fuel.total ? (paidPersonally ? " · own card" : " · club card") : ""
-                  }${oilAdded ? ` · ${oilAdded} qt oil` : ""}`
+                  }`
                 : "Anything you put in after this flight"}
             </span>
           </span>
@@ -803,17 +789,6 @@ export default function QuickLogPage() {
         {showFuel ? (
           <div className="space-y-3 border-t border-gray-100 pt-3 dark:border-gray-700">
             <FuelFields entry={fuel} onChange={setFuelField} className="grid gap-3 sm:grid-cols-3" />
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Input
-                label="Oil added"
-                type="number"
-                step="0.5"
-                min="0"
-                value={oilAdded}
-                onChange={(e) => setOilAdded(e.target.value)}
-                hint="Quarts"
-              />
-            </div>
             {/* Whose card — the one fact that decides whether a credit is
                 written. Always here rather than revealed once a cost is typed:
                 it was gated on the cost box and people couldn't find it, which
@@ -841,14 +816,8 @@ export default function QuickLogPage() {
         ) : null}
       </Card>
 
-      {/* The button is NEVER disabled by a missing reading, which is the same
-          rule the checkout pages' Complete button follows: a member who
-          genuinely can't answer something must still be able to file what they
-          DID do, and a button that won't press with no explanation is the
-          worst version of that. An entry with a gap is a better record than no
-          entry — it bills nothing until the number arrives, and filling it in
-          from the log bills it then. What still stops a file is a meter
-          ERROR, because that's a wrong number rather than a missing one. */}
+      {/* The button isn't disabled by an empty required box: pressing it says
+          which one, in the error line. A meter ERROR does disable it. */}
       {/* Phone and tablet: File runs the full width, the easy target for a
           thumb at the tail, with its note beneath. A computer (`lg` up): the
           button sits at the RIGHT, where a form's submit is expected, and the
@@ -890,29 +859,6 @@ export default function QuickLogPage() {
         </p>
       </div>
 
-      {/* A missing reading files an honest GAP, not a refusal — but the member
-          is told what that means, and how to close it, before it happens. */}
-      <ConfirmModal
-        open={confirmingGap}
-        title={`File without a tach ${missingReading === "start & tach end" ? "reading" : missingReading}?`}
-        confirmLabel="File anyway"
-        cancelLabel="Keep editing"
-        busy={busy}
-        onConfirm={() => void submit()}
-        onCancel={() => setConfirmingGap(false)}
-      >
-        <p>
-          It goes into the flight log marked{" "}
-          <strong>
-            Needs tach {missingReading}
-          </strong>{" "}
-          and bills nothing yet.
-        </p>
-        <p>
-          To finish it: open the entry in the <strong>Flight log</strong>, tap
-          Edit, and add the reading. The hours bill as soon as it&rsquo;s saved.
-        </p>
-      </ConfirmModal>
     </div>
   );
 }

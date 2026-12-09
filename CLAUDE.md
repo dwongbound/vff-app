@@ -234,7 +234,9 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   negative = money out. With nobody to chase it has NO paid/unpaid state: it
   counts toward the club balance the moment it exists, unless voided, and is
   never outstanding (`isClubLine` / `balanceContribution` / `owedContribution`
-  in lib/finance.ts; the UI shows it no Paid button). Only ever ONE_OFF, only
+  in lib/finance.ts; the UI shows it no Paid button). It may still carry a
+  `paidAt` set from the pencil's "Paid on" box (Dylan, 2026-12-09: every line
+  has one) — a record of when the club paid out, which changes no total. Only ever ONE_OFF, only
   ever filed with an explicit `club: true` (a missing memberId is still "pick
   a member"), and only visible in the club-wide views.
   `deletedAt`/`deletedById` TOMBSTONE a deleted DERIVED line (dues, flight,
@@ -322,10 +324,11 @@ meters from the last FILED flight ▸ the session ▸ today's preflight (Dylan,
 2026-12-02; `pickStartReading` in lib/flightSession.ts) and
 names WHOSE reading each is and when, and validates through the same
 `validateMeters`. Landings are entered as a list of AIRPORTS rather than a
-count (`lib/landingAirports.ts`), and it can file an INCOMPLETE entry — see the
-gotcha. The button always says "File"; a missing tach reading opens a
-`ConfirmModal` ("File without a tach end?") saying the entry lands as "Needs
-tach end" and how to finish it from the log. It AUTOSAVES on the device
+count (`lib/landingAirports.ts`). Tach start, tach end and "Oil added" are
+REQUIRED (Dylan, 2026-12-09): oil sits in the main card, opens at 0 and takes
+quarters (0.25, 0.5); an empty one is named in the error line and nothing is
+filed (the API still takes an incomplete entry with `acknowledgeIncomplete`,
+but Quick Log no longer sends it). The Fuel section stays optional. It AUTOSAVES on the device
 (`lib/quickLogDraft.ts`, per member AND per airplane, swept with the other
 drafts) — only what the member brought counts as a draft, never the prefilled
 start boxes — and the draft goes on File or Discard. `deviceStore()`
@@ -746,6 +749,13 @@ owns the only splash in the app.
   chevron after its label; a bar per airport, month picker, Export in the
   footer; fetched on first open) and exported by `landingReportSheet` in
   `exports.ts`. ✅tested
+- `oilReport.ts` — quarts of oil put into ONE airplane, month by month
+  (Dylan, 2026-12-09: "the same as" the Landings tile): filed flights'
+  `oilAddedQts` plus Add Fuel fill-ups, every month in the window kept (0 when
+  none), newest first. Served by `GET /api/reports/oil?aircraftId=…&months=N`
+  (any member; default 24), read by the log page with its flights: the Club
+  view's fourth tile, "Oil / month" (the Club tiles are 2×2 on a phone), opens
+  `OilByMonth`, a month picker over the quarts and each entry. ✅tested
 - `inflightReference.ts` — the card's takeoff/climb/cruise/descent phases and
   the KTOA (Zamperini Field, the club's home) frequency block, as read-only data. Deliberately NOT checkout items:
   nothing ticked in the air, nothing blocking a sign-off. The climb's Vx / Vy /
@@ -1892,7 +1902,7 @@ hover: brushing past a control that changes a stored value shouldn't open it.
   post-flight form, filing without the number you just read off the panel is
   almost always a slip — but `acknowledgeIncomplete: true` gets past it, the
   same bargain the checkouts route strikes over a half-ticked card. Quick Log
-  always sends it, so its button is never disabled by a MISSING number (a
+  used to send it (it no longer does: its tach boxes are required), so its button is never disabled by a MISSING number (a
   wrong one — tach end below start — still refuses, because that files a false
   figure rather than an honest gap). The result is FILED with a hole in it,
   which is deliberately not the same as OPEN: `isOpenSession` keys on `filedAt`
