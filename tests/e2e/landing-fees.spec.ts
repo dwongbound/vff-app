@@ -120,7 +120,7 @@ test("the fee reaches the statement as its own line", async ({ page }) => {
   await expect(charges).toBeVisible({ timeout: 60_000 });
   const feeRow = charges.getByRole("listitem").filter({ hasText: "Landing fee" });
   await expect(feeRow).toContainText("$6.00");
-  await expect(feeRow).toContainText("Unpaid");
+  await expect(feeRow).toContainText("Charged");
   await expect(charges.getByText("Flight time")).toBeVisible();
 
   // Clean up after ourselves: this suite shares one database, and a stray

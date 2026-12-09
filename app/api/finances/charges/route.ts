@@ -3,14 +3,21 @@
 //
 // POST /api/finances/charges
 //
-// Three shapes, and who may send each is the first thing decided:
+// Four shapes, and who may send each is the first thing decided:
+//
+//   payment: true         — money that changed hands (Dylan, 2026-12-09:
+//                           running balances, no "paid" ticks). memberId,
+//                           a POSITIVE amount, and `paidOut: true` when the
+//                           CLUB paid the MEMBER. `finance:manage`. Stored
+//                           negative when the member paid, positive when paid
+//                           out, so a balance is the sum of every line.
 //
 //   reimbursement: true   — "the club owes this member for X". Amount is a
 //                           POSITIVE number of dollars and is stored negative.
 //                           A member may file one for THEMSELVES
 //                           (`finance:claim-own`); for anyone else it takes
-//                           `finance:manage`. Lands unpaid: the officer still
-//                           has to pay it out, or void it.
+//                           `finance:manage`. The officer settles it with a
+//                           payment line (Paid out), or voids it.
 //   club: true            — the club's OWN money, no member: the "Club funds"
 //                           form. `finance:manage`. Positive = money in,
 //                           negative = money out. With nobody to chase it has
@@ -37,6 +44,7 @@ const INCLUDE = {
   // Who ticked the line off as settled — money marked paid by nobody
   // in particular is how a statement loses an argument later.
   paidBy: { select: { id: true, name: true, email: true } },
+  photos: { orderBy: { createdAt: "asc" as const } },
 } as const;
 
 export async function POST(req: Request) {
@@ -48,6 +56,7 @@ export async function POST(req: Request) {
   if (!body) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
+  if (body.payment === true) return addPayment(body, user.id, officer);
 
   const reimbursement = body.reimbursement === true;
   const clubLine = body.club === true;
@@ -161,4 +170,48 @@ export async function POST(req: Request) {
   });
 
   return NextResponse.json(serializeCharge(created, user.id), { status: 201 });
+}
+
+/**
+ * A PAYMENT line: a member paid the club (stored negative) or the club paid a
+ * member out (`paidOut`, stored positive). A removed member may still be paid
+ * or pay — that's how their last bill is settled.
+ */
+async function addPayment(body: Record<string, unknown>, userId: string, officer: boolean) {
+  if (!officer) {
+    return NextResponse.json(
+      { error: "Only the Finance Officer or an admin can record payments." },
+      { status: 403 }
+    );
+  }
+  const memberId = typeof body.memberId === "string" ? body.memberId : "";
+  if (!memberId) return NextResponse.json({ error: "Pick a member." }, { status: 400 });
+  const member = await prisma.user.findUnique({ where: { id: memberId }, select: { id: true } });
+  if (!member) return NextResponse.json({ error: "No such member." }, { status: 404 });
+
+  const parsed = parseDollars(body.amountDollars);
+  if (parsed === null || parsed <= 0) {
+    return NextResponse.json({ error: "Enter the amount paid." }, { status: 400 });
+  }
+  const paidOut = body.paidOut === true;
+  const incurredOn = body.incurredOn ? new Date(String(body.incurredOn)) : new Date();
+  if (Number.isNaN(incurredOn.getTime())) {
+    return NextResponse.json({ error: "Invalid date." }, { status: 400 });
+  }
+  const typed = typeof body.description === "string" ? body.description.trim() : "";
+  const description = typed || (paidOut ? "Paid out" : "Payment received");
+
+  const created = await prisma.charge.create({
+    data: {
+      memberId,
+      kind: "PAYMENT",
+      amountCents: paidOut ? parsed : -parsed,
+      description,
+      period: periodOf(incurredOn),
+      incurredOn,
+      createdById: userId,
+    },
+    include: INCLUDE,
+  });
+  return NextResponse.json(serializeCharge(created, userId), { status: 201 });
 }

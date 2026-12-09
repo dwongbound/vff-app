@@ -260,6 +260,27 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   idempotent — `(memberId, recurringChargeId, period)` and `(flightId, kind)` —
   and rely on Postgres treating NULLs as distinct, which leaves hand-entered
   lines free to repeat.
+- **Running balances (Dylan, 2026-12-09).** There is NO "paid" state on a
+  member line any more. A member's balance is the SUM of every standing line;
+  money changing hands is its own Charge of kind `PAYMENT` (negative = the
+  member paid the club, positive = the club paid them out), filed by an
+  officer through `POST /api/finances/charges { payment: true, memberId,
+  amountDollars, paidOut? }` (AddMoneyModal's "Payment" mode). The club
+  balance is club lines minus member payments (`clubBalanceCents`). Month
+  headers read what that month's member charges come to ("$X owed") plus any
+  payments. `/api/finances/charges/paid` and PATCH `{ paid }` are gone;
+  `paidAt` survives only as a CLUB line's "Paid on" record. Old paid marks on
+  member lines were NOT converted (Dylan, 2026-12-09): they're ignored, so
+  those lines count as owed until an officer records the payments by hand. Invoices:
+  month = previous balance + charges − owed − payments; "all" = account
+  statement of every line.
+- **Charge attachments.** `Photo.chargeId` (cascade): a receipt or bill on a
+  finance line, uploaded through `POST /api/photos` with `subject: "charge"`
+  after the line exists (`lib/chargeUploads.ts`), stored under `charges/`.
+  Who may attach / see: `lib/chargeAttachments.ts` (the line's member, its
+  filer, the Finance Officer; club-wide readers may also see). Rows show a 📎
+  link per attachment; the pencil adds/removes them; when storage isn't
+  configured `PhotoUploader` shows the "no image support" line instead.
 - **AccessKey** — a member's personal access key for their own assistant
   (Jarvis): `name`, `keyHash` (SHA-256, unique — the key is 256 random bits,
   so no slow hash), `canWrite` (may also book, change and cancel its member's

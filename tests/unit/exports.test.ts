@@ -283,6 +283,7 @@ describe("financesWorkbook", () => {
     paidBy: null,
     createdAt: new Date(2026, 7, 5).toISOString(),
     mine: true,
+    photos: [],
   };
 
   const credit = {

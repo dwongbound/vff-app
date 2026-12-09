@@ -3,11 +3,15 @@
 // GET streams the bytes out of storage behind the session check — this is what
 // lets the bucket stay private. Club photos (a scraped wingtip, a fuel
 // receipt) are all readable by any signed-in member; deleting is restricted to
-// whoever uploaded it, or an admin.
+// whoever uploaded it, or an admin. A FINANCE LINE's attachment is money, so it
+// follows Finances' privacy rule instead: the line's member, whoever filed it,
+// or a club-wide finance reader (`canSeeChargeAttachment`).
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getStorage, storageStatus } from "@/lib/storage";
+import { canSeeChargeAttachment } from "@/lib/chargeAttachments";
+import { can } from "@/lib/positions";
 
 export async function GET(
   _req: Request,
@@ -30,9 +34,17 @@ export async function GET(
   const { id } = await params;
   const photo = await prisma.photo.findUnique({
     where: { id },
-    select: { key: true, contentType: true },
+    select: {
+      key: true,
+      contentType: true,
+      uploadedById: true,
+      charge: { select: { memberId: true, createdById: true } },
+    },
   });
   if (!photo) return NextResponse.json({ error: "No such photo." }, { status: 404 });
+  if (photo.charge && photo.uploadedById !== user.id && !canSeeChargeAttachment(user, photo.charge)) {
+    return NextResponse.json({ error: "No such photo." }, { status: 404 });
+  }
 
   const object = await getStorage().get(photo.key);
   if (!object) {
@@ -62,10 +74,13 @@ export async function DELETE(
   const { id } = await params;
   const photo = await prisma.photo.findUnique({
     where: { id },
-    select: { id: true, key: true, uploadedById: true },
+    select: { id: true, key: true, uploadedById: true, chargeId: true },
   });
   if (!photo) return NextResponse.json({ error: "No such photo." }, { status: 404 });
-  if (photo.uploadedById !== user.id && !user.isAdmin) {
+  // The Finance Officer may also take an attachment off a line — tidying the
+  // books is their job.
+  const officer = photo.chargeId !== null && can(user, "finance:manage");
+  if (photo.uploadedById !== user.id && !user.isAdmin && !officer) {
     return NextResponse.json({ error: "That isn't your photo." }, { status: 403 });
   }
 

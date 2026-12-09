@@ -146,6 +146,10 @@ enum ChargeKind {
   // once each month is over: the aircraft lease, or the engine reserve worked
   // out from that month's tach hours. Stored negative (money out). Appended.
   CLUB_RECURRING
+  // Money changing hands between a member and the club (Dylan, 2026-12-09:
+  // running balances, no "paid" ticks). Negative = the member paid the club;
+  // positive = the club paid the member out. Appended.
+  PAYMENT
 }
 
 model User {
@@ -903,12 +907,16 @@ model Photo {
   squawkId   String?
   checkout   Checkout? @relation(fields: [checkoutId], references: [id], onDelete: Cascade)
   checkoutId String?
+  // A receipt or other attachment on a finance line (Dylan, 2026-12-09).
+  charge     Charge?   @relation(fields: [chargeId], references: [id], onDelete: Cascade)
+  chargeId   String?
 
   createdAt DateTime @default(now())
 
   @@index([flightId])
   @@index([squawkId])
   @@index([checkoutId])
+  @@index([chargeId])
   @@map("photos")
 }
 
@@ -999,6 +1007,11 @@ model Charge {
   voided     Boolean @default(false)
   voidReason String?
 
+  // RETIRED for member lines (Dylan, 2026-12-09): balances run, and money
+  // paid is its own PAYMENT line. The 20261210 migration turned every paid
+  // member line into a payment and cleared these. A CLUB line may still carry
+  // `paidAt` as the day the club paid another party — a record, no total.
+  //
   // Settled: the member has paid this line.
   //
   // Deliberately NOT the same thing as `voided`, which is the club saying the
@@ -1039,6 +1052,9 @@ model Charge {
   // the index above, so they carry their own key "<ruleId>:<period>" — what
   // makes materialising them idempotent (createMany skipDuplicates).
   clubRuleKey String? @unique
+
+  // Attachments (receipts), stored like squawk photos.
+  photos Photo[]
 
   @@unique([memberId, recurringChargeId, period])
   @@unique([flightId, kind])

@@ -332,10 +332,10 @@ async function ensureClubRuleLines(rules: RecurringRule[], periods: Period[]) {
 }
 
 /**
- * The club's balance — its WORTH — summed by the database: member lines once
- * they're PAID, plus every standing club line (no member) whatever its paid
- * flag says, since there is nobody whose paying it would be. Voided and
- * tombstoned lines never count. `balanceContribution` in lib/finance.ts is the
+ * The club's balance — its WORTH — summed by the database: every standing
+ * club line (no member), plus what members have PAID in (their PAYMENT lines,
+ * stored negative on their statements, so subtracted). Voided and tombstoned
+ * lines never count. `balanceContribution` in lib/finance.ts is the
  * same rule for one line; the ledger's summary and the balance-setting route
  * both read this, so the figure on screen and the one a reset starts from are
  * the same number.
@@ -344,7 +344,7 @@ export async function clubBalanceCents(): Promise<number> {
   const live = { deletedAt: null, voided: false };
   const [paid, club] = await Promise.all([
     prisma.charge.aggregate({
-      where: { ...live, paidAt: { not: null }, memberId: { not: null } },
+      where: { ...live, kind: "PAYMENT", memberId: { not: null } },
       _sum: { amountCents: true },
     }),
     prisma.charge.aggregate({
@@ -352,5 +352,5 @@ export async function clubBalanceCents(): Promise<number> {
       _sum: { amountCents: true },
     }),
   ]);
-  return (paid._sum.amountCents ?? 0) + (club._sum.amountCents ?? 0);
+  return (club._sum.amountCents ?? 0) - (paid._sum.amountCents ?? 0);
 }

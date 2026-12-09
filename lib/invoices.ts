@@ -39,9 +39,9 @@ export function isInvoiceScope(value: unknown): value is InvoiceScope {
   return value === "all" || isPeriod(value);
 }
 
-/** "September 2026", or "Everything unpaid". */
+/** "September 2026", or "All activity". */
 export function scopeLabel(scope: InvoiceScope): string {
-  return scope === "all" ? "Everything unpaid" : formatPeriod(scope);
+  return scope === "all" ? "All activity" : formatPeriod(scope);
 }
 
 /** The subset of a Charge an invoice needs. */
@@ -52,17 +52,16 @@ export interface InvoiceCharge {
   period: Period;
   incurredOn: Date | string;
   voided: boolean;
-  paidAt: Date | string | null;
 }
 
 /**
  * The lines this scope puts on the invoice, oldest first: a month's standing
- * lines (paid or not), or every standing unpaid line for "all".
+ * lines (payments included), or every standing line for "all".
  */
 export function invoiceLines<T extends InvoiceCharge>(scope: InvoiceScope, charges: T[]): T[] {
   return charges
     .filter((c) => !c.voided)
-    .filter((c) => (scope === "all" ? !c.paidAt : c.period === scope))
+    .filter((c) => scope === "all" || c.period === scope)
     .sort((a, b) => new Date(a.incurredOn).getTime() - new Date(b.incurredOn).getTime());
 }
 
@@ -73,6 +72,8 @@ export interface InvoiceInput {
   charges: InvoiceCharge[];
   /** What the member owes across ALL months (positive = owes the club). */
   balanceDueCents: number;
+  /** For a month: the running balance before it (every earlier month). */
+  previousBalanceCents?: number;
   /** The officer sending it, named in the sign-off. */
   officerName: string;
   /** Where "see it in the app" links to — the Finances page. */
@@ -112,11 +113,12 @@ export function invoiceFor(input: InvoiceInput, issuedOn: Date = new Date()): In
     what: line.description || CHARGE_KIND_LABELS[line.kind],
     kind: CHARGE_KIND_LABELS[line.kind],
     amountCents: line.amountCents,
-    paid: Boolean(line.paidAt),
+    payment: line.kind === "PAYMENT",
   }));
-  // The PDF's own sum (charges − owed − paid), so the figure recorded for
-  // the send is the one the member read.
-  const amountDueCents = statementTotals(rows).dueCents;
+  const previousBalanceCents = input.scope === "all" ? 0 : (input.previousBalanceCents ?? 0);
+  // The PDF's own sum (previous + charges − owed − payments), so the figure
+  // recorded for the send is the one the member read.
+  const amountDueCents = statementTotals(rows, previousBalanceCents).dueCents;
   const label = scopeLabel(input.scope);
   const firstName = input.memberName.split(/\s+/)[0] || input.memberName;
 
@@ -130,11 +132,12 @@ export function invoiceFor(input: InvoiceInput, issuedOn: Date = new Date()): In
   const showBalance = input.scope !== "all" && input.balanceDueCents !== amountDueCents;
 
   const statement: Statement = {
-    title: input.scope === "all" ? "Everything unpaid" : `Statement for ${label}`,
+    title: input.scope === "all" ? "Account statement" : `Statement for ${label}`,
     label,
     grouped: input.scope === "all",
     memberName: input.memberName,
     rows,
+    previousBalanceCents,
     balanceDueCents: showBalance ? input.balanceDueCents : null,
     financesUrl: input.financesUrl,
     issuedOn,
@@ -149,7 +152,7 @@ export function invoiceFor(input: InvoiceInput, issuedOn: Date = new Date()): In
 
   const intro =
     input.scope === "all"
-      ? `Attached is a statement of everything on your ${CLUB_NAME} account that is still unpaid.`
+      ? `Attached is a statement of everything on your ${CLUB_NAME} account.`
       : `Attached is your ${CLUB_NAME} statement for ${label}.`;
 
   const text = [
@@ -183,11 +186,11 @@ export function invoiceFor(input: InvoiceInput, issuedOn: Date = new Date()): In
   return { subject, text, html, attachment, amountDueCents, lineCount: lines.length };
 }
 
-/** "VFF statement 2026-08 - Alex Rivera.pdf" / "VFF unpaid - Alex Rivera.pdf". */
+/** "VFF statement 2026-08 - Alex Rivera.pdf" / "VFF account - Alex Rivera.pdf". */
 export function attachmentName(scope: InvoiceScope, memberName: string): string {
   // Only characters every mail client and file system is happy with.
   const who = memberName.replace(/[^A-Za-z0-9 .'-]+/g, "").replace(/\s+/g, " ").trim() || "member";
-  const what = scope === "all" ? "VFF unpaid" : `VFF statement ${scope}`;
+  const what = scope === "all" ? "VFF account" : `VFF statement ${scope}`;
   return `${what} - ${who}.pdf`;
 }
 

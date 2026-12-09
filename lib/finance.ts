@@ -75,7 +75,8 @@ export type ChargeKind =
   | "LANDING_FEE"
   | "PAYBACK"
   | "REIMBURSEMENT"
-  | "CLUB_RECURRING";
+  | "CLUB_RECURRING"
+  | "PAYMENT";
 
 export const CHARGE_KIND_LABELS: Record<ChargeKind, string> = {
   DUES: "Dues",
@@ -86,7 +87,19 @@ export const CHARGE_KIND_LABELS: Record<ChargeKind, string> = {
   PAYBACK: "Monthly payback",
   REIMBURSEMENT: "Reimbursement",
   CLUB_RECURRING: "Monthly club cost",
+  PAYMENT: "Payment",
 };
+
+/**
+ * A PAYMENT line is money actually changing hands between a member and the
+ * club (Dylan, 2026-12-09: a running balance, no "paid" ticks). Negative =
+ * the member paid the club; positive = the club paid the member out. It is
+ * its own entry on the statement, so a member's balance is simply the sum of
+ * every standing line.
+ */
+export function isPayment(charge: { kind?: string }): boolean {
+  return charge.kind === "PAYMENT";
+}
 
 /**
  * Written by a person rather than derived from a source row — an officer's
@@ -95,15 +108,15 @@ export const CHARGE_KIND_LABELS: Record<ChargeKind, string> = {
  * model's `deletedAt`).
  */
 export function isHandEntered(kind: ChargeKind | string): boolean {
-  return kind === "ONE_OFF" || kind === "REIMBURSEMENT";
+  return kind === "ONE_OFF" || kind === "REIMBURSEMENT" || kind === "PAYMENT";
 }
 
 /** The shape the totals below need — a subset of a Charge row. */
 export interface ChargeLike {
   amountCents: number;
   voided: boolean;
-  /** When the Finance Officer marked it settled; null/absent = unpaid. */
-  paidAt?: string | Date | null;
+  /** PAYMENT lines are money moving, not a charge — see `isPayment`. */
+  kind?: string;
 }
 
 export interface Totals {
@@ -114,9 +127,8 @@ export interface Totals {
   /** What the member actually owes: charged - credited. May be negative. */
   balanceCents: number;
   /**
-   * Of that, what has been marked settled — the net of paid lines, credits
-   * included, so ticking off a charge and its fuel credit together nets out
-   * exactly the way the balance does.
+   * Payments: what the member paid the club, less what the club paid them out
+   * (the PAYMENT lines, sign flipped).
    */
   paidCents: number;
   /**
@@ -144,11 +156,13 @@ export function totals(charges: ChargeLike[]): Totals {
   let paidCents = 0;
   for (const charge of charges) {
     if (charge.voided) continue;
+    // A payment isn't what the month cost; it's what was paid against it.
+    if (isPayment(charge)) {
+      paidCents -= charge.amountCents;
+      continue;
+    }
     if (charge.amountCents >= 0) chargedCents += charge.amountCents;
     else creditedCents += -charge.amountCents;
-    // Signed, so a settled credit reduces what's been settled — the paid
-    // total is a net of the same lines the balance is.
-    if (charge.paidAt) paidCents += charge.amountCents;
   }
   const balanceCents = chargedCents - creditedCents;
   return {
@@ -529,25 +543,23 @@ export function periodsBetween(newest: Period, oldest: Period): Period[] {
 }
 
 /**
- * What one line adds to what is still owed: its amount while it stands
- * unsettled, nothing once it's paid or voided. The same rule `totals` applies
- * to `outstandingCents`, stated for a single line so a change to one line can
- * be applied to a total as a difference.
+ * What one line adds to a member's RUNNING balance: its amount unless voided.
+ * Payments are lines too (negative when the member paid), so the balance is
+ * just the sum. Stated per line so a change can be applied as a difference.
  */
 export function outstandingContribution(charge: ChargeLike): number {
-  if (charge.voided || charge.paidAt) return 0;
+  if (charge.voided) return 0;
   return charge.amountCents;
 }
 
 /**
- * What one line has actually MOVED, from the club's side: its amount once it's
- * been paid, nothing while it's still owed (or voided). The other half of
- * `outstandingContribution` — every standing line is in exactly one of the two
- * — and the club's worth is the sum of this over every line it has.
+ * What one line has actually MOVED into the club's account: a member's
+ * payment (stored negative on their statement, so the sign flips), nothing
+ * for any other member line. The club's worth is club lines plus this.
  */
 export function paidContribution(charge: ChargeLike): number {
-  if (charge.voided || !charge.paidAt) return 0;
-  return charge.amountCents;
+  if (charge.voided || !isPayment(charge)) return 0;
+  return -charge.amountCents;
 }
 
 /**

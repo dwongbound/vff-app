@@ -17,7 +17,6 @@ function line(over: Partial<InvoiceCharge>): InvoiceCharge {
     period: "2026-09",
     incurredOn: "2026-09-10T19:00:00Z",
     voided: false,
-    paidAt: null,
     ...over,
   };
 }
@@ -38,22 +37,22 @@ describe("isInvoiceScope / scopeLabel", () => {
   });
   it("names the scope", () => {
     expect(scopeLabel("2026-09")).toBe("September 2026");
-    expect(scopeLabel("all")).toBe("Everything unpaid");
+    expect(scopeLabel("all")).toBe("All activity");
   });
 });
 
 describe("invoiceLines", () => {
   const lines = [
     line({ description: "late", incurredOn: "2026-09-20T12:00:00Z" }),
-    line({ description: "early", incurredOn: "2026-09-02T12:00:00Z", paidAt: "2026-09-30T00:00:00Z" }),
+    line({ description: "early", incurredOn: "2026-09-02T12:00:00Z" }),
     line({ description: "voided", voided: true }),
     line({ description: "august", period: "2026-08", incurredOn: "2026-08-05T12:00:00Z" }),
   ];
-  it("a month keeps its standing lines, paid ones included, oldest first", () => {
+  it("a month keeps its standing lines, oldest first", () => {
     expect(invoiceLines("2026-09", lines).map((l) => l.description)).toEqual(["early", "late"]);
   });
-  it("all time keeps every unpaid standing line", () => {
-    expect(invoiceLines("all", lines).map((l) => l.description)).toEqual(["august", "late"]);
+  it("all time keeps every standing line", () => {
+    expect(invoiceLines("all", lines).map((l) => l.description)).toEqual(["august", "early", "late"]);
   });
 });
 
@@ -73,7 +72,7 @@ describe("invoiceFor", () => {
     const all = invoiceFor({
       ...base,
       scope: "all",
-      charges: [line({ paidAt: "2026-09-30" })],
+      charges: [],
       balanceDueCents: 0,
     });
     expect(all.amountDueCents).toBe(0);
@@ -87,13 +86,13 @@ describe("invoiceFor", () => {
         charges: [
           line({ amountCents: 15000 }),
           line({ kind: "FUEL_CREDIT", amountCents: -4000, description: "Fuel" }),
-          line({ kind: "DUES", amountCents: 5000, description: "Dues", paidAt: "2026-09-02" }),
+          line({ kind: "PAYMENT", amountCents: -5000, description: "Payment received" }),
         ],
-        balanceDueCents: 11000,
+        balanceDueCents: 6000,
       },
       new Date("2026-10-01T18:00:00Z")
     )!;
-    expect(inv.amountDueCents).toBe(11000);
+    expect(inv.amountDueCents).toBe(6000);
     expect(inv.lineCount).toBe(3);
     expect(inv.subject).toBe("VFF Flying Club statement for September 2026");
     expect(inv.text).toContain("Hi Alex,");
@@ -104,8 +103,8 @@ describe("invoiceFor", () => {
     const pdf = pdfText(inv.attachment.content);
     expect(pdf.startsWith("%PDF-1.4")).toBe(true);
     expect(pdf).toContain("(Alex Rivera)");
-    expect(pdf).toContain("($110.00)");
-    expect(pdf).toContain("(PAID CLUB)");
+    expect(pdf).toContain("($60.00)");
+    expect(pdf).toContain("(PAYMENT)");
   });
 
   it("tells the member how to pay, in the email and on the PDF", () => {
@@ -164,7 +163,7 @@ describe("invoiceFor", () => {
       balanceDueCents: 20000,
     })!;
     expect(inv.subject).toBe("VFF Flying Club: what you owe the club");
-    expect(inv.attachment.filename).toBe("VFF unpaid - Alex Rivera.pdf");
+    expect(inv.attachment.filename).toBe("VFF account - Alex Rivera.pdf");
     const pdf = pdfText(inv.attachment.content);
     expect(pdf.indexOf("(August 2026)")).toBeGreaterThan(-1);
     expect(pdf.indexOf("(August 2026)")).toBeLessThan(pdf.indexOf("(September 2026)"));
@@ -185,32 +184,40 @@ describe("invoiceFor", () => {
 });
 
 describe("statementTotals", () => {
-  it("is charges − owed + paid out − paid club", () => {
-    const t = statementTotals([
-      { amountCents: 25000, paid: false },
-      { amountCents: 17280, paid: true },
-      { amountCents: -18873, paid: true },
-      { amountCents: -4000, paid: false },
-    ]);
+  it("is previous + charges − owed − payments", () => {
+    const t = statementTotals(
+      [
+        { amountCents: 25000, payment: false },
+        { amountCents: -4000, payment: false },
+        { amountCents: -15000, payment: true },
+        { amountCents: 2000, payment: true },
+      ],
+      5000
+    );
     expect(t).toEqual({
-      chargedCents: 42280,
-      owedCents: 22873,
-      paidOutCents: 18873,
-      paidClubCents: 17280,
-      dueCents: 42280 - 22873 + 18873 - 17280,
+      previousCents: 5000,
+      chargedCents: 25000,
+      owedCents: 4000,
+      paymentsCents: 13000,
+      dueCents: 5000 + 25000 - 4000 - 13000,
     });
   });
 
-  it("matches the ledger's outstanding figure", () => {
-    const rows = [
-      { amountCents: 15000, paid: false },
-      { amountCents: -4000, paid: false },
-      { amountCents: 5000, paid: true },
-      { amountCents: -3000, paid: true },
-    ];
-    // Unpaid lines only: 150 − 40 = 110.
-    expect(statementTotals(rows).dueCents).toBe(11000);
+  it("is the running balance when there's no earlier month", () => {
+    expect(statementTotals([{ amountCents: 15000, payment: false }]).dueCents).toBe(15000);
   });
+});
+
+it("carries the balance from earlier months into a month's amount due", () => {
+  const inv = invoiceFor({
+    ...base,
+    scope: "2026-09",
+    charges: [line({})],
+    previousBalanceCents: 2500,
+    balanceDueCents: 12500,
+  });
+  expect(inv.amountDueCents).toBe(12500);
+  expect(pdfText(inv.attachment.content)).toContain("(Previous balance)");
 });
 
 describe("statementPdf", () => {
@@ -220,24 +227,25 @@ describe("statementPdf", () => {
     grouped: false,
     memberName: "Alex Rivera",
     balanceDueCents: null,
+    previousBalanceCents: 0,
     financesUrl: "https://example.test/finances",
     issuedOn: new Date("2026-10-01T18:00:00Z"),
   };
 
-  it("tags a paid credit PAID OUT and a paid charge PAID CLUB, never plain PAID", () => {
+  it("tags a payment in PAYMENT and a payout PAID OUT, never plain PAID", () => {
     const pdf = pdfText(
       statementPdf({
         ...statement,
         rows: [
-          { date: "Sep 1", month: "2026-09", what: "Dues", kind: "Dues", amountCents: 25000, paid: true },
-          { date: "Sep 2", month: "2026-09", what: "Fuel", kind: "Fuel credit", amountCents: -4000, paid: true },
+          { date: "Sep 1", month: "2026-09", what: "Zelle", kind: "Payment", amountCents: -25000, payment: true },
+          { date: "Sep 2", month: "2026-09", what: "Paid out", kind: "Payment", amountCents: 4000, payment: true },
         ],
       })
     );
-    expect(pdf).toContain("(PAID CLUB)");
+    expect(pdf).toContain("(PAYMENT)");
     expect(pdf).toContain("(PAID OUT)");
     expect(pdf).not.toContain("(PAID)");
-    for (const label of ["Charges", "Owed", "Paid out", "Paid club", "Nothing owed"]) {
+    for (const label of ["Charges", "Owed", "Payments"]) {
       expect(pdf).toContain(`(${label})`);
     }
   });
@@ -249,7 +257,7 @@ describe("statementPdf", () => {
       what: `Flight ${i}`,
       kind: "Flight time",
       amountCents: 10000,
-      paid: false,
+      payment: false,
     }));
     const pdf = pdfText(statementPdf({ ...statement, rows }));
     expect(pdf).toMatch(/\/Count [2-9]/);
