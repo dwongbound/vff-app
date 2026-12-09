@@ -1529,7 +1529,7 @@ test("Club jumps straight to an older month", async ({ page }) => {
 
 // Dylan, 2026-12-08: the club owes the lessor $1,400 a month and $35 per tach
 // hour, "slapped on at the end of each month vs per flight".
-test("a club cost books one line on the club's books once each month is over", async ({
+test("a club cost books one line on the club's books on each month's last day", async ({
   page,
 }) => {
   const label = unique("Aircraft lease");
@@ -1554,18 +1554,21 @@ test("a club cost books one line on the club's books once each month is over", a
   await expect(row).toContainText("The club");
   await expect(row).toContainText("$1,400.00/mo");
 
-  // Last month is over, so it's booked; this month isn't, so it isn't. Nobody
-  // is billed for it.
+  // Last month is booked; this month books only on its last day. Nobody is
+  // billed for it.
+  const today = new Date();
+  const lastDayToday =
+    new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getDate() === 1;
   const booked = (await ledgerLines(page, true)).filter((c) => c.description === label);
-  expect(booked).toHaveLength(1);
-  expect(booked[0].amountCents).toBe(-140_000);
-  expect(booked[0].kind).toBe("CLUB_RECURRING");
-  expect(booked[0].member).toBeNull();
-  expect(booked[0].period).not.toBe(thisPeriod());
+  expect(booked).toHaveLength(lastDayToday ? 2 : 1);
+  const lastMonth = booked.find((c) => c.period !== thisPeriod());
+  expect(lastMonth?.amountCents).toBe(-140_000);
+  expect(lastMonth?.kind).toBe("CLUB_RECURRING");
+  expect(lastMonth?.member).toBeNull();
   // A second read books nothing more.
   expect(
     (await ledgerLines(page, true)).filter((c) => c.description === label)
-  ).toHaveLength(1);
+  ).toHaveLength(booked.length);
 
   // A club cost can't also bill a member.
   const both = await page.request.post("/api/finances/recurring", {
@@ -1584,5 +1587,5 @@ test("a club cost books one line on the club's books once each month is over", a
     .then((r) => r.json());
   const rule = all.find((r) => r.label === label)!;
   await page.request.patch(`/api/finances/recurring/${rule.id}`, { data: { active: false } });
-  await page.request.delete(`/api/finances/charges/${booked[0].id}`);
+  for (const line of booked) await page.request.delete(`/api/finances/charges/${line.id}`);
 });

@@ -221,12 +221,13 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   a club-wide payback is refused outright.
   A CLUB rule (`club`, Dylan 2026-12-08) is the club's own standing cost —
   the aircraft lease, or with `aircraftId` the engine reserve priced per TACH
-  HOUR on that airplane. It bills nobody (`membersBilledBy` returns []): once
-  each month is OVER, `ensureClubRuleLines` (lib/ledger.ts) books ONE
-  memberless CLUB_RECURRING line for it, dated the month's last day
+  HOUR on that airplane. It bills nobody (`membersBilledBy` returns []): ON
+  each month's LAST DAY (Dylan, 2026-12-08), `ensureClubRuleLines`
+  (lib/ledger.ts) books ONE memberless CLUB_RECURRING line for it, dated that day
   (`clubRuleLine`: the flat amount, or that month's filed tach hours × the
   rate), made idempotent by `Charge.clubRuleKey` ("<ruleId>:<period>"). Never
-  per flight, and a flight filed late for a booked month doesn't restate it.
+  per flight. A per-tach line for this month or last follows the hours filed
+  (the last day's own flying lands after it books); older months don't restate.
 - **Charge** — one statement line, positive = owed, negative = credit.
   `memberId` is NULLABLE: a line with no member is the CLUB's own money (a
   deposit, a grant, an insurance bill it paid) — positive = money in,
