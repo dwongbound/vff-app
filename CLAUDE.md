@@ -318,7 +318,7 @@ stacked LIST below it — one or the other via `useIsWide`, never both in the
 DOM. Money is added through ONE "+" ("Add transaction") — the floating
 `components/common/AddFab.tsx`, bottom-RIGHT on every device (Dylan,
 2026-12-07; Reservations' "New reservation" and the log's "Add flight" are the
-same button, and none of the three pages has a header add button any more) →
+same button, as is Squawks' "Add a squawk" (Dylan, 2026-12-11), and none of these pages has a header add button any more) →
 `components/finances/AddMoneyModal.tsx`: a member gets Reimburse (their own
 claim) / Charge members (charge or split with anyone, lands at once —
 `finance:charge`, Dylan 2026-11-22); an officer gets Reimburse / Charge members / Club funds /
