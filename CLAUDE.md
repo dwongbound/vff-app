@@ -272,8 +272,13 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   `paidAt` survives only as a CLUB line's "Paid on" record. Old paid marks on
   member lines were NOT converted (Dylan, 2026-12-09): they're ignored, so
   those lines count as owed until an officer records the payments by hand. Invoices:
-  month = previous balance + charges − owed − payments; "all" = account
-  statement of every line.
+  month = its BIG figure is what that month's own lines come to (charges −
+  owed − payments, Dylan 2026-12-11), with "Total balance $X / as of <send
+  date>" quieter under it; how-to-pay follows the total; "all" = account
+  statement of every line. Every figure on the PDF is from the MEMBER's side
+  (Dylan, 2026-12-11): the box says "Credit", "+$X" green when the club owes
+  them, "−$X" red when they owe; no STATUS column; the note says "Please
+  Zelle @vardafreeflyers. Balances automatically roll over to the next month."
 - **Charge attachments.** `Photo.chargeId` (cascade): a receipt or bill on a
   finance line, uploaded through `POST /api/photos` with `subject: "charge"`
   after the line exists (`lib/chargeUploads.ts`), stored under `charges/`.
