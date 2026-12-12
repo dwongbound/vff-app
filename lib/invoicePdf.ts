@@ -299,7 +299,7 @@ export function statementPdf(s: Statement): Uint8Array<ArrayBuffer> {
   doc.rect(MARGIN, top, 4, payHeight, { fill: BRAND });
   doc.text(MARGIN + 18, top + 22, note.heading, { font: "bold", size: 11, color: INK });
   payLines.forEach((line, i) => doc.text(MARGIN + 18, top + 40 + i * 14, line, { size: 10, color: INK }));
-  doc.text(MARGIN + 18, top + payHeight - 12, "Questions? Reply to the email this came with.", {
+  doc.text(MARGIN + 18, top + payHeight - 12, "Questions? Contact the finance officer.", {
     size: 8.5,
     color: MUTED,
   });

@@ -115,6 +115,9 @@ describe("invoiceFor", () => {
     );
     expect(inv.text).toContain(PAYMENT_INSTRUCTIONS);
     expect(inv.html).toContain("Please Zelle @vardafreeflyers");
+    expect(inv.text).toContain("Questions? Contact the finance officer.");
+    expect(inv.text).not.toMatch(/reply to/i);
+    expect(pdfText(inv.attachment.content)).toContain("(Questions? Contact the finance officer.)");
     expect(pdfText(inv.attachment.content)).toContain("(How to pay)");
   });
 
