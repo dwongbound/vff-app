@@ -6,10 +6,12 @@
 // Two scopes, the two questions an officer asks at the start of a month:
 //
 //   a month ("2026-09")  the statement for that month: every standing line
-//                        in it, settled ones marked paid, and what of it is
-//                        still owed. Below it, the member's balance across
-//                        EVERY month, because a member who reads "September:
-//                        $0 owed" while August is unpaid has been misled.
+//                        in it, payments included, and — in big type — what
+//                        the month's own lines come to. Under it, quieter,
+//                        the member's TOTAL balance as of the day it's sent
+//                        (Dylan, 2026-12-11), because a member who reads
+//                        "September: $0" while August is unpaid has been
+//                        misled.
 //   "all"                everything still unpaid, whenever it was billed,
 //                        oldest first, grouped by month — the "here's what
 //                        you owe the club" letter.
@@ -116,9 +118,11 @@ export function invoiceFor(input: InvoiceInput, issuedOn: Date = new Date()): In
     payment: line.kind === "PAYMENT",
   }));
   const previousBalanceCents = input.scope === "all" ? 0 : (input.previousBalanceCents ?? 0);
-  // The PDF's own sum (previous + charges − owed − payments), so the figure
-  // recorded for the send is the one the member read.
-  const amountDueCents = statementTotals(rows, previousBalanceCents).dueCents;
+  // The PDF's own headline, so the figure recorded for the send is the one the
+  // member read: a month's own lines (charges − owed − payments, Dylan
+  // 2026-12-11), or the whole running balance on the all-activity statement.
+  const sums = statementTotals(rows, previousBalanceCents);
+  const amountDueCents = input.scope === "all" ? sums.dueCents : sums.monthCents;
   const label = scopeLabel(input.scope);
   const firstName = input.memberName.split(/\s+/)[0] || input.memberName;
 
@@ -127,9 +131,6 @@ export function invoiceFor(input: InvoiceInput, issuedOn: Date = new Date()): In
       ? `${CLUB_NAME}: what you owe the club`
       : `${CLUB_NAME} statement for ${label}`;
 
-  // The all-months balance is only worth a line when it says something the
-  // headline doesn't: on a month invoice, and only when it differs.
-  const showBalance = input.scope !== "all" && input.balanceDueCents !== amountDueCents;
 
   const statement: Statement = {
     title: input.scope === "all" ? "Account statement" : `Statement for ${label}`,
@@ -138,7 +139,7 @@ export function invoiceFor(input: InvoiceInput, issuedOn: Date = new Date()): In
     memberName: input.memberName,
     rows,
     previousBalanceCents,
-    balanceDueCents: showBalance ? input.balanceDueCents : null,
+    balanceDueCents: input.scope === "all" ? null : input.balanceDueCents,
     financesUrl: input.financesUrl,
     issuedOn,
   };
@@ -147,8 +148,9 @@ export function invoiceFor(input: InvoiceInput, issuedOn: Date = new Date()): In
     content: statementPdf(statement),
   };
 
-  // A credit statement asks for nothing, so it says how the member is paid back instead.
-  const instructions = paymentNote(amountDueCents).text;
+  // A credit statement asks for nothing, so it says how the member is paid back
+  // instead — judged on the WHOLE balance, the same as the PDF's box.
+  const instructions = paymentNote(input.scope === "all" ? amountDueCents : input.balanceDueCents).text;
 
   const intro =
     input.scope === "all"

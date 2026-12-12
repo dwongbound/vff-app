@@ -50,7 +50,11 @@ export interface Statement {
   rows: StatementRow[];
   /** What the member owed before the first row (0 on a full statement). */
   previousBalanceCents: number;
-  /** The member's balance across every month, when it says more than the headline. */
+  /**
+   * The member's balance across every month as of `issuedOn`. A month
+   * statement's headline is what THAT MONTH comes to, and this sits under it
+   * in smaller type (Dylan, 2026-12-11); null = work it out from the rows.
+   */
   balanceDueCents: number | null;
   financesUrl: string;
   issuedOn: Date;
@@ -95,13 +99,25 @@ function longDate(d: Date): string {
   });
 }
 
+/** "Dec 11", in the club's own time zone. */
+function shortDay(d: Date): string {
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: CLUB_TIME_ZONE });
+}
+
 /** Money for the table: credits get a real minus sign. */
 function money(cents: number): string {
   return cents < 0 ? `−${formatMoney(-cents)}` : formatMoney(cents);
 }
 
 /** The headline box's label and figure, worded so a credit never reads as a bill. */
-function headline(cents: number): { label: string; total: string; figure: string; color: string } {
+function headline(cents: number, month: boolean): { label: string; total: string; figure: string; color: string } {
+  if (month) {
+    if (cents > 0) return { label: "DUE THIS MONTH", total: "Due this month", figure: formatMoney(cents), color: BRAND };
+    if (cents < 0) {
+      return { label: "CREDIT THIS MONTH", total: "Credit this month", figure: formatMoney(-cents), color: GREEN };
+    }
+    return { label: "NOTHING DUE THIS MONTH", total: "Due this month", figure: formatMoney(0), color: GREEN };
+  }
   if (cents > 0) {
     return { label: "AMOUNT DUE", total: "Amount due", figure: formatMoney(cents), color: BRAND };
   }
@@ -111,11 +127,10 @@ function headline(cents: number): { label: string; total: string; figure: string
   return { label: "NOTHING OWED", total: "Nothing owed", figure: formatMoney(0), color: GREEN };
 }
 
-/** "you owe $2,501.95" / "the club owes you $40.00" / "nothing owed". */
-function balancePhrase(cents: number): string {
-  if (cents > 0) return `you owe ${formatMoney(cents)}`;
-  if (cents < 0) return `the club owes you ${formatMoney(-cents)}`;
-  return "nothing owed";
+/** "Total balance $1,939.00"; a credit says who owes whom. The date goes on the line under it. */
+export function totalBalanceLine(cents: number): string {
+  if (cents < 0) return `Club owes you ${formatMoney(-cents)} in total`;
+  return `Total balance ${formatMoney(cents)}`;
 }
 
 export interface StatementTotals {
@@ -127,6 +142,8 @@ export interface StatementTotals {
   owedCents: number;
   /** Payments: what the member paid the club, less what the club paid them out. */
   paymentsCents: number;
+  /** Charges − owed − payments: what this statement's own lines come to. */
+  monthCents: number;
   /** Previous + charges − owed − payments: the running balance at the end. */
   dueCents: number;
 }
@@ -148,8 +165,9 @@ export function statementTotals(
     else if (row.amountCents >= 0) chargedCents += row.amountCents;
     else owedCents += -row.amountCents;
   }
-  const dueCents = previousCents + chargedCents - owedCents - paymentsCents;
-  return { previousCents, chargedCents, owedCents, paymentsCents, dueCents };
+  const monthCents = chargedCents - owedCents - paymentsCents;
+  const dueCents = previousCents + monthCents;
+  return { previousCents, chargedCents, owedCents, paymentsCents, monthCents, dueCents };
 }
 
 /** A totals figure with its sign in front ("−$40.00"), but a bare "$0.00" for zero. */
@@ -178,19 +196,26 @@ export function statementPdf(s: Statement): Uint8Array<ArrayBuffer> {
   doc.text(MARGIN, 148, fitText(s.memberName, "bold", 16, 280), { font: "bold", size: 16, color: INK });
   doc.text(MARGIN, 166, s.grouped ? "Every line, oldest first" : s.label, { size: 10, color: MUTED });
 
+  // A month statement leads with what the month comes to (big), and the
+  // member's whole balance under it, quieter (Dylan, 2026-12-11). The
+  // all-activity statement has no month, so its headline IS the balance.
+  const month = !s.grouped;
   const boxX = RIGHT - 220;
-  const boxH = s.balanceDueCents === null ? 70 : 86;
+  const boxH = month ? 102 : 70;
   const sums = statementTotals(s.rows, s.previousBalanceCents);
-  const head = headline(sums.dueCents);
+  const totalCents = s.balanceDueCents ?? sums.dueCents;
+  const head = headline(month ? sums.monthCents : sums.dueCents, month);
   doc.rect(boxX, 112, 220, boxH, { fill: BRAND_TINT });
   doc.rect(boxX, 112, 4, boxH, { fill: head.color });
   doc.text(boxX + 18, 132, head.label, { font: "bold", size: 8, color: MUTED });
   doc.text(boxX + 18, 162, head.figure, { font: "bold", size: 26, color: head.color });
-  if (s.balanceDueCents !== null) {
-    doc.text(boxX + 18, 184, fitText(`Across all months: ${balancePhrase(s.balanceDueCents)}`, "regular", 9, 196), {
-      size: 9,
-      color: MUTED,
+  if (month) {
+    doc.text(boxX + 18, 186, fitText(totalBalanceLine(totalCents), "bold", 11, 196), {
+      font: "bold",
+      size: 11,
+      color: INK,
     });
+    doc.text(boxX + 18, 200, `as of ${longDate(s.issuedOn)}`, { size: 9, color: MUTED });
   }
 
   // ── The lines ──
@@ -258,14 +283,22 @@ export function statementPdf(s: Statement): Uint8Array<ArrayBuffer> {
   });
 
   // ── How to pay (left) beside the totals (right) ── kept together on one page.
-  const note = paymentNote(sums.dueCents);
+  // How to pay follows the WHOLE balance: a month in credit doesn't mean
+  // the member is owed money if earlier months are still unpaid.
+  const note = paymentNote(totalCents);
   const totals: [string, string][] = [
-    ...(s.grouped ? [] : [["Previous balance", money(sums.previousCents)] as [string, string]]),
     ["Charges", formatMoney(sums.chargedCents)],
     ["Owed", signed("\u2212", sums.owedCents)],
     ["Payments", sums.paymentsCents < 0 ? signed("+", -sums.paymentsCents) : signed("\u2212", sums.paymentsCents)],
   ];
-  const totalsHeight = totals.length * 18 + 40;
+  // Under a month's own sum: where the whole account stands.
+  const after: [string, string][] = month
+    ? [
+        ["Previous balance", money(sums.previousCents)],
+        [`Total balance (${shortDay(s.issuedOn)})`, money(totalCents)],
+      ]
+    : [];
+  const totalsHeight = totals.length * 18 + 40 + after.length * 16 + (after.length ? 8 : 0);
   const payWidth = RIGHT - MARGIN - 250;
   const payLines = wrapText(note.text, "regular", 10, payWidth - 32);
   const payHeight = 34 + payLines.length * 14 + 26;
@@ -300,6 +333,12 @@ export function statementPdf(s: Statement): Uint8Array<ArrayBuffer> {
   ty += 22;
   doc.text(labelX, ty, head.total, { font: "bold", size: 12, color: INK });
   doc.text(COL_AMOUNT, ty, head.figure, { font: "bold", size: 12, color: head.color, align: "right" });
+  if (after.length) ty += 8;
+  for (const [label, value] of after) {
+    ty += 16;
+    doc.text(labelX, ty, label, { size: 9, color: MUTED });
+    doc.text(COL_AMOUNT, ty, value, { size: 9, color: MUTED, align: "right" });
+  }
   y = top + Math.max(totalsHeight, payHeight) + 28;
   doc.text(MARGIN, y, fitText(`Every line, any time: ${s.financesUrl}`, "regular", 9, RIGHT - MARGIN), {
     size: 9,
