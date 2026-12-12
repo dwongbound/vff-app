@@ -275,7 +275,7 @@ describe("statementPdf", () => {
     expect(pdf).toContain("($40.00)");
     expect(pdf).not.toContain("(PAID OUT)");
     expect(pdf).not.toContain("(PAID)");
-    for (const label of ["Charges", "Owed", "Payments"]) {
+    for (const label of ["Charges", "Reimbursements", "Payments"]) {
       expect(pdf).toContain(`(${label})`);
     }
   });
