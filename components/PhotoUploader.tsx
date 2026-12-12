@@ -7,8 +7,10 @@
 // the submission (lib/outbox.ts), which uploads each one against the row the
 // submission creates — which is why this is a controlled component over File[].
 //
-// On phones `capture="environment"` makes the camera the default source, so
-// photographing the Hobbs meter is two taps.
+// No `capture` attribute (Dylan, 2026-12-11): with it iOS opens the camera
+// straight away and offers no way to the camera roll. Without it the phone
+// asks Photo Library / Take Photo / Choose File, so a picture taken earlier
+// (a receipt, the Hobbs meter) can be picked as easily as a new one.
 //
 // Each picked photo is SHRUNK on the device before it's kept (lib/shrinkPhoto.ts:
 // about 2000 px, JPEG), so the outbox, the upload and the bucket all carry a few
@@ -121,7 +123,6 @@ export default function PhotoUploader({
           <input
             type="file"
             accept="image/*"
-            capture="environment"
             multiple
             className="sr-only"
             onChange={(e) => {
