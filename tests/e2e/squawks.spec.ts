@@ -247,6 +247,11 @@ test("a squawk can be filed straight from the sheet, and lands as New", async ({
   await page.goto("/status/squawks");
 
   const title = `E2E clubhouse report ${Date.now()}`;
+  // The floating "+" like every other page (Dylan, 2026-12-11): it lives
+  // outside <main>, and the page itself carries no add button.
+  await expect(
+    page.getByRole("main").getByRole("button", { name: "Add a squawk" })
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "Add a squawk" }).click();
   await page.getByLabel("What's wrong?").fill(title);
   // `exact` matters: a loose "Add" also matches "Add a squawk" behind the modal.

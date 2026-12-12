@@ -11,6 +11,7 @@
 // courtesy, not the control: /api/squawks/[id] re-checks the same capability on
 // every PATCH.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AddFab, { AddFabSpacer } from "@/components/common/AddFab";
 import Badge from "@/components/common/Badge";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
@@ -212,9 +213,6 @@ export default function SquawksPage() {
               {showClosed ? "Hide" : `Closed (${closedCount})`}
             </Button>
           )}
-          <Button size="sm" onClick={() => setAddOpen(true)} disabled={adding}>
-            {adding ? <LoadingDots size="sm" /> : "Add a squawk"}
-          </Button>
         </div>
       </div>
 
@@ -228,7 +226,7 @@ export default function SquawksPage() {
         <Card>
           <p className="text-sm text-gray-500 dark:text-gray-400">
             Nothing outstanding — the airplane is clean. Squawks you raise from
-            a checkout land here as “New”, and so does anything you add above.
+            a checkout land here as “New”, and so does anything you add with the +.
           </p>
         </Card>
       ) : (
@@ -253,6 +251,16 @@ export default function SquawksPage() {
           is described the same way wherever it was noticed. It hands back a
           draft rather than posting, which is what lets this page attach the
           photos after the row exists. */}
+      {/* The page's add action is the same floating "+" as the log,
+          Reservations and Finances (Dylan, 2026-12-11), not a header button. */}
+      <AddFab
+        label="Add a squawk"
+        onClick={() => {
+          if (!adding) setAddOpen(true);
+        }}
+      />
+      <AddFabSpacer />
+
       <SquawkDraftModal
         open={addOpen}
         onClose={() => setAddOpen(false)}
