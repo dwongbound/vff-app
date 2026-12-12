@@ -117,11 +117,32 @@ describe("invoiceFor", () => {
     expect(pdfText(inv.attachment.content)).toContain("(How to pay)");
   });
 
-  it("adds the all-months balance to the PDF when it differs from the month", () => {
-    const inv = invoiceFor({ ...base, scope: "2026-09", charges: [line({})], balanceDueCents: 25000 })!;
-    expect(pdfText(inv.attachment.content)).toContain("(Across all months: you owe $250.00)");
-    const same = invoiceFor({ ...base, scope: "2026-09", charges: [line({})], balanceDueCents: 10000 })!;
-    expect(pdfText(same.attachment.content)).not.toContain("Across all months");
+  it("leads with the month's own amount and puts the total balance under it, as of the send date", () => {
+    const inv = invoiceFor(
+      { ...base, scope: "2026-09", charges: [line({})], previousBalanceCents: 15000, balanceDueCents: 25000 },
+      new Date("2026-10-01T18:00:00Z")
+    )!;
+    expect(inv.amountDueCents).toBe(10000);
+    const pdf = pdfText(inv.attachment.content);
+    expect(pdf).toContain("(DUE THIS MONTH)");
+    expect(pdf).toContain("($100.00)");
+    expect(pdf).toContain("(Total balance $250.00)");
+    expect(pdf).toContain("(as of Oct 1, 2026)");
+  });
+
+  it("asks a member to pay when the month is a credit but the total is owed", () => {
+    const inv = invoiceFor({
+      ...base,
+      scope: "2026-09",
+      charges: [line({ kind: "REIMBURSEMENT", amountCents: -4000, description: "Oil" })],
+      previousBalanceCents: 20000,
+      balanceDueCents: 16000,
+    })!;
+    expect(inv.amountDueCents).toBe(-4000);
+    expect(inv.text).toContain(PAYMENT_INSTRUCTIONS);
+    const pdf = pdfText(inv.attachment.content);
+    expect(pdf).toContain("(CREDIT THIS MONTH)");
+    expect(pdf).toContain("(How to pay)");
   });
 
   it("says a credit in words rather than as a negative amount due", () => {
@@ -132,9 +153,10 @@ describe("invoiceFor", () => {
       balanceDueCents: -4000,
     })!;
     const pdf = pdfText(inv.attachment.content);
-    expect(pdf).toContain("(THE CLUB OWES YOU)");
+    expect(pdf).toContain("(CREDIT THIS MONTH)");
     expect(pdf).toContain("($40.00)");
-    expect(pdf).not.toContain("(AMOUNT DUE)");
+    expect(pdf).toContain("(Club owes you $40.00 in total)");
+    expect(pdf).not.toContain("(DUE THIS MONTH)");
   });
 
   it("tells a member who is owed money how they get paid, not how to pay", () => {
@@ -199,6 +221,7 @@ describe("statementTotals", () => {
       chargedCents: 25000,
       owedCents: 4000,
       paymentsCents: 13000,
+      monthCents: 25000 - 4000 - 13000,
       dueCents: 5000 + 25000 - 4000 - 13000,
     });
   });
@@ -216,7 +239,8 @@ it("carries the balance from earlier months into a month's amount due", () => {
     previousBalanceCents: 2500,
     balanceDueCents: 12500,
   });
-  expect(inv.amountDueCents).toBe(12500);
+  expect(inv.amountDueCents).toBe(10000);
+  expect(pdfText(inv.attachment.content)).toContain("(Total balance $125.00)");
   expect(pdfText(inv.attachment.content)).toContain("(Previous balance)");
 });
 
