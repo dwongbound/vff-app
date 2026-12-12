@@ -1270,7 +1270,7 @@ share),
 `GoogleCalendarPanel` (Club settings: connect the account, pick each
 airplane's calendar, sync status), `SquawkDraftModal`, `SignupCodesPanel` (org settings' two code lists, side by
 side because which list a code is on is the only thing about it that matters
-when you read it out), `PhotoUploader` (refuses a file at PICK time through
+when you read it out), `PhotoUploader` (SHRINKS each photo on the device first — `lib/shrinkPhoto.ts`, ~2000 px JPEG at 0.82, original kept when it can't decode or the copy isn't smaller (Dylan, 2026-12-11: save storage) — and refuses a file at PICK time through
 `lib/photoTypes.ts`'s `photoProblem` — the same rule the upload route
 applies, so the outbox never discovers a GIF after the member has left the
 airplane; an untyped file, iOS's HEIC, is judged by its extension),
