@@ -103,17 +103,18 @@ describe("invoiceFor", () => {
     const pdf = pdfText(inv.attachment.content);
     expect(pdf.startsWith("%PDF-1.4")).toBe(true);
     expect(pdf).toContain("(Alex Rivera)");
-    expect(pdf).toContain("($60.00)");
-    expect(pdf).toContain("(PAYMENT)");
+    expect(pdf).toContain("(-$60.00)");
+    expect(pdf).toContain("(Payment)");
+    expect(pdf).not.toContain("(STATUS)");
   });
 
   it("tells the member how to pay, in the email and on the PDF", () => {
     const inv = invoiceFor({ ...base, scope: "2026-09", charges: [line({})], balanceDueCents: 10000 })!;
     expect(PAYMENT_INSTRUCTIONS).toBe(
-      "Please Zelle to the club account or bring a check to the finance officer(s)."
+      "Please Zelle @vardafreeflyers. Balances automatically roll over to the next month."
     );
     expect(inv.text).toContain(PAYMENT_INSTRUCTIONS);
-    expect(inv.html).toContain("Please Zelle to the club account");
+    expect(inv.html).toContain("Please Zelle @vardafreeflyers");
     expect(pdfText(inv.attachment.content)).toContain("(How to pay)");
   });
 
@@ -124,9 +125,9 @@ describe("invoiceFor", () => {
     )!;
     expect(inv.amountDueCents).toBe(10000);
     const pdf = pdfText(inv.attachment.content);
-    expect(pdf).toContain("(DUE THIS MONTH)");
-    expect(pdf).toContain("($100.00)");
-    expect(pdf).toContain("(Total balance $250.00)");
+    expect(pdf).toContain("(CREDIT)");
+    expect(pdf).toContain("(-$100.00)");
+    expect(pdf).toContain("(Total balance -$250.00)");
     expect(pdf).toContain("(as of Oct 1, 2026)");
   });
 
@@ -141,7 +142,7 @@ describe("invoiceFor", () => {
     expect(inv.amountDueCents).toBe(-4000);
     expect(inv.text).toContain(PAYMENT_INSTRUCTIONS);
     const pdf = pdfText(inv.attachment.content);
-    expect(pdf).toContain("(CREDIT THIS MONTH)");
+    expect(pdf).toContain("(+$40.00)");
     expect(pdf).toContain("(How to pay)");
   });
 
@@ -153,10 +154,9 @@ describe("invoiceFor", () => {
       balanceDueCents: -4000,
     })!;
     const pdf = pdfText(inv.attachment.content);
-    expect(pdf).toContain("(CREDIT THIS MONTH)");
-    expect(pdf).toContain("($40.00)");
-    expect(pdf).toContain("(Club owes you $40.00 in total)");
-    expect(pdf).not.toContain("(DUE THIS MONTH)");
+    expect(pdf).toContain("(CREDIT)");
+    expect(pdf).toContain("(+$40.00)");
+    expect(pdf).toContain("(Total balance +$40.00)");
   });
 
   it("tells a member who is owed money how they get paid, not how to pay", () => {
@@ -166,7 +166,9 @@ describe("invoiceFor", () => {
       charges: [line({ kind: "REIMBURSEMENT", amountCents: -4000, description: "Oil" })],
       balanceDueCents: -4000,
     })!;
-    expect(PAYBACK_INSTRUCTIONS).toBe("The finance officer will pay this back to you.");
+    expect(PAYBACK_INSTRUCTIONS).toBe(
+      "The finance officer will pay this back to you. Balances automatically roll over to the next month."
+    );
     expect(inv.text).toContain(PAYBACK_INSTRUCTIONS);
     expect(inv.html).toContain(PAYBACK_INSTRUCTIONS);
     expect(inv.text).not.toContain("Zelle");
@@ -189,7 +191,7 @@ describe("invoiceFor", () => {
     const pdf = pdfText(inv.attachment.content);
     expect(pdf.indexOf("(August 2026)")).toBeGreaterThan(-1);
     expect(pdf.indexOf("(August 2026)")).toBeLessThan(pdf.indexOf("(September 2026)"));
-    expect(pdf).toContain("($200.00)");
+    expect(pdf).toContain("(-$200.00)");
   });
 
   it("escapes everything typed into the HTML", () => {
@@ -240,7 +242,7 @@ it("carries the balance from earlier months into a month's amount due", () => {
     balanceDueCents: 12500,
   });
   expect(inv.amountDueCents).toBe(10000);
-  expect(pdfText(inv.attachment.content)).toContain("(Total balance $125.00)");
+  expect(pdfText(inv.attachment.content)).toContain("(Total balance -$125.00)");
   expect(pdfText(inv.attachment.content)).toContain("(Previous balance)");
 });
 
@@ -256,7 +258,7 @@ describe("statementPdf", () => {
     issuedOn: new Date("2026-10-01T18:00:00Z"),
   };
 
-  it("tags a payment in PAYMENT and a payout PAID OUT, never plain PAID", () => {
+  it("shows a payment as a signed amount with no status tag", () => {
     const pdf = pdfText(
       statementPdf({
         ...statement,
@@ -266,8 +268,9 @@ describe("statementPdf", () => {
         ],
       })
     );
-    expect(pdf).toContain("(PAYMENT)");
-    expect(pdf).toContain("(PAID OUT)");
+    expect(pdf).toContain("(+$250.00)");
+    expect(pdf).toContain("($40.00)");
+    expect(pdf).not.toContain("(PAID OUT)");
     expect(pdf).not.toContain("(PAID)");
     for (const label of ["Charges", "Owed", "Payments"]) {
       expect(pdf).toContain(`(${label})`);

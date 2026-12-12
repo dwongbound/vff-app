@@ -4,8 +4,8 @@
 // across the top, who it's for and the one number that matters (what's due)
 // side by side, then every line in a table, a short totals block, and how to
 // pay. Payments are their own lines (Dylan, 2026-12-09: running balances),
-// tagged PAYMENT or PAID OUT rather than relying on colour alone, and credits
-// read as credits ("−$188.73", in green), never as a bill.
+// labelled "Payment" in their kind line, and every credit reads "+$188.73" in
+// green from the member's side, every amount they owe "−$X" in red.
 //
 // Pure: takes the statement `invoiceFor` already worked out and returns bytes.
 import { CLUB_NAME, CLUB_TIME_ZONE } from "./constants";
@@ -14,10 +14,11 @@ import { fitText, PAGE_HEIGHT, PAGE_WIDTH, PdfDocument, wrapText } from "./pdf";
 
 /** The payment instruction on an invoice that asks for money (Dylan, 2026-11-16). */
 export const PAYMENT_INSTRUCTIONS =
-  "Please Zelle to the club account or bring a check to the finance officer(s).";
+  "Please Zelle @vardafreeflyers. Balances automatically roll over to the next month.";
 
 /** What a CREDIT statement says instead: there is nothing for the member to pay (Dylan, 2026-11-22). */
-export const PAYBACK_INSTRUCTIONS = "The finance officer will pay this back to you.";
+export const PAYBACK_INSTRUCTIONS =
+  "The finance officer will pay this back to you. Balances automatically roll over to the next month.";
 
 /** What a statement that asks for nothing says: every member gets one, even at $0.00 (Dylan, 2026-12-07). */
 export const NOTHING_DUE_INSTRUCTIONS = "Nothing to pay this time. Thanks for keeping your account square.";
@@ -68,9 +69,7 @@ const MUTED = "#6b7280";
 const RULE = "#e5e7eb";
 const ZEBRA = "#fafafa";
 const GREEN = "#15803d";
-const GREEN_TINT = "#dcfce7";
-const BLUE = "#1d4ed8";
-const BLUE_TINT = "#dbeafe";
+const RED = "#b91c1c";
 
 const MARGIN = 48;
 const RIGHT = PAGE_WIDTH - MARGIN;
@@ -81,9 +80,9 @@ const BODY_BOTTOM = PAGE_HEIGHT - 64;
 // Table columns.
 const COL_DATE = MARGIN + 10;
 const COL_WHAT = MARGIN + 74;
-const COL_STATUS = RIGHT - 150;
 const COL_AMOUNT = RIGHT - 10;
-const WHAT_WIDTH = COL_STATUS - COL_WHAT - 12;
+// No status column (Dylan, 2026-12-11): a payment says so in its kind line.
+const WHAT_WIDTH = COL_AMOUNT - 90 - COL_WHAT;
 
 const ROW_H = 32;
 const HEADER_ROW_H = 24;
@@ -104,33 +103,26 @@ function shortDay(d: Date): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: CLUB_TIME_ZONE });
 }
 
-/** Money for the table: credits get a real minus sign. */
-function money(cents: number): string {
-  return cents < 0 ? `−${formatMoney(-cents)}` : formatMoney(cents);
+/**
+ * A figure from the MEMBER's side (Dylan, 2026-12-11): "+$40.00" in green when
+ * the club owes them, "−$40.00" in red when they owe. `cents` is the ledger's
+ * sign (positive = the member owes).
+ */
+function memberFigure(cents: number): { figure: string; color: string } {
+  if (cents > 0) return { figure: `\u2212${formatMoney(cents)}`, color: RED };
+  if (cents < 0) return { figure: `+${formatMoney(-cents)}`, color: GREEN };
+  return { figure: formatMoney(0), color: GREEN };
 }
 
-/** The headline box's label and figure, worded so a credit never reads as a bill. */
+/** The headline box: "Credit" for a month, "Balance" for the all-activity statement, always signed. */
 function headline(cents: number, month: boolean): { label: string; total: string; figure: string; color: string } {
-  if (month) {
-    if (cents > 0) return { label: "DUE THIS MONTH", total: "Due this month", figure: formatMoney(cents), color: BRAND };
-    if (cents < 0) {
-      return { label: "CREDIT THIS MONTH", total: "Credit this month", figure: formatMoney(-cents), color: GREEN };
-    }
-    return { label: "NOTHING DUE THIS MONTH", total: "Due this month", figure: formatMoney(0), color: GREEN };
-  }
-  if (cents > 0) {
-    return { label: "AMOUNT DUE", total: "Amount due", figure: formatMoney(cents), color: BRAND };
-  }
-  if (cents < 0) {
-    return { label: "THE CLUB OWES YOU", total: "The club owes you", figure: formatMoney(-cents), color: GREEN };
-  }
-  return { label: "NOTHING OWED", total: "Nothing owed", figure: formatMoney(0), color: GREEN };
+  const word = month ? "Credit" : "Balance";
+  return { label: word.toUpperCase(), total: word, ...memberFigure(cents) };
 }
 
-/** "Total balance $1,939.00"; a credit says who owes whom. The date goes on the line under it. */
+/** "Total balance −$1,939.00", signed from the member's side. The date goes on the line under it. */
 export function totalBalanceLine(cents: number): string {
-  if (cents < 0) return `Club owes you ${formatMoney(-cents)} in total`;
-  return `Total balance ${formatMoney(cents)}`;
+  return `Total balance ${memberFigure(cents).figure}`;
 }
 
 export interface StatementTotals {
@@ -213,7 +205,7 @@ export function statementPdf(s: Statement): Uint8Array<ArrayBuffer> {
     doc.text(boxX + 18, 186, fitText(totalBalanceLine(totalCents), "bold", 11, 196), {
       font: "bold",
       size: 11,
-      color: INK,
+      color: memberFigure(totalCents).color,
     });
     doc.text(boxX + 18, 200, `as of ${longDate(s.issuedOn)}`, { size: 9, color: MUTED });
   }
@@ -225,7 +217,6 @@ export function statementPdf(s: Statement): Uint8Array<ArrayBuffer> {
     const base = y + 15.5;
     doc.text(COL_DATE, base, "DATE", { font: "bold", size: 8, color: MUTED });
     doc.text(COL_WHAT, base, "DESCRIPTION", { font: "bold", size: 8, color: MUTED });
-    doc.text(COL_STATUS, base, "STATUS", { font: "bold", size: 8, color: MUTED });
     doc.text(COL_AMOUNT, base, "AMOUNT", { font: "bold", size: 8, color: MUTED, align: "right" });
     y += HEADER_ROW_H;
   };
@@ -264,15 +255,7 @@ export function statementPdf(s: Statement): Uint8Array<ArrayBuffer> {
     doc.text(COL_DATE, y + 15, row.date, { size: 10, color: MUTED });
     doc.text(COL_WHAT, y + 15, fitText(row.what, "regular", 10.5, WHAT_WIDTH), { size: 10.5, color: INK });
     doc.text(COL_WHAT, y + 27, fitText(row.kind, "regular", 8.5, WHAT_WIDTH), { size: 8.5, color: MUTED });
-    // A payment is tagged by WHICH WAY the money went: the member paid the
-    // club (green), or the club paid the member out (blue).
-    if (row.payment) {
-      const fromMember = row.amountCents < 0;
-      const tag = fromMember ? "PAYMENT" : "PAID OUT";
-      doc.rect(COL_STATUS - 2, y + 7, 52, 13, { fill: fromMember ? GREEN_TINT : BLUE_TINT });
-      doc.text(COL_STATUS + 24, y + 16.5, tag, { font: "bold", size: 7.5, color: fromMember ? GREEN : BLUE, align: "center" });
-    }
-    doc.text(COL_AMOUNT, y + 15, money(row.amountCents), {
+    doc.text(COL_AMOUNT, y + 15, row.amountCents < 0 ? `+${formatMoney(-row.amountCents)}` : formatMoney(row.amountCents), {
       font: "bold",
       size: 10.5,
       color: row.amountCents < 0 ? GREEN : INK,
@@ -287,15 +270,15 @@ export function statementPdf(s: Statement): Uint8Array<ArrayBuffer> {
   // the member is owed money if earlier months are still unpaid.
   const note = paymentNote(totalCents);
   const totals: [string, string][] = [
-    ["Charges", formatMoney(sums.chargedCents)],
-    ["Owed", signed("\u2212", sums.owedCents)],
-    ["Payments", sums.paymentsCents < 0 ? signed("+", -sums.paymentsCents) : signed("\u2212", sums.paymentsCents)],
+    ["Charges", signed("\u2212", sums.chargedCents)],
+    ["Owed", signed("+", sums.owedCents)],
+    ["Payments", sums.paymentsCents < 0 ? signed("\u2212", -sums.paymentsCents) : signed("+", sums.paymentsCents)],
   ];
   // Under a month's own sum: where the whole account stands.
   const after: [string, string][] = month
     ? [
-        ["Previous balance", money(sums.previousCents)],
-        [`Total balance (${shortDay(s.issuedOn)})`, money(totalCents)],
+        ["Previous balance", memberFigure(sums.previousCents).figure],
+        [`Total balance (${shortDay(s.issuedOn)})`, memberFigure(totalCents).figure],
       ]
     : [];
   const totalsHeight = totals.length * 18 + 40 + after.length * 16 + (after.length ? 8 : 0);
