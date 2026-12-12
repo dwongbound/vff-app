@@ -142,7 +142,7 @@ export interface StatementTotals {
 
 /**
  * The totals block, sums a member can check against the table by eye:
- * Previous balance, Charges, Owed (every credit) and Payments. Amount due is
+ * Charges, Reimbursements (every credit: fuel, claims, paybacks) and Payments. Amount due is
  * the running balance (Dylan, 2026-12-09), the same figure as the app's.
  */
 export function statementTotals(
@@ -271,7 +271,7 @@ export function statementPdf(s: Statement): Uint8Array<ArrayBuffer> {
   const note = paymentNote(totalCents);
   const totals: [string, string][] = [
     ["Charges", signed("\u2212", sums.chargedCents)],
-    ["Owed", signed("+", sums.owedCents)],
+    ["Reimbursements", signed("+", sums.owedCents)],
     ["Payments", sums.paymentsCents < 0 ? signed("\u2212", -sums.paymentsCents) : signed("+", sums.paymentsCents)],
   ];
   // Under a month's own sum: where the whole account stands.
