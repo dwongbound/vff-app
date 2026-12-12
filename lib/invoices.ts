@@ -166,7 +166,7 @@ export function invoiceFor(input: InvoiceInput, issuedOn: Date = new Date()): In
     "",
     `You can also see every line in the app: ${input.financesUrl}`,
     "",
-    "Reply to this email with any questions.",
+    "Questions? Contact the finance officer.",
     "",
     input.officerName,
     CLUB_NAME,
@@ -181,7 +181,7 @@ export function invoiceFor(input: InvoiceInput, issuedOn: Date = new Date()): In
     `<p>${e(intro)}</p>` +
     `<p style="padding:12px 14px;background:#fdf1ea;border-left:4px solid #c64912;margin:16px 0;">${e(instructions)}</p>` +
     `<p><a href="${e(input.financesUrl)}">See every line in the app</a></p>` +
-    `<p style="color:#555;">Reply to this email with any questions.</p>` +
+    `<p style="color:#555;">Questions? Contact the finance officer.</p>` +
     `<p>${e(input.officerName)}<br>${e(CLUB_NAME)}</p>` +
     `</div>`;
 
