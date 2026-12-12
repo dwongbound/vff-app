@@ -9,12 +9,17 @@
 //
 // On phones `capture="environment"` makes the camera the default source, so
 // photographing the Hobbs meter is two taps.
+//
+// Each picked photo is SHRUNK on the device before it's kept (lib/shrinkPhoto.ts:
+// about 2000 px, JPEG), so the outbox, the upload and the bucket all carry a few
+// hundred KB rather than a 4 MB camera original.
 import { useEffect, useState } from "react";
 import {
   NoImageSupport,
   usePhotoSupport,
 } from "@/components/PhotoSupportProvider";
-import { photoProblem } from "@/lib/photoTypes";
+import { photoContentType, photoProblem } from "@/lib/photoTypes";
+import { shrinkPhoto } from "@/lib/shrinkPhoto";
 
 export default function PhotoUploader({
   files,
@@ -29,6 +34,8 @@ export default function PhotoUploader({
 }) {
   const { enabled } = usePhotoSupport();
   const [error, setError] = useState<string | null>(null);
+  // True while picked photos are being shrunk (a second or so on a phone).
+  const [preparing, setPreparing] = useState(false);
   // Object URLs for the thumbnails, revoked on unmount so we don't leak blobs.
   const [previews, setPreviews] = useState<string[]>([]);
 
@@ -38,18 +45,26 @@ export default function PhotoUploader({
     return () => urls.forEach((u) => URL.revokeObjectURL(u));
   }, [files]);
 
-  function addFiles(picked: FileList | null) {
-    if (!picked) return;
+  async function addFiles(picked: File[]) {
     // The SAME rule the upload route applies (lib/photoTypes.ts), so a file
     // the server would refuse is refused here, now, rather than by the outbox
-    // after the member has left the airplane.
+    // after the member has left the airplane. The TYPE is checked before
+    // shrinking and the SIZE after, so a big camera original that shrinks
+    // under the limit is kept.
     const next: File[] = [];
     const problems: string[] = [];
-    for (const file of Array.from(picked)) {
-      const problem = photoProblem(file);
+    setPreparing(true);
+    for (const file of picked) {
+      if (photoContentType(file) === null) {
+        problems.push(photoProblem(file) ?? "");
+        continue;
+      }
+      const kept = await shrinkPhoto(file);
+      const problem = photoProblem(kept);
       if (problem) problems.push(problem);
-      else next.push(file);
+      else next.push(kept);
     }
+    setPreparing(false);
     setError(problems.length > 0 ? problems.join(" ") : null);
     if (next.length > 0) onChange([...files, ...next]);
   }
@@ -110,15 +125,19 @@ export default function PhotoUploader({
             multiple
             className="sr-only"
             onChange={(e) => {
-              addFiles(e.target.files);
+              // Copy the list first: resetting the input empties it.
+              const picked = e.target.files ? Array.from(e.target.files) : [];
               // Reset so picking the same file twice still fires onChange.
               e.target.value = "";
+              void addFiles(picked);
             }}
           />
         </label>
       </div>
 
-      {error ? (
+      {preparing ? (
+        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Preparing photo…</p>
+      ) : error ? (
         <p className="mt-1 text-xs text-red-600 dark:text-red-400">{error}</p>
       ) : hint ? (
         <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{hint}</p>
