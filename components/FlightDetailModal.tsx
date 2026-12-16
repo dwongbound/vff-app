@@ -18,6 +18,7 @@
 // the session check — so there's no public bucket URL anywhere in the client.
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import PhotoViewer from "@/components/PhotoViewer";
 import Badge from "./common/Badge";
 import Button from "./common/Button";
 import InfoTip from "./common/InfoTip";
@@ -141,6 +142,8 @@ export default function FlightDetailModal({
   const { enabled: photosEnabled } = usePhotoSupport();
   const [signing, setSigning] = useState(false);
   const [signError, setSignError] = useState<string | null>(null);
+  // Which photo is open full screen, if any.
+  const [viewingPhoto, setViewingPhoto] = useState<number | null>(null);
 
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<EditForm | null>(null);
@@ -873,12 +876,13 @@ export default function FlightDetailModal({
                   <NoImageSupport />
                 ) : (
                 <div className="flex flex-wrap gap-2">
-                  {flight.photos.map((p) => (
-                    <a
+                  <PhotoViewer photos={flight.photos} openAt={viewingPhoto} onClose={() => setViewingPhoto(null)} label="Flight photo" />
+                  {flight.photos.map((p, i) => (
+                    <button
+                      type="button"
                       key={p.id}
-                      href={`/api/photos/${p.id}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                      onClick={() => setViewingPhoto(i)}
+                      aria-label={`Open photo ${i + 1}`}
                       className="block h-24 w-24 overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element -- the
@@ -889,7 +893,7 @@ export default function FlightDetailModal({
                         loading="lazy"
                         className="h-full w-full object-cover"
                       />
-                    </a>
+                    </button>
                   ))}
                 </div>
                 )}

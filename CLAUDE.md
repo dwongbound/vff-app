@@ -161,6 +161,10 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   (`components/SquawkPhotos.tsx`, Dylan 2026-12-16), gallery or camera (no
   `capture`), shrunk on the device, sent straight to `/api/photos`; ANY
   member may add one to ANY squawk (the route's owner check skips squawks).
+  Tapping ANY photo (squawk, flight, finance attachment) opens
+  `components/PhotoViewer.tsx`: full screen, "x" top right (and Escape),
+  swipe sideways / arrow keys between that context's photos, rules in
+  `lib/photoViewer.ts` (Dylan, 2026-12-16). Nothing opens a new tab.
 - **Checkout** — one run of ONE of the airplane's cards. `kind` is
   `PREFLIGHT | RUNWAY` (the third, TURNOFF, lives on Flight — it belongs to
   that flight, not to a standalone row). `flightId` is the SESSION this run
