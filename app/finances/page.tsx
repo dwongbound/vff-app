@@ -79,6 +79,7 @@ import {
   type Period,
 } from "@/lib/finance";
 import PhotoViewer from "@/components/PhotoViewer";
+import LoadingImage from "@/components/LoadingImage";
 import type {
   ApiAircraft,
   ApiCharge,
@@ -1699,11 +1700,10 @@ function EditLineModal({
                       aria-label={`Open attachment ${i + 1}`}
                       className="block h-full w-full"
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element -- the
-                          bytes come from an authed API route, not a static asset */}
-                      <img
+                      <LoadingImage
                         src={`/api/photos/${p.id}`}
                         alt={p.caption ?? "Attachment"}
+                        boxClassName="h-full w-full"
                         className="h-full w-full object-cover"
                       />
                     </button>

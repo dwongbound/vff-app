@@ -138,6 +138,8 @@ test("a photo can be added to a squawk that is already filed", async ({ page }) 
     await expect
       .poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth))
       .toBeGreaterThan(0);
+    // Once loaded, its spinner is gone.
+    await expect(card.getByTestId("photo-spinner")).toHaveCount(0);
 
     // Tapping it opens the photo full screen; the x closes it.
     await card.getByRole("button", { name: "Open photo 1" }).click();
