@@ -20,6 +20,7 @@ import InfoTip from "@/components/common/InfoTip";
 import LoadingDots from "@/components/common/LoadingDots";
 import Textarea from "@/components/common/Textarea";
 import SquawkDraftModal, { type SquawkDraft } from "@/components/SquawkDraftModal";
+import SquawkPhotos from "@/components/SquawkPhotos";
 import { useOutbox, useOutboxSent } from "@/components/OutboxProvider";
 import { notifyAircraftChanged, useAircraft } from "@/components/AircraftProvider";
 import { usePullToRefresh } from "@/components/PullToRefresh";
@@ -432,6 +433,8 @@ function SquawkRow({
             </div>
           )}
         </div>
+
+        <SquawkPhotos squawkId={squawk.id} photos={squawk.photos ?? []} onAdded={onChanged} />
 
         <OfficerNote
           squawk={squawk}
