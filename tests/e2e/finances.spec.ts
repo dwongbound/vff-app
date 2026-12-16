@@ -723,10 +723,17 @@ test("a line takes attachments, and opens them from the row", async ({ page }) =
   await openView(page, "Club");
   const row = page.getByRole("main").getByRole("row").filter({ hasText: label });
   await expect(row).toBeVisible({ timeout: 30_000 });
-  const clip = row.getByRole("link", { name: "Attachment 1" });
+  const clip = row.getByRole("button", { name: "Attachment 1" });
   await expect(clip).toBeVisible();
-  const img = await page.request.get((await clip.getAttribute("href"))!);
+  // The paperclip opens it full screen; the x closes it.
+  await clip.click();
+  const viewer = page.getByTestId("photo-viewer");
+  const shown = viewer.getByRole("img");
+  await expect(shown).toBeVisible();
+  const img = await page.request.get((await shown.getAttribute("src"))!);
   expect(img.status()).toBe(200);
+  await viewer.getByRole("button", { name: "Close photo" }).click();
+  await expect(viewer).toHaveCount(0);
 
   // The pencil shows it, and can take it off.
   await row.getByRole("button", { name: "Edit" }).click();
@@ -738,7 +745,7 @@ test("a line takes attachments, and opens them from the row", async ({ page }) =
   await expect(dialog.getByRole("img", { name: "Attachment" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
-  await expect(row.getByRole("link", { name: "Attachment 1" })).toHaveCount(0);
+  await expect(row.getByRole("button", { name: "Attachment 1" })).toHaveCount(0);
 
   // Somebody else's line is none of another member's business.
   await signIn(page, "sam@vffclub.test");
