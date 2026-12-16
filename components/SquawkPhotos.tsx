@@ -8,6 +8,7 @@
 // filing form's PhotoUploader does, then sent straight to /api/photos.
 import { useRef, useState } from "react";
 import LoadingDots from "@/components/common/LoadingDots";
+import PhotoViewer from "@/components/PhotoViewer";
 import { usePhotoSupport } from "@/components/PhotoSupportProvider";
 import { uploadPhotoFiles } from "@/lib/chargeUploads";
 import { photoProblem } from "@/lib/photoTypes";
@@ -28,6 +29,8 @@ export default function SquawkPhotos({
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Which photo is open full screen, if any.
+  const [viewing, setViewing] = useState<number | null>(null);
 
   // Storage switched off: nothing to show or add, and the button would only fail.
   if (!enabled) return null;
@@ -56,13 +59,14 @@ export default function SquawkPhotos({
 
   return (
     <div className="space-y-2" data-testid="squawk-photos">
+      <PhotoViewer photos={photos} openAt={viewing} onClose={() => setViewing(null)} label="Squawk photo" />
       <div className="flex flex-wrap items-center gap-2">
-        {photos.map((p) => (
-          <a
+        {photos.map((p, i) => (
+          <button
+            type="button"
             key={p.id}
-            href={`/api/photos/${p.id}`}
-            target="_blank"
-            rel="noopener noreferrer"
+            onClick={() => setViewing(i)}
+            aria-label={`Open photo ${i + 1}`}
             className="block h-16 w-16 overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700"
           >
             {/* eslint-disable-next-line @next/next/no-img-element -- the bytes
@@ -73,7 +77,7 @@ export default function SquawkPhotos({
               loading="lazy"
               className="h-full w-full object-cover"
             />
-          </a>
+          </button>
         ))}
         <button
           type="button"

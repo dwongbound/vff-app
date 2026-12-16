@@ -78,6 +78,7 @@ import {
   type ChargeKind,
   type Period,
 } from "@/lib/finance";
+import PhotoViewer from "@/components/PhotoViewer";
 import type {
   ApiAircraft,
   ApiCharge,
@@ -1420,24 +1421,29 @@ function MemberName({ charge }: { charge: ApiCharge }) {
  * a CLUB line the day the club paid it out (a record, from the pencil).
  */
 function LineState({ charge }: { charge: ApiCharge }) {
+  // Which attachment is open full screen, if any.
+  const [viewing, setViewing] = useState<number | null>(null);
   // One paperclip per attachment, each opening it — the reader's way in; an
   // officer adds and removes them from the pencil.
   const clip =
     charge.photos.length > 0 ? (
       <span className="ml-2 inline-flex items-center gap-1 align-middle text-xs">
         {charge.photos.map((p, i) => (
-          <a
+          <button
+            type="button"
             key={p.id}
-            href={`/api/photos/${p.id}`}
-            target="_blank"
-            rel="noopener noreferrer"
+            onClick={(e) => {
+              e.stopPropagation();
+              setViewing(i);
+            }}
             aria-label={`Attachment ${i + 1}`}
             title={p.caption ?? `Attachment ${i + 1}`}
-            className="no-underline hover:opacity-70"
+            className="hover:opacity-70"
           >
             📎
-          </a>
+          </button>
         ))}
+        <PhotoViewer photos={charge.photos} openAt={viewing} onClose={() => setViewing(null)} label="Attachment" />
       </span>
     ) : null;
   if (charge.voided) {
@@ -1616,6 +1622,9 @@ function EditLineModal({
     await onSaved(after);
   }
 
+  // Which attachment is open full screen, if any.
+  const [viewingPhoto, setViewingPhoto] = useState<number | null>(null);
+
   /** Take one attachment off the line, on the spot. */
   async function removePhoto(id: string) {
     setError(null);
@@ -1678,12 +1687,18 @@ function EditLineModal({
               <NoImageSupport />
             ) : (
               <div className="flex flex-wrap gap-2">
-                {photos.map((p) => (
+                <PhotoViewer photos={photos} openAt={viewingPhoto} onClose={() => setViewingPhoto(null)} label="Attachment" />
+                {photos.map((p, i) => (
                   <div
                     key={p.id}
                     className="relative h-20 w-20 overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700"
                   >
-                    <a href={`/api/photos/${p.id}`} target="_blank" rel="noopener noreferrer">
+                    <button
+                      type="button"
+                      onClick={() => setViewingPhoto(i)}
+                      aria-label={`Open attachment ${i + 1}`}
+                      className="block h-full w-full"
+                    >
                       {/* eslint-disable-next-line @next/next/no-img-element -- the
                           bytes come from an authed API route, not a static asset */}
                       <img
@@ -1691,7 +1706,7 @@ function EditLineModal({
                         alt={p.caption ?? "Attachment"}
                         className="h-full w-full object-cover"
                       />
-                    </a>
+                    </button>
                     <button
                       type="button"
                       onClick={() => removePhoto(p.id)}

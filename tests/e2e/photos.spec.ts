@@ -138,6 +138,14 @@ test("a photo can be added to a squawk that is already filed", async ({ page }) 
     await expect
       .poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth))
       .toBeGreaterThan(0);
+
+    // Tapping it opens the photo full screen; the x closes it.
+    await card.getByRole("button", { name: "Open photo 1" }).click();
+    const viewer = page.getByTestId("photo-viewer");
+    await expect(viewer).toBeVisible();
+    await expect(viewer.getByRole("img", { name: "Squawk photo" })).toBeVisible();
+    await viewer.getByRole("button", { name: "Close photo" }).click();
+    await expect(viewer).toHaveCount(0);
   } finally {
     // Close it again so later specs don't count an extra open squawk.
     await page.request.patch(`/api/squawks/${id}`, { data: { status: "CLOSED" } });
