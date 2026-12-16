@@ -110,7 +110,10 @@ export async function POST(req: Request) {
     if (owner === null) {
       return NextResponse.json({ error: "Can't find what that photo belongs to." }, { status: 404 });
     }
-    if (owner !== user.id && !user.isAdmin) {
+    // A squawk is the AIRPLANE's, not the reporter's: anyone who sees the
+    // fault may add a picture of it to the card, however long ago it was
+    // filed (Dylan, 2026-12-16). Flights and checkout runs stay owner-only.
+    if (subject !== "squawk" && owner !== user.id && !user.isAdmin) {
       return NextResponse.json({ error: "That isn't yours." }, { status: 403 });
     }
   }
