@@ -8,6 +8,7 @@
 // filing form's PhotoUploader does, then sent straight to /api/photos.
 import { useRef, useState } from "react";
 import LoadingDots from "@/components/common/LoadingDots";
+import LoadingImage from "@/components/LoadingImage";
 import PhotoViewer from "@/components/PhotoViewer";
 import { usePhotoSupport } from "@/components/PhotoSupportProvider";
 import { uploadPhotoFiles } from "@/lib/chargeUploads";
@@ -69,12 +70,11 @@ export default function SquawkPhotos({
             aria-label={`Open photo ${i + 1}`}
             className="block h-16 w-16 overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700"
           >
-            {/* eslint-disable-next-line @next/next/no-img-element -- the bytes
-                come from an authed API route, not a static asset */}
-            <img
+            <LoadingImage
               src={`/api/photos/${p.id}`}
               alt={p.caption ?? "Squawk photo"}
               loading="lazy"
+              boxClassName="h-full w-full"
               className="h-full w-full object-cover"
             />
           </button>

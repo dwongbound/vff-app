@@ -165,6 +165,9 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   `components/PhotoViewer.tsx`: full screen, "x" top right (and Escape),
   swipe sideways / arrow keys between that context's photos, rules in
   `lib/photoViewer.ts` (Dylan, 2026-12-16). Nothing opens a new tab.
+  Every photo from /api/photos draws through `components/LoadingImage.tsx`:
+  a circular spinner in its box while loading, then a 300ms fade in (the
+  viewer does the same full screen).
 - **Checkout** — one run of ONE of the airplane's cards. `kind` is
   `PREFLIGHT | RUNWAY` (the third, TURNOFF, lives on Flight — it belongs to
   that flight, not to a standalone row). `flightId` is the SESSION this run
