@@ -14,7 +14,46 @@
 // browser with site data blocked — the store quietly falls back to memory. The
 // outbox then still does its main job (retry while the page is open), it just
 // can't survive a reload, which is no worse than the app was before it.
-import type { OutboxJob } from "@/lib/outbox";
+import type { OutboxJob, OutboxStep } from "@/lib/outbox";
+
+/**
+ * A photo step as it sits in IndexedDB: its BYTES, not the Blob.
+ *
+ * Why (Dylan, 2026-12-16): iOS Safari hands a Blob read back out of
+ * IndexedDB to fetch as an empty or broken body, so every queued photo
+ * reached the server as a multipart it couldn't parse ("Expected a file
+ * upload.") while direct uploads worked. An ArrayBuffer round-trips cleanly,
+ * and the Blob is rebuilt from it in memory each time the outbox is read.
+ */
+interface StoredPhoto {
+  bytes: ArrayBuffer;
+  type: string;
+}
+
+/** A job ready for IndexedDB: every photo's Blob swapped for its bytes. */
+export async function toStoredJob(job: OutboxJob): Promise<OutboxJob> {
+  const steps = await Promise.all(
+    job.steps.map(async (step): Promise<OutboxStep> => {
+      if (step.type !== "photo" || !(step.file instanceof Blob)) return step;
+      const stored: StoredPhoto = {
+        bytes: await step.file.arrayBuffer(),
+        type: step.file.type || "image/jpeg",
+      };
+      return { ...step, file: stored as unknown as Blob };
+    })
+  );
+  return { ...job, steps };
+}
+
+/** A job read back from IndexedDB: photo bytes turned back into a fresh Blob. */
+export function fromStoredJob(job: OutboxJob): OutboxJob {
+  const steps = job.steps.map((step): OutboxStep => {
+    if (step.type !== "photo" || step.file instanceof Blob) return step;
+    const stored = step.file as unknown as StoredPhoto;
+    return { ...step, file: new Blob([stored.bytes], { type: stored.type }) };
+  });
+  return { ...job, steps };
+}
 
 const DB_NAME = "vff-outbox";
 const STORE = "jobs";
@@ -75,10 +114,15 @@ function idbStore(db: IDBDatabase): OutboxStore {
   return {
     durable: true,
     async all() {
-      return (await done(tx("readonly").getAll())) as OutboxJob[];
+      const jobs = (await done(tx("readonly").getAll())) as OutboxJob[];
+      return jobs.map(fromStoredJob);
     },
     async put(job) {
-      await done(tx("readwrite").put(job));
+      // Read the bytes BEFORE opening the transaction: an IDB transaction
+      // closes itself when the event loop goes idle, so awaiting inside one
+      // would find it already finished.
+      const stored = await toStoredJob(job);
+      await done(tx("readwrite").put(stored));
     },
     async remove(id) {
       await done(tx("readwrite").delete(id));
