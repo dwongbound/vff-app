@@ -112,3 +112,34 @@ test("photo bytes are only served to signed-in members", async ({ page, browser 
   expect(res.status()).toBe(401);
   await anonymous.close();
 });
+
+// Dylan, 2026-12-16: any squawk, filed or not, takes a picture from the
+// gallery or the camera. The card's own "+ Photo" uploads straight away.
+test("a photo can be added to a squawk that is already filed", async ({ page }) => {
+  const aircraft = await (await page.request.get("/api/aircraft")).json();
+  const title = `E2E photo later ${Date.now()}`;
+  const made = await page.request.post("/api/squawks", {
+    data: { aircraftId: aircraft[0].id, title },
+  });
+  expect(made.ok()).toBe(true);
+  const { id } = await made.json();
+
+  try {
+    await page.goto(`/status/squawks#${id}`);
+    const card = page.locator(`#squawk-${id}`);
+    await expect(card).toBeVisible({ timeout: 60_000 });
+    // No `capture` on the input, so a phone offers its photo library too.
+    const input = card.getByLabel("Add a photo to this squawk");
+    await expect(input).not.toHaveAttribute("capture");
+    await input.setInputFiles({ name: "cowling.png", mimeType: "image/png", buffer: PNG });
+
+    const photo = card.getByRole("img", { name: "Squawk photo" });
+    await expect(photo).toBeVisible({ timeout: 30_000 });
+    await expect
+      .poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0);
+  } finally {
+    // Close it again so later specs don't count an extra open squawk.
+    await page.request.patch(`/api/squawks/${id}`, { data: { status: "CLOSED" } });
+  }
+});
