@@ -529,6 +529,11 @@ owns the only splash in the app.
   which changes the club's balance on the spot); or `memberId` (a one-off
   against a member: any member may CHARGE with `finance:charge`, positive only;
   a negative credit needs `finance:manage`). Sending a member and `club` together is a 400.
+  PAST MONTHS are the Finance Officer's and admins' alone (Dylan,
+  2026-12-16): a line dated before this month needs `finance:manage`
+  (`pastMonthError` in lib/finance.ts, also on `split`); the form's date box
+  stops at the 1st for everyone else. Editing/voiding/deleting already needs
+  `finance:manage`.
   `finances/charges/split` (POST, `finance:charge` — any flying member) — one amount over many
   members, `mode: "split"` (a TOTAL, shared to the cent by `splitCents`, odd
   cents to the first BY NAME, each line saying "share of $X") or `"each"`;

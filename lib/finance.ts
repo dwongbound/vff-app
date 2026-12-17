@@ -41,6 +41,21 @@ export function currentPeriod(now: Date = new Date()): Period {
   return periodOf(now);
 }
 
+/**
+ * Why a line dated `incurredOn` may NOT be added, or null when it may. Only
+ * the Finance Officer and admins (`finance:manage`) touch a month that has
+ * ended (Dylan, 2026-12-16); everyone else adds to this month or later.
+ */
+export function pastMonthError(
+  incurredOn: Date,
+  canManage: boolean,
+  now: Date = new Date()
+): string | null {
+  if (canManage) return null;
+  if (periodOf(incurredOn) >= currentPeriod(now)) return null;
+  return "Only the Finance Officer or an admin can add to a past month.";
+}
+
 /** First instant of a period, local time. */
 export function periodStart(period: Period): Date {
   const [year, month] = period.split("-").map(Number);
