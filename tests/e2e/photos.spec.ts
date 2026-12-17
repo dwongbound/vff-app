@@ -114,7 +114,7 @@ test("photo bytes are only served to signed-in members", async ({ page, browser 
 });
 
 // Dylan, 2026-12-16: any squawk, filed or not, takes a picture from the
-// gallery or the camera. The card's own "+ Photo" uploads straight away.
+// gallery or the camera. The card's own camera button uploads straight away.
 test("a photo can be added to a squawk that is already filed", async ({ page }) => {
   const aircraft = await (await page.request.get("/api/aircraft")).json();
   const title = `E2E photo later ${Date.now()}`;

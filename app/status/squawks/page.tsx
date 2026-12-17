@@ -20,7 +20,7 @@ import InfoTip from "@/components/common/InfoTip";
 import LoadingDots from "@/components/common/LoadingDots";
 import Textarea from "@/components/common/Textarea";
 import SquawkDraftModal, { type SquawkDraft } from "@/components/SquawkDraftModal";
-import SquawkPhotos from "@/components/SquawkPhotos";
+import { useSquawkPhotos } from "@/components/SquawkPhotos";
 import { useOutbox, useOutboxSent } from "@/components/OutboxProvider";
 import { notifyAircraftChanged, useAircraft } from "@/components/AircraftProvider";
 import { usePullToRefresh } from "@/components/PullToRefresh";
@@ -297,6 +297,8 @@ function SquawkRow({
   const wide = useMediaQuery(MD_UP, true);
   const [open, setOpen] = useState(false);
   const [editingNote, setEditingNote] = useState(false);
+  // The camera button for the control row, and the thumbnails under it.
+  const photoControls = useSquawkPhotos(squawk.id, squawk.photos ?? [], onChanged);
   const foldable = Boolean(squawk.description) && !wide;
 
   const heading = (
@@ -420,6 +422,7 @@ function SquawkRow({
                   <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
                 </svg>
               </button>
+              {photoControls.button}
             </div>
           ) : (
             // Read-only: the status where the picker would be, in full.
@@ -430,11 +433,12 @@ function SquawkRow({
               <InfoTip label={SQUAWK_STATUS_LABELS[squawk.status]}>
                 {SQUAWK_STATUS_HINTS[squawk.status]}
               </InfoTip>
+              {photoControls.button}
             </div>
           )}
         </div>
 
-        <SquawkPhotos squawkId={squawk.id} photos={squawk.photos ?? []} onAdded={onChanged} />
+        {photoControls.strip}
 
         <OfficerNote
           squawk={squawk}
