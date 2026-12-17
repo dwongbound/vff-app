@@ -22,7 +22,8 @@
 // third of something rather than a price.
 import { NextResponse } from "next/server";
 import { getCapableUser } from "@/lib/auth";
-import { chargeShares, formatMoney, parseDollars, periodOf } from "@/lib/finance";
+import { chargeShares, formatMoney, parseDollars, pastMonthError, periodOf } from "@/lib/finance";
+import { can } from "@/lib/positions";
 import { prisma } from "@/lib/prisma";
 
 const MAX_MEMBERS = 500;
@@ -95,6 +96,9 @@ export async function POST(req: Request) {
   if (Number.isNaN(incurredOn.getTime())) {
     return NextResponse.json({ error: "Invalid date." }, { status: 400 });
   }
+  // A month that has ended is the Finance Officer's (and admins') alone.
+  const lateError = pastMonthError(incurredOn, can(user, "finance:manage"));
+  if (lateError) return NextResponse.json({ error: lateError }, { status: 403 });
 
   const shares = chargeShares(amountCents, members.length, mode);
   const lineDescription =

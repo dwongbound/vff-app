@@ -34,7 +34,7 @@
 // its own route (./split), since it writes many lines in one go.
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
-import { parseDollars, periodOf } from "@/lib/finance";
+import { parseDollars, pastMonthError, periodOf } from "@/lib/finance";
 import { can } from "@/lib/positions";
 import { prisma } from "@/lib/prisma";
 import { serializeCharge } from "@/lib/serialize";
@@ -153,6 +153,9 @@ export async function POST(req: Request) {
   if (Number.isNaN(incurredOn.getTime())) {
     return NextResponse.json({ error: "Invalid date." }, { status: 400 });
   }
+  // A month that has ended is the Finance Officer's (and admins') alone.
+  const lateError = pastMonthError(incurredOn, officer);
+  if (lateError) return NextResponse.json({ error: lateError }, { status: 403 });
 
   const created = await prisma.charge.create({
     data: {
