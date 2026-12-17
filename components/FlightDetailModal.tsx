@@ -19,6 +19,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import PhotoViewer from "@/components/PhotoViewer";
+import LoadingImage from "@/components/LoadingImage";
 import Badge from "./common/Badge";
 import Button from "./common/Button";
 import InfoTip from "./common/InfoTip";
@@ -885,12 +886,11 @@ export default function FlightDetailModal({
                       aria-label={`Open photo ${i + 1}`}
                       className="block h-24 w-24 overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700"
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element -- the
-                          bytes come from an authed API route, not a static asset */}
-                      <img
+                      <LoadingImage
                         src={`/api/photos/${p.id}`}
                         alt={p.caption ?? "Flight photo"}
                         loading="lazy"
+                        boxClassName="h-full w-full"
                         className="h-full w-full object-cover"
                       />
                     </button>

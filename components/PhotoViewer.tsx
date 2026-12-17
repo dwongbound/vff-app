@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import { useScrollLock } from "@/components/useScrollLock";
 import { hapticTap } from "@/lib/haptics";
 import { dragOffset, stepIndex, swipeStep } from "@/lib/photoViewer";
+import { PhotoSpinner } from "@/components/LoadingImage";
 
 export interface ViewerPhoto {
   id: string;
@@ -35,6 +36,8 @@ export default function PhotoViewer({
   const open = openAt !== null && photos.length > 0;
   const [index, setIndex] = useState(0);
   const [dx, setDx] = useState(0);
+  // Which photo ids have finished loading, so turning back to one doesn't spin again.
+  const [loaded, setLoaded] = useState<Set<string>>(() => new Set());
   const start = useRef<{ x: number; y: number; t: number } | null>(null);
   useScrollLock(open);
 
@@ -42,6 +45,11 @@ export default function PhotoViewer({
   useEffect(() => {
     if (openAt !== null) setIndex(stepIndex(openAt, 0, photos.length));
   }, [openAt, photos.length]);
+
+  /** Notes that a photo's bytes have arrived (or failed), ending its spinner. */
+  function markLoaded(id: string) {
+    setLoaded((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
+  }
 
   /** Turns to the next (+1) or previous (-1) photo, if there is one. */
   function go(step: number) {
@@ -113,15 +121,30 @@ export default function PhotoViewer({
         if (step !== 0) go(step);
       }}
     >
+      {!loaded.has(photo.id) && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <PhotoSpinner className="h-10 w-10 text-white/80" />
+        </div>
+      )}
       {/* eslint-disable-next-line @next/next/no-img-element -- the bytes come
           from an authed API route, not a static asset */}
       <img
         key={photo.id}
+        ref={(el) => {
+          // Already in the cache: no load event will come.
+          if (el && el.complete && el.naturalWidth > 0 && !loaded.has(photo.id)) markLoaded(photo.id);
+        }}
+        onLoad={() => markLoaded(photo.id)}
+        onError={() => markLoaded(photo.id)}
         src={`/api/photos/${photo.id}`}
         alt={photo.caption ?? label}
         onClick={(e) => e.stopPropagation()}
         draggable={false}
-        style={{ transform: `translateX(${dx}px)`, transition: dx === 0 ? "transform 200ms ease-out" : "none" }}
+        style={{
+          transform: `translateX(${dx}px)`,
+          transition: dx === 0 ? "transform 200ms ease-out, opacity 300ms ease-out" : "opacity 300ms ease-out",
+          opacity: loaded.has(photo.id) ? 1 : 0,
+        }}
         className="max-h-full max-w-full select-none object-contain"
       />
 

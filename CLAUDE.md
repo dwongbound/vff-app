@@ -157,14 +157,19 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   note: ONE per squawk, read by every member on the Squawks tab, written only
   through `PATCH /api/squawks/[id]` `{ note }` (squawk:manage; empty removes
   it). Kept apart from `description`, which is what the reporter SAW.
-  PHOTOS: every squawk card shows its pictures and a "+ Photo" button
-  (`components/SquawkPhotos.tsx`, Dylan 2026-12-16), gallery or camera (no
+  PHOTOS: every squawk card has a 44px camera button in its control row
+  beside the status/pencil, and its thumbnails under that only when there
+  are any (`useSquawkPhotos` in `components/SquawkPhotos.tsx`, Dylan
+  2026-12-16: no row-wide "+ Photo" box), gallery or camera (no
   `capture`), shrunk on the device, sent straight to `/api/photos`; ANY
   member may add one to ANY squawk (the route's owner check skips squawks).
   Tapping ANY photo (squawk, flight, finance attachment) opens
   `components/PhotoViewer.tsx`: full screen, "x" top right (and Escape),
   swipe sideways / arrow keys between that context's photos, rules in
   `lib/photoViewer.ts` (Dylan, 2026-12-16). Nothing opens a new tab.
+  Every photo from /api/photos draws through `components/LoadingImage.tsx`:
+  a circular spinner in its box while loading, then a 300ms fade in (the
+  viewer does the same full screen).
 - **Checkout** — one run of ONE of the airplane's cards. `kind` is
   `PREFLIGHT | RUNWAY` (the third, TURNOFF, lives on Flight — it belongs to
   that flight, not to a standalone row). `flightId` is the SESSION this run
@@ -529,6 +534,11 @@ owns the only splash in the app.
   which changes the club's balance on the spot); or `memberId` (a one-off
   against a member: any member may CHARGE with `finance:charge`, positive only;
   a negative credit needs `finance:manage`). Sending a member and `club` together is a 400.
+  PAST MONTHS are the Finance Officer's and admins' alone (Dylan,
+  2026-12-16): a line dated before this month needs `finance:manage`
+  (`pastMonthError` in lib/finance.ts, also on `split`); the form's date box
+  stops at the 1st for everyone else. Editing/voiding/deleting already needs
+  `finance:manage`.
   `finances/charges/split` (POST, `finance:charge` — any flying member) — one amount over many
   members, `mode: "split"` (a TOTAL, shared to the cent by `splitCents`, odd
   cents to the first BY NAME, each line saying "share of $X") or `"each"`;

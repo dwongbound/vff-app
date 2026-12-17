@@ -53,6 +53,7 @@ import {
   isPeriod,
   parseDollars,
   periodEnd,
+  periodStart,
   type Period,
 } from "@/lib/finance";
 import type { ApiCharge, ApiMember } from "@/lib/types";
@@ -125,8 +126,11 @@ export default function AddMoneyModal({
   // from. Any day may be picked, though: an officer entering September's fees
   // in November wants them on September's statement (Dylan, 2026-11-21), and
   // the server files a line under the month of its date.
+  // A member who isn't an officer can't add to a month that has ended
+  // (Dylan, 2026-12-16), so their box opens on today and stops at the 1st.
+  const firstOfMonth = dayKey(periodStart(currentPeriod()));
   const [day, setDay] = useState(() => {
-    if (period === currentPeriod()) return dayKey(new Date());
+    if (period === currentPeriod() || (!officer && period < currentPeriod())) return dayKey(new Date());
     return dayKey(new Date(periodEnd(period).getTime() - 1));
   });
   // The month the line will land in, which the window's subtitle names so a
@@ -189,6 +193,11 @@ export default function AddMoneyModal({
     }
     if (!landingPeriod(day)) {
       setError("Pick a date.");
+      return;
+    }
+    // Typed past the box's min (desktop lets you): say it before the server does.
+    if (!officer && day < firstOfMonth) {
+      setError("Only the Finance Officer or an admin can add to a past month.");
       return;
     }
     // Local NOON, not a bare date: "2026-08-01" parses as UTC midnight, which
@@ -464,6 +473,7 @@ export default function AddMoneyModal({
                 label="Date"
                 type="date"
                 value={day}
+                min={officer ? undefined : firstOfMonth}
                 onChange={(e) => setDay(e.target.value)}
               />
             </div>
