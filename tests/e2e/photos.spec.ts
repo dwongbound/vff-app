@@ -114,7 +114,7 @@ test("photo bytes are only served to signed-in members", async ({ page, browser 
 });
 
 // Dylan, 2026-12-16: any squawk, filed or not, takes a picture from the
-// gallery or the camera. The card's own "+ Photo" uploads straight away.
+// gallery or the camera. The card's own camera button uploads straight away.
 test("a photo can be added to a squawk that is already filed", async ({ page }) => {
   const aircraft = await (await page.request.get("/api/aircraft")).json();
   const title = `E2E photo later ${Date.now()}`;
@@ -138,6 +138,8 @@ test("a photo can be added to a squawk that is already filed", async ({ page }) 
     await expect
       .poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth))
       .toBeGreaterThan(0);
+    // Once loaded, its spinner is gone.
+    await expect(card.getByTestId("photo-spinner")).toHaveCount(0);
 
     // Tapping it opens the photo full screen; the x closes it.
     await card.getByRole("button", { name: "Open photo 1" }).click();

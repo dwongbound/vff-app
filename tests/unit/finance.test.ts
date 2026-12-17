@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  pastMonthError,
   balanceAdjustment,
   chargesForFlight,
   clubPosition,
@@ -565,5 +566,17 @@ describe("club rules", () => {
 
   it("leaves member rules alone", () => {
     expect(clubRuleLine({ ...lease, club: false }, "2026-11", 0, dec9)).toBeNull();
+  });
+});
+
+describe("pastMonthError (Dylan, 2026-12-16)", () => {
+  const now = new Date(2026, 11, 16, 12);
+  it("lets a member add to this month or later", () => {
+    expect(pastMonthError(new Date(2026, 11, 1, 12), false, now)).toBeNull();
+    expect(pastMonthError(new Date(2027, 0, 5, 12), false, now)).toBeNull();
+  });
+  it("keeps a past month for the Finance Officer and admins", () => {
+    expect(pastMonthError(new Date(2026, 10, 30, 12), false, now)).toMatch(/Finance Officer/);
+    expect(pastMonthError(new Date(2026, 10, 30, 12), true, now)).toBeNull();
   });
 });

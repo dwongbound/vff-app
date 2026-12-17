@@ -1630,3 +1630,28 @@ test("a club cost books one line on the club's books on each month's last day", 
   await page.request.patch(`/api/finances/recurring/${rule.id}`, { data: { active: false } });
   for (const line of booked) await page.request.delete(`/api/finances/charges/${line.id}`);
 });
+
+test("only the Finance Officer or an admin can add to a past month", async ({ page }) => {
+  // A member may claim or charge in this month, but not back-date into one
+  // that has ended (Dylan, 2026-12-16).
+  await signIn(page, "alex@vffclub.test");
+  const late = await page.request.post("/api/finances/charges", {
+    data: { reimbursement: true, description: unique("Late claim"), amountDollars: 5, incurredOn: dayIn(1) },
+  });
+  expect(late.status()).toBe(403);
+  const now = await page.request.post("/api/finances/charges", {
+    data: { reimbursement: true, description: unique("On-time claim"), amountDollars: 5 },
+  });
+  expect(now.status()).toBe(201);
+  // Tidy up so later specs' totals aren't moved.
+  const { id } = await now.json();
+  await signIn(page, "robin@vffclub.test");
+  await page.request.delete(`/api/finances/charges/${id}`);
+
+  // The Finance Officer still can.
+  const officerLate = await page.request.post("/api/finances/charges", {
+    data: { reimbursement: true, description: unique("Officer back-dated"), amountDollars: 5, incurredOn: dayIn(1) },
+  });
+  expect(officerLate.status()).toBe(201);
+  await page.request.delete(`/api/finances/charges/${(await officerLate.json()).id}`);
+});
