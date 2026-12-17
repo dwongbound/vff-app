@@ -157,8 +157,10 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   note: ONE per squawk, read by every member on the Squawks tab, written only
   through `PATCH /api/squawks/[id]` `{ note }` (squawk:manage; empty removes
   it). Kept apart from `description`, which is what the reporter SAW.
-  PHOTOS: every squawk card shows its pictures and a "+ Photo" button
-  (`components/SquawkPhotos.tsx`, Dylan 2026-12-16), gallery or camera (no
+  PHOTOS: every squawk card has a 44px camera button in its control row
+  beside the status/pencil, and its thumbnails under that only when there
+  are any (`useSquawkPhotos` in `components/SquawkPhotos.tsx`, Dylan
+  2026-12-16: no row-wide "+ Photo" box), gallery or camera (no
   `capture`), shrunk on the device, sent straight to `/api/photos`; ANY
   member may add one to ANY squawk (the route's owner check skips squawks).
   Tapping ANY photo (squawk, flight, finance attachment) opens
