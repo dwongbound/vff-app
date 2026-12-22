@@ -34,7 +34,6 @@ import { QUEUED_NOTICE } from "@/lib/offline";
 import { attachmentsJob, checkoutSignOffJob, hasPending } from "@/lib/outbox";
 import {
   RUNWAY_CHECKOUT,
-  initialValues,
   isComplete,
   missingItems,
   type Answers,
@@ -70,8 +69,8 @@ export default function RunwayPage() {
   const aircraftId = selected?.id ?? null;
   const [answers, setAnswers] = useState<Answers>({});
   // The card's "Flight timer — start" box opens at the club's current clock
-  // (see `initialValues`), typed over if you started earlier.
-  const [values, setValues] = useState<Values>(() => initialValues("RUNWAY"));
+  // (see `stampOpenedSection`) when its section opens, typed over if you started earlier.
+  const [values, setValues] = useState<Values>({});
   const [resetKey, setResetKey] = useState(0);
   const [notes, setNotes] = useState("");
   const [squawkDrafts, setSquawkDrafts] = useState<SquawkDraft[]>([]);
@@ -208,7 +207,7 @@ export default function RunwayPage() {
     // pilot's, so a cleared card keeps it — the effect above would put it back
     // anyway, and seeding it here avoids a frame where the row looks unticked.
     setAnswers(preflightDone ? { "start.preflight": true } : {});
-    setValues(initialValues("RUNWAY"));
+    setValues({});
     setSquawkDrafts([]);
     setNotes("");
     setResetKey((k) => k + 1);
@@ -286,7 +285,7 @@ export default function RunwayPage() {
     else setSaved("Startup & Runup checkout completed. Clear prop — have a good flight.");
 
     setAnswers(preflightDone ? { "start.preflight": true } : {});
-    setValues(initialValues("RUNWAY"));
+    setValues({});
     setNotes("");
     setResetKey((k) => k + 1);
 
