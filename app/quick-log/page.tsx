@@ -29,8 +29,9 @@
 //     rather than opening a second row — the same rule the post-flight form
 //     follows, and the server enforces it either way.
 //   • The start meters prefill in the same order the post-flight form uses
-//     (`pickStartReading`): where the last FILED flight left the airplane,
-//     then the open session's own columns, then today's preflight walk. Each
+//     (`pickStartReading`): the open session's own columns (your preflight
+//     walk), then where the last FILED flight left the airplane, then today's
+//     preflight walk. Each
 //     box says which, and stops following the moment you type.
 //   • The meters are validated by the same `validateMeters` — a tach end below
 //     its start, a twelve-hour flight, half a Hobbs pair.

@@ -378,22 +378,24 @@ export function lastFiledReading(
 }
 
 /**
- * Which reading a START meter box opens at (Dylan, 2026-12-02: the last filed
- * flight first). In order:
- *   1. where the last FILED flight left the airplane — the club's record;
- *   2. the open session's own start, for an airplane with nothing filed yet;
- *   3. today's preflight walk.
- * The walk and the session are somebody's reading off the panel before the
- * flight; the filed figure is the one the club has already billed against, so
- * a span starting there can't overlap or leave a gap in the log.
+ * Which reading a START meter box opens at. In order (Dylan, 2026-12-21: "it
+ * should use the preflight if I'm continuing off of it"):
+ *   1. the open session's own start — the panel as THIS member read it on the
+ *      preflight walk that opened the flight they're finishing;
+ *   2. where the last FILED flight left the airplane, when they walked no card;
+ *   3. today's preflight walk (anyone's), only when nothing is filed.
+ * The filed figure used to come first (2026-12-02), but it is only as good as
+ * the last filer: a flight logged without Hobbs, or never logged at all, leaves
+ * it behind the panel, and the member's own reading of the panel is the truth
+ * for the flight they're finishing.
  */
 export function pickStartReading(
   filed: number | null,
   session: number | null | undefined,
   walked: unknown
 ): { value: number; source: StartMeterSource } | null {
-  if (filed != null) return { value: filed, source: "filed" };
   if (typeof session === "number") return { value: session, source: "session" };
+  if (filed != null) return { value: filed, source: "filed" };
   if (typeof walked === "number") return { value: walked, source: "walk" };
   return null;
 }
