@@ -230,7 +230,7 @@ test("the walk ends with a 360 around the airplane", async ({ page }) => {
   await expect(page.getByText(/Ground underneath/)).toHaveCount(0);
 });
 
-test("the time box opens at the current time, and can be typed over", async ({
+test("the time box fills with the current time when its section opens, and can be typed over", async ({
   page,
 }) => {
   await gotoTab(page, "/preflight", "Preflight");

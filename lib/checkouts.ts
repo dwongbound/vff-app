@@ -81,14 +81,14 @@ export interface CheckoutField {
   max?: number;
   expected?: { min?: number; max?: number; note: string };
   /**
-   * Start a fresh run with the current club time already in it (time fields
-   * only — see `initialValues`).
+   * Fill in the current club time when the field's section is opened (time fields
+   * only — see `stampOpenedSection`).
    *
    * These are all "read the clock and write it down" moments, and the clock
    * they mean is the one at the field, so the default is stamped from
    * `CLUB_TIME_ZONE` rather than the device. It is a DEFAULT, not a stamp: the
    * pilot can type over it, and filling it does NOT tick the item, because
-   * nobody has confirmed anything by opening a page.
+   * nobody has confirmed anything by opening a section.
    */
   defaultNow?: boolean;
 }
@@ -1443,19 +1443,38 @@ export function deriveFuelOil(values: Values): {
 }
 
 /**
- * What a fresh run of a card starts with in its value boxes.
+ * The clock readings in a section, filled with the club's current time the
+ * moment that section is OPENED (Dylan, 2026-12-21: "it should be when u open
+ * that dropdown").
  *
- * Only the `defaultNow` time fields today. Seeded into the page's state rather
- * than filled in by the input, so it's a starting VALUE the pilot can type
- * over — and so it never runs through the change handler that would tick the
- * item along with it.
+ * They used to be stamped when the PAGE loaded, and the post-flight form is
+ * often opened well before the engine stops (or long after), so Shutdown's
+ * "Stopped" read the time the page appeared rather than the time the member
+ * reached it. Only EMPTY `defaultNow` boxes are filled, so a time already
+ * typed (or restored from a draft) is never overwritten by reopening the
+ * section. It is a starting VALUE, not an answer: nothing is ticked.
+ *
+ * Returns null when there is nothing to fill, so the caller can skip a write.
  */
-export function initialValues(kind: CheckoutKind, now: Date = new Date()): Values {
-  const out: Values = {};
-  for (const field of allFields(kind)) {
-    if (field.defaultNow && field.kind === "time") out[field.id] = clubTimeNow(now);
+export function stampOpenedSection(
+  kind: CheckoutKind,
+  sectionId: string,
+  values: Values,
+  now: Date = new Date()
+): Values | null {
+  const section = checkoutFor(kind).sections.find((s) => s.id === sectionId);
+  if (!section) return null;
+  let next: Values | null = null;
+  for (const item of section.items) {
+    for (const field of item.fields ?? []) {
+      if (!field.defaultNow || field.kind !== "time") continue;
+      const current = values[field.id];
+      if (current !== undefined && current !== null && current !== "") continue;
+      next = next ?? { ...values };
+      next[field.id] = clubTimeNow(now);
+    }
   }
-  return out;
+  return next;
 }
 
 
