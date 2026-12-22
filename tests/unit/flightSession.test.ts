@@ -363,19 +363,16 @@ describe("lastFiledReading", () => {
 });
 
 describe("pickStartReading", () => {
-  it("prefers the last filed reading over the session and today's walk", () => {
+  it("prefers the open session's start (the preflight walk) over everything", () => {
     expect(pickStartReading(1500.2, 1500.5, 1500.6)).toEqual({
-      value: 1500.2,
-      source: "filed",
-    });
-  });
-
-  it("falls back to the session, then the walk", () => {
-    expect(pickStartReading(null, 1500.5, 1500.6)).toEqual({
       value: 1500.5,
       source: "session",
     });
-    expect(pickStartReading(null, null, 1500.6)).toEqual({ value: 1500.6, source: "walk" });
+  });
+
+  it("falls back to the last filed reading, then today's walk", () => {
+    expect(pickStartReading(1500.2, null, 1500.6)).toEqual({ value: 1500.2, source: "filed" });
+    expect(pickStartReading(null, undefined, 1500.6)).toEqual({ value: 1500.6, source: "walk" });
   });
 
   it("ignores a walk value that isn't a number, and gives null with nothing known", () => {

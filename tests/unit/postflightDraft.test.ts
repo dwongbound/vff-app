@@ -7,6 +7,7 @@ import {
 import { TURNOFF_CHECKOUT, allItemIds } from "@/lib/checkouts";
 import {
   clearPostflightDraft,
+  draftPredatesSession,
   parsePostflightDraft,
   postflightDraftHasProgress,
   postflightDraftKey,
@@ -296,5 +297,24 @@ describe("pruneDrafts covers post-flight entries too", () => {
 
   it("keys post-flight drafts under their own prefix", () => {
     expect(key.startsWith(`${POSTFLIGHT_DRAFT_KEY_PREFIX}:`)).toBe(true);
+  });
+});
+
+describe("draftPredatesSession", () => {
+  const session = { startedAt: "2026-12-21T16:50:00Z", flownOn: "2026-12-21T20:00:00Z" };
+
+  it("flags a draft saved before the session opened", () => {
+    expect(draftPredatesSession("2026-12-16T21:00:00Z", session)).toBe(true);
+  });
+
+  it("keeps a draft saved after the session opened", () => {
+    expect(draftPredatesSession("2026-12-21T19:00:00Z", session)).toBe(false);
+  });
+
+  it("falls back to the day when the session has no start time, and keeps it with no session", () => {
+    expect(
+      draftPredatesSession("2026-12-16T21:00:00Z", { startedAt: null, flownOn: session.flownOn })
+    ).toBe(true);
+    expect(draftPredatesSession("2026-12-16T21:00:00Z", null)).toBe(false);
   });
 });
