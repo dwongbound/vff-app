@@ -35,7 +35,6 @@ import {
   PREFLIGHT_CHECKOUT,
   isComplete,
   deriveFuelOil,
-  initialValues,
   missingItems,
   type Answers,
   type Values,
@@ -63,9 +62,9 @@ export default function PreflightPage() {
   // queries every time anyone touched a squawk.
   const aircraftId = selected?.id ?? null;
   const [answers, setAnswers] = useState<Answers>({});
-  // Seeded rather than empty: the card's time field starts at the club's
-  // current clock (see `initialValues`), which the pilot can type over.
-  const [values, setValues] = useState<Values>(() => initialValues("PREFLIGHT"));
+  // The card's time field fills with the club's clock when its section is
+  // opened (see `stampOpenedSection`), and the pilot can type over it.
+  const [values, setValues] = useState<Values>({});
   const [resetKey, setResetKey] = useState(0);
   const [notes, setNotes] = useState("");
   const [photos, setPhotos] = useState<File[]>([]);
@@ -238,7 +237,7 @@ export default function PreflightPage() {
     // effect below would put it back anyway, and seeding it here avoids a frame
     // where the row looks unticked.
     setAnswers(freshAnswers());
-    setValues(initialValues("PREFLIGHT"));
+    setValues({});
     setPhotos([]);
     setSquawkDrafts([]);
     setNotes("");
@@ -376,7 +375,7 @@ export default function PreflightPage() {
     // includes a fresh clock reading rather than the one from the run that was
     // just signed off.
     setAnswers(freshAnswers());
-    setValues(initialValues("PREFLIGHT"));
+    setValues({});
     setNotes("");
     setResetKey((k) => k + 1);
 
