@@ -10,13 +10,13 @@
 // It is usually FINISHING something rather than starting one. Signing off the
 // preflight card opens a flight session — a log row carrying the meters and the
 // clock that walk read — and this form closes it out. The page loads that
-// session as it opens and says so. The start boxes open where the last FILED
-// flight left the airplane (Dylan, 2026-12-02), falling back to the session's
-// own reading and then today's walk only when nothing is filed. With no session open (nobody walked a card, or it was
+// session as it opens and says so. The start boxes open at the session's own
+// reading — your preflight walk (Dylan, 2026-12-21) — falling back to where the
+// last FILED flight left the airplane, then today's walk. With no session open (nobody walked a card, or it was
 // walked yesterday) the form files a fresh entry exactly as it always did, and
 // the start boxes may be left EMPTY — a row with an end and no start is a real
 // record of a flight, and better than none. See lib/flightSession.ts.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Badge from "@/components/common/Badge";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
@@ -34,7 +34,7 @@ import SquawkDraftModal, { type SquawkDraft } from "@/components/SquawkDraftModa
 import PostflightDraftBar from "@/components/PostflightDraftBar";
 import { usePostflightDraft } from "@/components/usePostflightDraft";
 import { useMe } from "@/components/MeProvider";
-import type { PostflightForm } from "@/lib/postflightDraft";
+import { draftPredatesSession, type PostflightForm } from "@/lib/postflightDraft";
 import { notifyAircraftChanged, useAircraft } from "@/components/AircraftProvider";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { fetchJsonArray } from "@/lib/api";
@@ -302,10 +302,10 @@ export default function PostflightPage() {
     landingFee: false,
   });
 
-  // START, in the order `pickStartReading` gives (Dylan, 2026-12-02):
-  //   1. where the last FILED flight left the airplane — the club's record,
-  //      including a flight closed out from the log;
-  //   2. the open session's own start, for an airplane with nothing filed;
+  // START, in the order `pickStartReading` gives (Dylan, 2026-12-21):
+  //   1. the open session's own start — your preflight walk's reading;
+  //   2. where the last FILED flight left the airplane, including a flight
+  //      closed out from the log;
   //   3. today's preflight card.
   const walkedTach = todaysPreflight?.values["cockpit.meters.tach"];
   const walkedHobbs = todaysPreflight?.values["cockpit.meters.hobbs"];
@@ -521,6 +521,27 @@ export default function PostflightPage() {
     setError(null);
     setSaved(null);
   }
+
+  // A draft left over from an EARLIER flight (closed from Quick Log or the log,
+  // so the draft never cleared) must not be laid over the session this form is
+  // now finishing: it carried Dec 16's date and start onto Dec 21's flight.
+  // Once per restored draft, and only once the session is known.
+  const staleDraftChecked = useRef<string | null>(null);
+  useEffect(() => {
+    const restored = draft.restored;
+    if (!restored || !session) return;
+    if (staleDraftChecked.current === restored.savedAt) return;
+    staleDraftChecked.current = restored.savedAt;
+    if (!draftPredatesSession(restored.savedAt, session)) return;
+    resetForm();
+    // resetForm empties the start boxes, and the prefill effects above only
+    // re-run when the pick CHANGES, so put the session's reading back here.
+    if (startTach != null) setTachStart(String(startTach));
+    if (startHobbs != null) setHobbsStart(String(startHobbs));
+    // resetForm is a plain function redefined each render; the ref guard is
+    // what keeps this to one run per draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.restored, session]);
 
   /**
    * What to say under a meter box: where the number in it came from.

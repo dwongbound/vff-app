@@ -156,21 +156,22 @@ test("the preflight opens the log entry and the post-flight form finishes it", a
   await gotoTab(page, "/postflight", "Post-flight");
   await expect(main.getByText(/Closing out the flight you opened/)).toBeVisible();
 
-  // The start opens where the last FILED flight left the airplane, not at the
-  // walk's reading (Dylan, 2026-12-02), and says so.
+  // The start opens at YOUR walk's reading — the session this form finishes —
+  // not where the last filed flight left the airplane (Dylan, 2026-12-21: "it
+  // should use the preflight if I'm continuing off of it"), and says so.
   // (Shown under the Shutdown section's Tach box — there's no start box.)
   await openMeters(page);
-  const filedStart = await postflightTachStart(page);
-  expect(Number(filedStart)).toBeGreaterThanOrEqual(aircraft.lastTach ?? 0);
-  // .first(): the Hobbs box carries the same kind of hint once any filed
-  // flight has a Hobbs reading.
-  await expect(page.getByText(/from the last filed flight/).first()).toBeVisible();
+  const walkStart = await postflightTachStart(page);
+  expect(Number(walkStart)).toBe(tachStart);
+  await expect(
+    page.getByText(/from the flight you opened at the airplane/).first()
+  ).toBeVisible();
 
   // 1.4 rather than a rounder figure on purpose: `photos.spec.ts` finds its own
   // freshly filed entry by looking for a row reading 1.2, and a second 1.2-hour
   // flight sitting above it in the log breaks that spec rather than this one.
   // The suite shares one database, so an hours figure is effectively a name.
-  const tachEnd = Number((Number(filedStart) + 1.4).toFixed(2));
+  const tachEnd = Number((Number(walkStart) + 1.4).toFixed(2));
   await shutdownTach(page).fill(String(tachEnd));
   await fillLandedAt(page);
   await page.getByRole("button", { name: "File" }).click();
@@ -185,7 +186,7 @@ test("the preflight opens the log entry and the post-flight form finishes it", a
     tachEnd: number;
   };
   expect(entry.filedAt).not.toBeNull();
-  expect(entry.tachStart).toBe(Number(filedStart));
+  expect(entry.tachStart).toBe(Number(walkStart));
   expect(entry.tachEnd).toBe(tachEnd);
 });
 

@@ -359,8 +359,8 @@ the preflight card or nothing. It keeps the
 checkout pages' smarts that make it four numbers instead of eight — it finds
 your open session and CLOSES THAT OUT rather than inserting (so it deliberately
 does not send `standalone`, unlike `FlightEntryModal`), prefills the start
-meters from the last FILED flight ▸ the session ▸ today's preflight (Dylan,
-2026-12-02; `pickStartReading` in lib/flightSession.ts) and
+meters from your open session (your preflight walk) ▸ the last FILED flight ▸
+today's preflight (Dylan, 2026-12-21; `pickStartReading` in lib/flightSession.ts) and
 names WHOSE reading each is and when, and validates through the same
 `validateMeters`. Landings are entered as a list of AIRPORTS rather than a
 count (`lib/landingAirports.ts`). Tach start, tach end and "Oil added" are
@@ -424,10 +424,13 @@ row is the app's answer to that and can't be scrolled past.
 off the preflight card OPENS the flight's log entry (see the Flight model), and
 this form closes it out. It loads the member's open session as it opens, says
 so in a line above the card, and prefills the start meters the same way Quick
-Log does: where the last FILED flight left the airplane first (the higher of
-`lastTach` and the newest filed flight's end, `lastFiledReading`, so a
-close-out from the log counts), then the session's own columns, then today's
-preflight. There are NO meter boxes on this form (Dylan, 2026-12-07: "that
+Log does: the open session's own columns first (YOUR preflight walk — Dylan,
+2026-12-21: "it should use the preflight if I'm continuing off of it"), then
+where the last FILED flight left the airplane (the higher of `lastTach` and
+the newest filed flight's end, `lastFiledReading`), then today's preflight. A
+restored device draft saved BEFORE the open session started is from an older
+flight and is dropped (`draftPredatesSession` in lib/postflightDraft.ts) —
+one once filed his Dec 21 flight as Dec 16 with Dec 16's start. There are NO meter boxes on this form (Dylan, 2026-12-07: "that
 information can already be found in Shutdown"): the turn-off card's
 `shutdown.tach` item IS the end readings, the chosen start is shown as a hint
 under its Tach box ("Start 1592.31 · from the last filed flight · 1.2 hr"), and

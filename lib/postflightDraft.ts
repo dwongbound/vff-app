@@ -320,3 +320,24 @@ export function postflightDraftHasProgress(form: PostflightForm): boolean {
   ];
   return typed.some((value) => value.trim() !== "");
 }
+
+/**
+ * Is a restored draft OLDER than the flight the form is now finishing?
+ *
+ * A draft outlives its flight when that flight was closed some other way (Quick
+ * Log, the log's "File this flight"), and the next visit would restore it —
+ * the old date, the old start meters, the old ticks — over a brand-new session
+ * (Dylan, 2026-12-21: his Dec 21 flight filed as Dec 16 from Dec 16's draft).
+ * The session opens when the preflight is signed, so a draft saved before that
+ * moment can't be about this flight. No session = nothing to compare: keep it.
+ */
+export function draftPredatesSession(
+  draftSavedAt: string,
+  session: { startedAt: string | null; flownOn: string } | null
+): boolean {
+  if (!session) return false;
+  const opened = Date.parse(session.startedAt ?? session.flownOn);
+  const saved = Date.parse(draftSavedAt);
+  if (Number.isNaN(opened) || Number.isNaN(saved)) return false;
+  return saved < opened;
+}
