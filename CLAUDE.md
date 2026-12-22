@@ -744,9 +744,11 @@ owns the only splash in the app.
   nothing else creeps in. Two of the airplane's own lines are deliberately NOT transcriptions any
   more: both brake items dropped "pads", because N8318B wears wheel fairings and
   a card asking for a check nobody can make is a line that gets ticked anyway. Two
-  more rules about FIELDS: a `defaultNow` time field opens at the club's
-  current clock via `initialValues` (a default, never a stamp — and it does NOT
-  tick its item, because opening a page confirms nothing), and the fuel dip is
+  more rules about FIELDS: a `defaultNow` time field fills with the club's
+  current clock when its SECTION is opened, not when the page loads
+  (`stampOpenedSection`, run by `CheckoutList`; only an empty box; Dylan,
+  2026-12-21 — Shutdown's "Stopped" used to read the page-load time). A
+  default, never a stamp, and it does NOT tick its item, and the fuel dip is
   recorded per WING, with `deriveFuelOil` summing the two into the
   `fuelOnBoardGal` column. ✅tested
 - `pohReference.ts` — N8318B's own manual as data: the ASI arcs, takeoff/climb,

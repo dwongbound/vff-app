@@ -44,7 +44,6 @@ import { QUEUED_NOTICE } from "@/lib/offline";
 import { flightJob, hasPending } from "@/lib/outbox";
 import {
   TURNOFF_CHECKOUT,
-  initialValues,
   type Answers,
   type Values,
 } from "@/lib/checkouts";
@@ -131,12 +130,10 @@ export default function PostflightPage() {
   // the API derives both flags from these answers, so the log records what the
   // pilot confirmed rather than a default nobody moved.
   const [turnoffAnswers, setTurnoffAnswers] = useState<Answers>({});
-  // "Flight timer — stop" opens at the club's current clock, since this page
-  // is filled in with the airplane just shut down. Overridable, like every
-  // other reading on a card (see `initialValues`).
-  const [turnoffValues, setTurnoffValues] = useState<Values>(() =>
-    initialValues("TURNOFF")
-  );
+  // "Flight timer — stop" fills with the club's clock when the Shutdown
+  // section is OPENED, not when the page loads (Dylan, 2026-12-21). Overridable,
+  // like every other reading on a card (see `stampOpenedSection`).
+  const [turnoffValues, setTurnoffValues] = useState<Values>({});
   const [notes, setNotes] = useState("");
   /**
    * Which section is open — ONE piece of state for the whole page.
@@ -514,7 +511,7 @@ export default function PostflightPage() {
     setOilAdded("");
     setLandingFee("");
     setTurnoffAnswers({});
-    setTurnoffValues(initialValues("TURNOFF"));
+    setTurnoffValues({});
     setNotes("");
     setPhotos([]);
     setSquawkDrafts([]);
@@ -738,7 +735,7 @@ export default function PostflightPage() {
     setOilAdded("");
     setLandingFee("");
     setTurnoffAnswers({});
-    setTurnoffValues(initialValues("TURNOFF"));
+    setTurnoffValues({});
     setNotes("");
     setPhotos([]);
     setSquawkDrafts([]);

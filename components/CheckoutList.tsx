@@ -24,6 +24,7 @@ import InfoTip from "@/components/common/InfoTip";
 import CheckoutFields from "@/components/CheckoutFields";
 import {
   countChecked,
+  stampOpenedSection,
   countSectionChecked,
   totalItems,
   type Answers,
@@ -202,6 +203,18 @@ export default function CheckoutList({
     scrolledFor.current = openSection;
     scrollToSection(openSection);
   }, [openSection]);
+
+  // Opening a section fills its empty clock boxes with the time NOW — the
+  // time the member got there, not the time the page loaded (see
+  // `stampOpenedSection`). Runs for the section a page opens on too.
+  useEffect(() => {
+    if (!openSection) return;
+    const stamped = stampOpenedSection(checkout.kind, openSection, values);
+    if (stamped) onValuesChange(stamped);
+    // Only on opening: re-running when `values` changes would put the time
+    // straight back into a box the member just cleared.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openSection, checkout.kind, resetKey, resumed]);
 
   /** Put a section's header at the top of the column. "" collapses everything
    *  and has nothing to scroll to. */

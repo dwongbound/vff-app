@@ -9,7 +9,7 @@ import {
   checkoutFor,
   deriveFuelOil,
   fieldById,
-  initialValues,
+  stampOpenedSection,
   outOfRange,
   parseValues,
   countChecked,
@@ -509,37 +509,50 @@ describe("deriveFuelOil", () => {
   });
 });
 
-// The clock readings a card asks for, pre-filled so nobody types the time they
-// are standing there reading off their own phone.
-describe("initialValues", () => {
+// The clock readings a card asks for, filled when their section is OPENED so
+// the time is when the member got there, not when the page loaded.
+describe("stampOpenedSection", () => {
   const at = new Date("2026-08-08T20:30:00Z"); // 13:30 Pacific (PDT)
 
-  it("opens each card's time field at the club's current clock", () => {
-    expect(initialValues("PREFLIGHT", at)).toEqual({ "cockpit.time.at": "13:30" });
-    expect(initialValues("RUNWAY", at)).toEqual({ "starting.timer.at": "13:30" });
-    expect(initialValues("TURNOFF", at)).toEqual({ "shutdown.timer.at": "13:30" });
+  it("fills each card's time field when its section opens", () => {
+    expect(stampOpenedSection("PREFLIGHT", "cockpit", {}, at)).toEqual({ "cockpit.time.at": "13:30" });
+    expect(stampOpenedSection("RUNWAY", "starting", {}, at)).toEqual({ "starting.timer.at": "13:30" });
+    expect(stampOpenedSection("TURNOFF", "shutdown", {}, at)).toEqual({ "shutdown.timer.at": "13:30" });
   });
 
-  // Club time, not the device's — a member whose laptop is still on Eastern
-  // would otherwise write a time three hours out onto the airplane's card.
-  it("uses the club's zone rather than the machine's", () => {
-    const winter = new Date("2026-01-15T20:30:00Z"); // 12:30 Pacific (PST)
-    expect(initialValues("PREFLIGHT", winter)).toEqual({
-      "cockpit.time.at": "12:30",
+  it("does nothing for a section without a clock box", () => {
+    for (const kind of KINDS) {
+      for (const section of checkoutFor(kind).sections) {
+        const stamped = stampOpenedSection(kind, section.id, {}, at);
+        if (!stamped) continue;
+        for (const id of Object.keys(stamped)) expect(fieldById(kind, id)?.defaultNow).toBe(true);
+      }
+    }
+    expect(stampOpenedSection("TURNOFF", "nope", {}, at)).toBeNull();
+  });
+
+  // Reopening the section, or a restored draft, must never move a time the
+  // member already has.
+  it("never overwrites a time already there", () => {
+    expect(stampOpenedSection("TURNOFF", "shutdown", { "shutdown.timer.at": "11:30" }, at)).toBeNull();
+  });
+
+  it("keeps the other values", () => {
+    expect(stampOpenedSection("TURNOFF", "shutdown", { "shutdown.tach.hours": 1605.5 }, at)).toEqual({
+      "shutdown.tach.hours": 1605.5,
+      "shutdown.timer.at": "13:30",
     });
   });
 
-  it("fills nothing that isn't a defaulted time field", () => {
-    for (const kind of KINDS) {
-      for (const id of Object.keys(initialValues(kind, at))) {
-        expect(fieldById(kind, id)?.defaultNow).toBe(true);
-      }
-    }
+  // Club time, not the device's.
+  it("uses the club's zone rather than the machine's", () => {
+    const winter = new Date("2026-01-15T20:30:00Z"); // 12:30 Pacific (PST)
+    expect(stampOpenedSection("PREFLIGHT", "cockpit", {}, winter)).toEqual({ "cockpit.time.at": "12:30" });
   });
 
-  // A pre-filled box is not an answer. Nobody confirmed anything by opening a
-  // page, so the item it sits on stays unticked.
+  // A pre-filled box is not an answer.
   it("ticks nothing", () => {
-    expect(countChecked("PREFLIGHT", parseAnswers("PREFLIGHT", initialValues("PREFLIGHT", at)))).toBe(0);
+    const stamped = stampOpenedSection("PREFLIGHT", "cockpit", {}, at) ?? {};
+    expect(countChecked("PREFLIGHT", parseAnswers("PREFLIGHT", stamped))).toBe(0);
   });
 });
