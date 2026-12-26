@@ -965,8 +965,16 @@ test("the oil reading carries its own Cold / Hot, with oil added beside it", asy
   await page.setViewportSize({ width: 375, height: 812 });
   const main = page.getByRole("main");
   const expectHotInside = async (box: Locator) => {
-    const reading = (await box.boundingBox())!;
-    const hot = (await main.getByText("Hot", { exact: true }).boundingBox())!;
+    // Both measured in ONE call: opening a preflight section smooth-scrolls the
+    // column, so two separate reads catch the page at two scroll positions.
+    const hotLabel = await main.getByText("Hot", { exact: true }).elementHandle();
+    const { reading, hot } = await box.evaluate((el, label) => {
+      const rect = (e: Element) => {
+        const { x, y, width, height } = e.getBoundingClientRect();
+        return { x, y, width, height };
+      };
+      return { reading: rect(el), hot: rect(label as Element) };
+    }, hotLabel);
     expect(hot.x + hot.width).toBeLessThanOrEqual(reading.x + reading.width);
     expect(hot.y).toBeGreaterThanOrEqual(reading.y);
     expect(hot.y + hot.height).toBeLessThanOrEqual(reading.y + reading.height);
