@@ -120,7 +120,7 @@ const FLIGHT_HEADERS = [
   "Out",
   "In",
   "Log",
-  "Oil Level [qt]",
+  "Oil Reading [qt]",
   "Engine at Oil Check",
 ];
 

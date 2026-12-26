@@ -707,7 +707,7 @@ export default function FlightDetailModal({
                   {flight.oilAddedQts != null ? `${flight.oilAddedQts} qt` : "none"}
                 </li>
                 {flight.oilQuarts != null && (
-                  <li>Oil level: {formatOilLevel(flight.oilQuarts, flight.oilHot)}</li>
+                  <li>Oil reading: {formatOilLevel(flight.oilQuarts, flight.oilHot)}</li>
                 )}
                 {flight.landingFeeCents != null && (
                   <li>
