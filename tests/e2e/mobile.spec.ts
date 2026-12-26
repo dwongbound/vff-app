@@ -653,8 +653,9 @@ test("a modal's ✕ is easy to see, and its Delete is as tall as Edit but narrow
       cross: r(el.querySelector("svg")!),
     };
   });
-  expect(tap.width).toBeGreaterThanOrEqual(44);
-  expect(tap.height).toBeGreaterThanOrEqual(44);
+  // Rounded: on a sheet still moving, 44px can measure as 43.99998.
+  expect(Math.round(tap.width)).toBeGreaterThanOrEqual(44);
+  expect(Math.round(tap.height)).toBeGreaterThanOrEqual(44);
   expect(disc.width).toBeGreaterThanOrEqual(32);
   expect(cross.width).toBeGreaterThanOrEqual(18);
   expect(Math.abs(centre(disc).x - centre(cross).x)).toBeLessThanOrEqual(0.5);
