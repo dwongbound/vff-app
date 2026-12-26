@@ -12,7 +12,7 @@ import { PURPOSES, PURPOSE_LABELS, PURPOSE_TONES, type Purpose } from "@/lib/con
  * signature badge, and "Training (with CFI)" beside all that ran under the
  * badge. The detail modal has the room for the full label.
  */
-const SHORT_LABELS: Record<Purpose, string> = {
+export const SHORT_LABELS: Record<Purpose, string> = {
   LOCAL: "Local",
   CROSS_COUNTRY: "Cross-country",
   TRAINING: "Training",

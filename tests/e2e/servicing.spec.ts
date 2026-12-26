@@ -20,17 +20,16 @@ test("Add Fuel lives with the checkouts and files without a flight", async ({
     page.getByRole("heading", { name: "Add Fuel", exact: true })
   ).toBeVisible({ timeout: 60_000 });
 
-  // Nothing to record yet, so there's nothing to file.
-  const record = page.getByRole("button", { name: "Record", exact: true });
-  await expect(record).toBeDisabled();
-  await expect(page.getByText(/Enter some fuel, some oil, or what it cost/)).toBeVisible();
+  // Pressing Add with nothing in the boxes says what's missing.
+  const record = page.getByRole("button", { name: "Add", exact: true });
+  await record.click();
+  await expect(page.getByText("Enter some fuel or some oil first.")).toBeVisible();
 
-  await page.getByLabel("Fuel added").fill("18.4");
+  await page.getByLabel("Gallons", { exact: true }).fill("18.4");
   // Gallons and the pump price: the form works out the total, which is what
   // the club stores and credits back.
-  await page.getByLabel("Price per gallon").fill("7.13");
-  await expect(page.getByLabel("Fuel total cost")).toHaveValue("131.19");
-  await expect(record).toBeEnabled();
+  await page.getByLabel("Per gallon").fill("7.13");
+  await expect(page.getByLabel("Fuel total")).toHaveValue("131.19");
   await record.click();
 
   // Filed on the member's own card by default, so the club owes them for it.
@@ -46,13 +45,13 @@ test("the club's own card records the fuel without owing anybody", async ({
 }) => {
   await gotoTab(page, "/servicing", "Add Fuel");
 
-  await page.getByLabel("Fuel added").fill("12");
-  await page.getByLabel("Price per gallon").fill("7.00");
-  await page.getByRole("radio", { name: /The club's card/ }).check();
-  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await page.getByLabel("Gallons", { exact: true }).fill("12");
+  await page.getByLabel("Per gallon").fill("7.00");
+  await page.getByRole("radio", { name: "Club card" }).check();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
 
   // Recorded, but the confirmation deliberately promises nothing back.
-  await expect(page.getByText("Recorded.", { exact: true })).toBeVisible({
+  await expect(page.getByText("Added.", { exact: true })).toBeVisible({
     timeout: 60_000,
   });
   await expect(page.getByText("club card").first()).toBeVisible();
@@ -72,11 +71,9 @@ test("a fill-up is not a flight", async ({ page }) => {
 
   await gotoTab(page, "/servicing", "Add Fuel");
   await page.getByLabel("Oil added").fill("1");
-  await page.getByRole("button", { name: "Record", exact: true }).click();
-  // `exact`, not /^Recorded/: the club-card radio's own description starts
-  // "Recorded, but nobody is owed anything", so the loose match is ambiguous
-  // with the confirmation banner. Oil with no cost is the plain confirmation.
-  await expect(page.getByText("Recorded.", { exact: true })).toBeVisible({
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  // Oil with no cost is the plain confirmation.
+  await expect(page.getByText("Added.", { exact: true })).toBeVisible({
     timeout: 60_000,
   });
 

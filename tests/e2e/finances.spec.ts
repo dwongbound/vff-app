@@ -114,12 +114,9 @@ async function openAdd(page: Page, label = "Add transaction") {
   return modal;
 }
 
-/** Pick one of the officer modal's four modes. */
+/** Open one row of the "What happened?" list the add window starts on. */
 async function mode(modal: ReturnType<Page["getByRole"]>, name: string) {
-  await modal
-    .getByRole("group", { name: "What kind of money" })
-    .getByRole("button", { name, exact: true })
-    .click();
+  await modal.getByRole("button", { name: new RegExp(`^${name}`) }).click();
 }
 
 /** This caller's ledger lines, every month, straight from the API. */
@@ -239,17 +236,19 @@ test("a member can only claim a reimbursement for themselves", async ({ page }) 
   const before = (await page.request.get("/api/finances/ledger").then((r) => r.json()))
     .summary.members[0]?.outstandingCents ?? 0;
 
-  // A member's "+" opens on the claim, with Charge beside it and nothing else.
+  // A member's "+" offers the claim and Charge, and nothing else.
   const modal = await openAdd(page);
-  await expect(modal.getByRole("heading", { name: "Claim reimbursement" })).toBeVisible();
-  const modes = modal.getByRole("group", { name: "What kind of money" }).getByRole("button");
-  await expect(modes).toHaveText(["Reimburse", "Charge"]);
+  await expect(modal.getByRole("listitem")).toHaveText([
+    /^I paid for club stuff/,
+    /^Charge members/,
+  ]);
+  await mode(modal, "I paid for club stuff");
   // The claim is always their own: no member picker.
   await expect(modal.getByLabel("Member")).toHaveCount(0);
   await modal.getByLabel("What for").fill(label);
   await modal.getByLabel("Amount", { exact: true }).fill("18.40");
   await expect(modal.getByText("The club will owe you $18.40.")).toBeVisible();
-  await modal.getByRole("button", { name: "Claim reimbursement" }).click();
+  await modal.getByRole("button", { name: "Claim", exact: true }).click();
   await expect(modal).toBeHidden({ timeout: 30_000 });
 
   // On their own statement, as money owed back, under its own kind.
@@ -295,16 +294,16 @@ test("a member can split a bill with another member, and it lands on their state
   await gotoTab(page, "/finances", "Finances");
 
   const modal = await openAdd(page);
-  await mode(modal, "Charge");
+  await mode(modal, "Charge members");
   await expect(modal.getByRole("heading", { name: "Charge members" })).toBeVisible();
-  await modal.getByRole("button", { name: /^Split a total/ }).click();
-  await modal.getByRole("button", { name: "Choose people" }).click();
+  await modal.getByRole("radio", { name: "Split a total" }).check();
+  await modal.getByRole("radio", { name: "Choose people" }).check();
   await modal.getByRole("checkbox", { name: "Alex Rivera" }).check();
   await modal.getByRole("checkbox", { name: "Robin Patel" }).check();
   await modal.getByLabel("What for").fill(label);
   await modal.getByLabel("Total", { exact: true }).fill("80");
   await expect(modal.getByText("2 people × $40.00 = $80.00 — split evenly.")).toBeVisible();
-  await modal.getByRole("button", { name: "Charge 2 people" }).click();
+  await modal.getByRole("button", { name: "Charge 2", exact: true }).click();
   await expect(modal).toBeHidden({ timeout: 30_000 });
 
   // Their own half is on their statement straight away.
@@ -356,13 +355,13 @@ test("the Finance Officer charges one member, and it lands on their statement", 
   await gotoTab(page, "/finances", "Finances");
 
   const modal = await openAdd(page);
-  await mode(modal, "Charge");
-  await modal.getByRole("button", { name: "Choose people" }).click();
+  await mode(modal, "Charge members");
+  await modal.getByRole("radio", { name: "Choose people" }).check();
   await modal.getByRole("checkbox", { name: "Alex Rivera" }).check();
   await modal.getByLabel("What for").fill(label);
   await modal.getByLabel("Total", { exact: true }).fill("42.50");
   await expect(modal.getByText("1 person × $42.50 = $42.50.")).toBeVisible();
-  await modal.getByRole("button", { name: "Charge 1 person" }).click();
+  await modal.getByRole("button", { name: "Charge 1", exact: true }).click();
   await expect(modal).toBeHidden({ timeout: 30_000 });
 
   // The Club view lists the month across members, naming Alex on the line.
@@ -398,9 +397,9 @@ test("a total split between chosen members lands to the cent", async ({ page }) 
     .slice(0, 3);
 
   const modal = await openAdd(page);
-  await mode(modal, "Charge");
-  await modal.getByRole("button", { name: /^Split a total/ }).click();
-  await modal.getByRole("button", { name: "Choose people" }).click();
+  await mode(modal, "Charge members");
+  await modal.getByRole("radio", { name: "Split a total" }).check();
+  await modal.getByRole("radio", { name: "Choose people" }).check();
   for (const name of three) await modal.getByRole("checkbox", { name }).check();
   await modal.getByLabel("What for").fill(label);
   await modal.getByLabel("Total", { exact: true }).fill("100");
@@ -408,7 +407,7 @@ test("a total split between chosen members lands to the cent", async ({ page }) 
   await expect(
     modal.getByText("$100.00 split 3 ways: 1 × $33.34 and 2 × $33.33.")
   ).toBeVisible();
-  await modal.getByRole("button", { name: "Charge 3 people" }).click();
+  await modal.getByRole("button", { name: "Charge 3", exact: true }).click();
   await expect(modal).toBeHidden({ timeout: 30_000 });
 
   const lines = (await ledgerLines(page, true)).filter((c) =>
@@ -438,19 +437,16 @@ test("charging everyone the same amount bills every flying member", async ({ pag
   const flying = roster.filter((m) => m.clubMember).length;
 
   const modal = await openAdd(page);
-  await mode(modal, "Charge");
-  await modal.getByRole("button", { name: /^Each pays/ }).click();
-  await expect(modal.getByRole("button", { name: `Everyone (${flying})` })).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  );
+  await mode(modal, "Charge members");
+  await modal.getByRole("radio", { name: "Same for each" }).check();
+  await expect(modal.getByRole("radio", { name: `Everyone (${flying})` })).toBeChecked();
   await modal.getByLabel("What for").fill(label);
   await modal.getByLabel("Per person", { exact: true }).fill("12");
   const total = `$${(12 * flying).toFixed(2)}`;
   await expect(
     modal.getByText(`${flying} people × $12.00 = ${total}.`)
   ).toBeVisible();
-  await modal.getByRole("button", { name: `Charge ${flying} people` }).click();
+  await modal.getByRole("button", { name: `Charge ${flying}`, exact: true }).click();
   await expect(modal).toBeHidden({ timeout: 30_000 });
 
   const lines = (await ledgerLines(page, true)).filter((c) => c.description === label);
@@ -468,12 +464,12 @@ test("the Finance Officer can reimburse any member", async ({ page }) => {
   await gotoTab(page, "/finances", "Finances");
 
   const modal = await openAdd(page);
-  await mode(modal, "Reimburse");
+  await mode(modal, "Someone paid for club stuff");
   await modal.getByLabel("Member").selectOption({ label: "Alex Rivera" });
   await modal.getByLabel("What for").fill(label);
   await modal.getByLabel("Amount", { exact: true }).fill("60.00");
   await expect(modal.getByText("The club will owe Alex Rivera $60.00.")).toBeVisible();
-  await modal.getByRole("button", { name: "Add reimbursement" }).click();
+  await modal.getByRole("button", { name: "Add", exact: true }).click();
   await expect(modal).toBeHidden({ timeout: 30_000 });
 
   await signIn(page, "alex@vffclub.test");
@@ -501,8 +497,9 @@ test("with a member filtered, a month's + charges that member", async ({ page })
   const section = main.getByRole("region", { name: monthName(1) });
   await section.getByRole("button", { name: `Add transaction in ${monthName(1)}` }).click();
   const modal = page.getByRole("dialog");
-  await expect(modal.getByRole("button", { name: /^Everyone/ })).toHaveAttribute("aria-pressed", "true");
-  await modal.getByRole("button", { name: "Close", exact: true }).click();
+  await mode(modal, "Charge members");
+  await expect(modal.getByRole("radio", { name: /^Everyone/ })).toBeChecked();
+  await modal.getByRole("button", { name: "Close dialog" }).click();
   await expect(modal).toBeHidden();
 
   // Narrowed to Alex, it opens on Alex alone.
@@ -514,7 +511,8 @@ test("with a member filtered, a month's + charges that member", async ({ page })
     .getByRole("region", { name: monthName(1) })
     .getByRole("button", { name: `Add transaction in ${monthName(1)}` })
     .click();
-  await expect(modal.getByRole("button", { name: "Choose people" })).toHaveAttribute("aria-pressed", "true");
+  await mode(modal, "Charge members");
+  await expect(modal.getByRole("radio", { name: "Choose people" })).toBeChecked();
   await expect(modal.getByRole("checkbox", { name: "Alex Rivera" })).toBeChecked();
   await expect(modal.getByRole("checkbox", { checked: true })).toHaveCount(1);
 });
@@ -531,6 +529,7 @@ test("the month header's + adds a line to THAT month", async ({ page }) => {
   await section.getByRole("button", { name: `Add transaction in ${monthName(1)}` }).click();
 
   const modal = page.getByRole("dialog");
+  await mode(modal, "Charge members");
   await expect(modal.getByText(monthName(1))).toBeVisible();
   // The date box opens on the LAST day of the month the header named.
   const date = modal.getByLabel("Date");
@@ -539,12 +538,11 @@ test("the month header's + adds a line to THAT month", async ({ page }) => {
     `${lastMonthEnd.getFullYear()}-${String(lastMonthEnd.getMonth() + 1).padStart(2, "0")}-${String(lastMonthEnd.getDate()).padStart(2, "0")}`
   );
 
-  await mode(modal, "Charge");
-  await modal.getByRole("button", { name: "Choose people" }).click();
+  await modal.getByRole("radio", { name: "Choose people" }).check();
   await modal.getByRole("checkbox", { name: "Alex Rivera" }).check();
   await modal.getByLabel("What for").fill(label);
   await modal.getByLabel("Total", { exact: true }).fill("12.00");
-  await modal.getByRole("button", { name: "Charge 1 person" }).click();
+  await modal.getByRole("button", { name: "Charge 1", exact: true }).click();
   await expect(modal).toBeHidden({ timeout: 30_000 });
 
   // It lands under last month's header, not this month's.
@@ -562,9 +560,9 @@ test("a line can be back-dated into an earlier month from this month's +", async
   await gotoTab(page, "/finances", "Finances");
 
   const modal = await openAdd(page);
+  await mode(modal, "Charge members");
   await expect(modal.getByText(monthName(0))).toBeVisible();
-  await mode(modal, "Charge");
-  await modal.getByRole("button", { name: "Choose people" }).click();
+  await modal.getByRole("radio", { name: "Choose people" }).check();
   await modal.getByRole("checkbox", { name: "Alex Rivera" }).check();
   await modal.getByLabel("What for").fill(label);
   await modal.getByLabel("Total", { exact: true }).fill("9.00");
@@ -575,7 +573,7 @@ test("a line can be back-dated into an earlier month from this month's +", async
     .fill(`${then.getFullYear()}-${String(then.getMonth() + 1).padStart(2, "0")}-15`);
   // The subtitle follows the date, naming the month the line will land in.
   await expect(modal.getByText(monthName(2))).toBeVisible();
-  await modal.getByRole("button", { name: "Charge 1 person" }).click();
+  await modal.getByRole("button", { name: "Charge 1", exact: true }).click();
   await expect(modal).toBeHidden({ timeout: 30_000 });
 
   const lines = await ledgerLines(page, true);
@@ -654,12 +652,12 @@ test("a payment is its own line, and brings the member's running balance down", 
   const missingBefore = await unsettled(page);
 
   const modal = await openAdd(page);
-  await mode(modal, "Payment");
+  await mode(modal, "A payment changed hands");
   await modal.getByLabel("Member").selectOption({ label: "Alex Rivera" });
   await modal.getByLabel("What for").fill(paidLabel);
   await modal.getByLabel("Amount", { exact: true }).fill("33");
   await expect(modal.getByText("Alex Rivera's balance goes down $33.00.")).toBeVisible();
-  await modal.getByRole("button", { name: "Record payment" }).click();
+  await modal.getByRole("button", { name: "Add", exact: true }).click();
   await expect(modal).toBeHidden({ timeout: 30_000 });
 
   const paymentRow = main.getByRole("row").filter({ hasText: paidLabel });
@@ -938,12 +936,12 @@ test("club funds move the club's balance on the spot, and touch no member", asyn
   const owedBefore = await figure(page, "Members owe");
 
   const modal = await openAdd(page);
-  await mode(modal, "Club funds");
-  await modal.getByRole("button", { name: /^Money out/ }).click();
+  await mode(modal, "Club money in or out");
+  await modal.getByRole("radio", { name: "Money out" }).check();
   await modal.getByLabel("What for").fill(label);
   await modal.getByLabel("Amount", { exact: true }).fill("1200");
   await expect(modal.getByText("The club balance goes down $1,200.00.")).toBeVisible();
-  await modal.getByRole("button", { name: "Take from club" }).click();
+  await modal.getByRole("button", { name: "Add", exact: true }).click();
   await expect(modal).toBeHidden({ timeout: 30_000 });
 
   // On the month's list with the other lines, belonging to nobody.
@@ -1038,10 +1036,7 @@ test("money boxes carry a $ and fill in the cents; each person's share is bold",
   await signIn(page, "robin@vffclub.test");
   await gotoTab(page, "/finances", "Finances");
   const modal = await openAdd(page);
-  await mode(modal, "Charge");
-  // The tabs are single words.
-  const tabs = modal.getByRole("group", { name: "What kind of money" }).getByRole("button");
-  await expect(tabs).toHaveText(["Reimburse", "Charge", "Club funds", "Payment", "Recurring"]);
+  await mode(modal, "Charge members");
 
   const total = modal.getByLabel("Total", { exact: true });
   await expect(modal.getByText("$", { exact: true })).toBeVisible();
@@ -1051,14 +1046,14 @@ test("money boxes carry a $ and fill in the cents; each person's share is bold",
   await modal.getByLabel("What for").click();
   await expect(total).toHaveValue("590.00");
 
-  await modal.getByRole("button", { name: "Choose people" }).click();
+  await modal.getByRole("radio", { name: "Choose people" }).check();
   const boxes = modal.getByRole("checkbox");
   for (let i = 0; i < 3; i++) await boxes.nth(i).check();
   // $590 three ways: the per-person figures are the bold ones.
   const preview = modal.getByRole("status");
   await expect(preview).toHaveText("$590.00 split 3 ways: 2 × $196.67 and 1 × $196.66.");
   await expect(preview.locator("strong")).toHaveText(["$196.67", "$196.66"]);
-  await modal.getByRole("button", { name: "Close", exact: true }).click();
+  await modal.getByRole("button", { name: "Close dialog" }).click();
 });
 
 test("a club line has to be asked for by name", async ({ page }) => {
@@ -1578,12 +1573,12 @@ test("a club cost books one line on the club's books on each month's last day", 
   await gotoTab(page, "/finances", "Finances");
 
   const modal = await openAdd(page);
-  await mode(modal, "Recurring");
-  await modal.getByRole("button", { name: "Open recurring charges & rate" }).click();
+  await mode(modal, "Monthly charges and rate");
   const rules = page
     .getByRole("dialog")
-    .filter({ has: page.getByRole("heading", { name: "Recurring charges & rate" }) });
-  await rules.getByRole("button", { name: "Club pays", exact: true }).click();
+    .filter({ has: page.getByRole("heading", { name: "Monthly charges and rate" }) });
+  await rules.getByRole("button", { name: /^New monthly charge/ }).click();
+  await rules.getByRole("radio", { name: "Club pays" }).check();
   await rules.getByLabel("Name").fill(label);
   await rules.getByLabel("Paid per month").fill("1400");
   const last = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1);
@@ -1591,7 +1586,7 @@ test("a club cost books one line on the club's books on each month's last day", 
     .getByLabel("Starts")
     .fill(`${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, "0")}`);
   await rules.getByRole("button", { name: "Add", exact: true }).click();
-  const row = rules.getByRole("row").filter({ hasText: label });
+  const row = rules.getByRole("listitem").filter({ hasText: label });
   await expect(row).toContainText("The club");
   await expect(row).toContainText("$1,400.00/mo");
 

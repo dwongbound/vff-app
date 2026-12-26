@@ -634,8 +634,7 @@ export default function PreflightPage() {
           </p>
         ) : (
           <p className="text-sm text-gray-500 dark:text-gray-400">
-            Fuel and oil are recorded on the Consumables items above — they feed
-            the Plane Status tab.
+            Fuel and oil go on the Consumables items above.
           </p>
         )}
         <Textarea
@@ -647,7 +646,7 @@ export default function PreflightPage() {
         <PhotoUploader
           files={photos}
           onChange={setPhotos}
-          hint="Optional — fuel state, oil level, anything you want on record."
+          label="Photos (optional)"
         />
       </Card>
 
@@ -655,15 +654,14 @@ export default function PreflightPage() {
       <Card className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">Squawks from this checkout</h2>
-          <Button variant="secondary" size="sm" onClick={() => setSquawkModalOpen(true)}>
+          <Button variant="secondary" className="min-h-11" onClick={() => setSquawkModalOpen(true)}>
             Report
           </Button>
         </div>
         {squawkDrafts.length === 0 ? (
           <p className="text-sm text-gray-500 dark:text-gray-400">
-            Nothing reported. Anything you find here is filed against this
-            checkout within a few seconds — you don&apos;t have to finish the
-            walk, or fly, for the club to see it.
+            Nothing reported. A squawk reaches the club right away, even if you
+            don&apos;t finish the walk.
           </p>
         ) : (
           <ul className="space-y-2">

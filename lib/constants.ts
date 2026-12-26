@@ -75,6 +75,8 @@ export const MAX_ADVANCE_DAYS = 180;
 
 // Default booking length the new-reservation form opens with.
 export const DEFAULT_RESERVATION_HOURS = 2;
+/** The lengths the booking form offers as one tap; anything else is typed. */
+export const RESERVATION_HOUR_CHOICES = [1, 2, 3, 4, 6];
 
 // Flight review currency: good through the last day of the 24th calendar month
 // after the review (14 CFR 61.56).

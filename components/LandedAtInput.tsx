@@ -1,16 +1,18 @@
 "use client";
-// "Landed at" — every field landed at, in order, on the forms that also keep
-// a Landings count (post-flight, add flight, edit flight). The Quick Log box
-// is the same idea with no count beside it.
+// "Landed at" — every field landed at, in order (post-flight, add flight, edit
+// flight). Quick Log has its own copy of the same box.
 //
 // It's what the club's landings-by-airport report counts (the landing-fee
-// reimbursement claim), and the form copies its count into Landings and its
-// last field into To, so the pilot types the route once. REQUIRED on the forms
-// that file a new flight (`required`, checked with
+// reimbursement claim), and it IS the count, the arrival and the route: no
+// form asks for those again. The "+ KTOA" button adds one more landing at home,
+// which is how nearly every flight ends and what circuits are made of.
+// REQUIRED on the forms that file a new flight (`required`, checked with
 // `requiredLandingAirportsError` — Dylan, 2026-12-07); the edit modal leaves
 // it optional, since older entries never had one.
+import Button from "@/components/common/Button";
 import Input from "@/components/common/Input";
 import {
+  addLanding,
   LANDED_AT_HINT,
   landingAirportsError,
   parseLandingAirports,
@@ -23,6 +25,7 @@ export default function LandedAtInput({
   onChange,
   hint,
   required = false,
+  error: formError,
 }: {
   value: string;
   /** The new text, and what it parses to (null while it has a bad token). */
@@ -31,8 +34,10 @@ export default function LandedAtInput({
   hint?: string;
   /** A filing form's line: starred, and the submit refuses an empty box. */
   required?: boolean;
+  /** What the form found wrong when it was submitted (an empty box, usually). */
+  error?: string | null;
 }) {
-  const error = landingAirportsError(value);
+  const error = landingAirportsError(value) ?? formError;
   const parsed = parseLandingAirports(value);
 
   /** The line under the box: an empty-box prompt, or the list counted back. */
@@ -44,27 +49,42 @@ export default function LandedAtInput({
     return `${parsed.landings} ${plural} · ends at ${parsed.arrival}`;
   }
 
+  /** Hand the form the new text and what it reads as. */
+  function change(next: string) {
+    onChange(next, landingAirportsError(next) ? null : parseLandingAirports(next));
+  }
+
   return (
-    <Input
-      label="Landed at"
-      required={required}
-      value={value}
-      onChange={(e) => {
-        const next = e.target.value;
-        onChange(next, landingAirportsError(next) ? null : parseLandingAirports(next));
-      }}
-      // Every flight starts at KTOA, shown as a fixed "KTOA →" so the line is
-      // landings only: "KTOA, KTOA, KTOA" after it is three circuits, never a
-      // departure plus two (Dylan, 2026-12-07).
-      prefix={`${START_AIRPORT} →`}
-      placeholder="KLGB, KTOA"
-      autoCapitalize="characters"
-      autoCorrect="off"
-      spellCheck={false}
-      className="uppercase"
-      error={error}
-      hint={hintText()}
-    />
+    <div className="flex items-start gap-2">
+      <div className="min-w-0 flex-1">
+        <Input
+          label="Landed at"
+          required={required}
+          value={value}
+          onChange={(e) => change(e.target.value)}
+          // Every flight starts at KTOA, shown as a fixed "KTOA →" so the line
+          // is landings only: "KTOA, KTOA, KTOA" after it is three circuits,
+          // never a departure plus two (Dylan, 2026-12-07).
+          prefix={`${START_AIRPORT} →`}
+          placeholder="KLGB, KTOA"
+          autoCapitalize="characters"
+          autoCorrect="off"
+          spellCheck={false}
+          className="uppercase"
+          error={error}
+          hint={hintText()}
+        />
+      </div>
+      {/* Level with the box, so pushed down by the height of its label. */}
+      <Button
+        variant="secondary"
+        aria-label={`Add ${START_AIRPORT} landing`}
+        onClick={() => change(addLanding(value, START_AIRPORT))}
+        className="mt-6 min-h-10 shrink-0"
+      >
+        + {START_AIRPORT}
+      </Button>
+    </div>
   );
 }
 

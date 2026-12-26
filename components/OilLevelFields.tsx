@@ -1,9 +1,9 @@
 "use client";
-// The dipstick reading: a level in quarts and a Cold / Hot switch under it.
+// The dipstick reading: a level in quarts and Cold / Hot beside it.
 // Shared by Quick Log and the flight log's edit form; the preflight card draws
 // the same pair as fields on its own oil item. See lib/oilLevel.ts.
+import Choice from "@/components/common/Choice";
 import Input from "@/components/common/Input";
-import Toggle from "@/components/common/Toggle";
 import { OIL_MINIMUM_QTS } from "@/lib/oilLevel";
 
 export default function OilLevelFields({
@@ -20,12 +20,13 @@ export default function OilLevelFields({
 }) {
   const low = level !== "" && Number(level) < OIL_MINIMUM_QTS;
   return (
-    <div className="space-y-2">
+    <div className="grid grid-cols-2 gap-3">
       <Input
-        label="Oil reading (quarts)"
+        label="Oil reading"
         type="number"
         step="0.25"
         min="0"
+        placeholder="Quarts, like 5.5"
         value={level}
         onChange={(e) => onLevel(e.target.value)}
         hint={
@@ -34,14 +35,20 @@ export default function OilLevelFields({
               Below the {OIL_MINIMUM_QTS}-quart minimum
             </span>
           ) : (
-            "Optional. Off the dipstick, like 5.5"
+            "Off the dipstick. Optional."
           )
         }
       />
-      <div className="flex min-h-11 items-center justify-between gap-3">
-        <span className="text-sm">Engine</span>
-        <Toggle checked={hot} onChange={onHot} offLabel="Cold" onLabel="Hot" label="Engine hot" />
-      </div>
+      <Choice
+        label="Engine"
+        variant="segmented"
+        options={[
+          { value: "cold", label: "Cold" },
+          { value: "hot", label: "Hot" },
+        ]}
+        value={hot ? "hot" : "cold"}
+        onChange={(v) => onHot(v === "hot")}
+      />
     </div>
   );
 }

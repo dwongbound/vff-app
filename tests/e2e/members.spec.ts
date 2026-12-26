@@ -21,21 +21,16 @@ test("an admin can hand out the admin flag and take it back", async ({ page }) =
   await signIn(page);
   await gotoTab(page, "/members", "Members");
 
-  const promote = page.getByRole("button", { name: "Make Alex Rivera an admin" });
-  await expect(promote).toBeVisible();
-  await promote.click();
+  // Each press closes the member's window and re-sorts the list, so the badge on
+  // their row is what says it landed.
+  const row = page.getByRole("button", { name: "Open Alex Rivera" });
+  await row.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Make admin" }).click();
+  await expect(row.getByText("Admin", { exact: true })).toBeVisible({ timeout: 30_000 });
 
-  // The list re-sorts admins to the top, so wait on the button flipping rather
-  // than on the row staying put.
-  const demote = page.getByRole("button", {
-    name: "Remove admin from Alex Rivera",
-  });
-  await expect(demote).toBeVisible({ timeout: 30_000 });
-
-  await demote.click();
-  await expect(
-    page.getByRole("button", { name: "Make Alex Rivera an admin" })
-  ).toBeVisible({ timeout: 30_000 });
+  await row.click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove admin" }).click();
+  await expect(row.getByText("Admin", { exact: true })).toHaveCount(0, { timeout: 30_000 });
 });
 
 test("a member without the flag can read the roster but not change it", async ({
@@ -45,10 +40,12 @@ test("a member without the flag can read the roster but not change it", async ({
   await gotoTab(page, "/members", "Members");
 
   await expect(page.getByText("Sam Okafor", { exact: true })).toBeVisible();
-  // No role controls at all for a plain member.
-  await expect(
-    page.getByRole("button", { name: /Make .* an admin/ })
-  ).toHaveCount(0);
+  // Opening somebody shows how to reach them, and no role controls at all.
+  await page.getByRole("button", { name: "Open Sam Okafor" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("link", { name: "sam@vffclub.test" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Make admin" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Save" })).toHaveCount(0);
 });
 
 // Removing a member is a SOFT delete: the row stays for their flights and
@@ -69,12 +66,15 @@ test("an admin can remove a member, who then can't sign in", async ({ page }) =>
   await expect(main.getByText(name, { exact: true })).toBeVisible();
 
   // No Remove on your own row: the server refuses it too.
-  await expect(
-    main.getByRole("button", { name: "Remove Club Admin from the club" })
-  ).toHaveCount(0);
-
-  await main.getByRole("button", { name: `Remove ${name} from the club` }).click();
   const dialog = page.getByRole("dialog");
+  await main.getByRole("button", { name: "Open Club Admin" }).click();
+  await expect(dialog.getByRole("button", { name: "Save" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Remove", exact: true })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Close dialog" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await main.getByRole("button", { name: `Open ${name}` }).click();
+  await dialog.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(dialog).toContainText("Their flights stay in the log");
   await dialog.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(dialog).toHaveCount(0, { timeout: 30_000 });

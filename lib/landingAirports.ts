@@ -166,3 +166,9 @@ export function landingAirportsFromBody(
   if (error) return { error };
   return { codes: parseLandingAirports(line).codes };
 }
+
+/** The "Landed at" line with one more landing on the end of it. */
+export function addLanding(input: string, code: string): string {
+  const typed = input.trim().replace(/[,\s]+$/, "");
+  return typed ? `${typed}, ${code}` : code;
+}
