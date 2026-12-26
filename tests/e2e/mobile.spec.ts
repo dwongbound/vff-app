@@ -2,7 +2,7 @@
 // replaces the top strip, the reservation list replaces the month grid, and
 // the "+" FAB is how you book. Runs on real device presets (see
 // playwright.config.ts projects) rather than a narrow desktop window.
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import {
   clearCheckoutDrafts,
   clearOpenSessions,
@@ -132,11 +132,11 @@ test("the landing fee prefills on a phone, and can be typed over", async ({
   const fee = main.getByLabel("Landing fee");
   await expect(fee).toHaveValue("", { timeout: 60_000 });
 
-  await main.getByLabel("To", { exact: true }).fill("KTOA");
+  await main.getByLabel("Landed at", { exact: true }).fill("KTOA");
   await expect(fee).toHaveValue("6.00");
 
   await fee.fill("9.00");
-  await main.getByLabel("To", { exact: true }).fill("KTOA");
+  await main.getByLabel("Landed at", { exact: true }).fill("KTOA");
   await expect(fee).toHaveValue("9.00");
 });
 
@@ -211,13 +211,12 @@ test("the fuel card toggle works with a finger", async ({ page }) => {
   await page.goto("/quick-log");
   const main = page.getByRole("main");
 
-  await main.getByRole("button", { name: /^Fuel/ }).click();
-  const toggle = main.getByRole("switch", { name: /club's card/i });
+  const toggle = main.getByRole("radio", { name: "Club card" });
   await expect(toggle).toBeVisible();
-  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await expect(toggle).not.toBeChecked();
 
   await toggle.tap();
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await expect(toggle).toBeChecked();
 });
 
 // A vertical scroll that drifts sideways used to drag the whole page off to one
@@ -313,7 +312,7 @@ test("Finances on a phone is a list, not a table, and nothing scrolls sideways",
   await expect(main.getByRole("button", { name: "Add transaction", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Add transaction", exact: true }).click();
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByRole("group", { name: "What kind of money" })).toBeVisible();
+  await expect(sheet.getByText("What happened?")).toBeVisible();
   await sheet.getByRole("button", { name: "Close dialog" }).click();
   await expect(sheet).toBeHidden();
 });
@@ -653,8 +652,9 @@ test("a modal's ✕ is easy to see, and its Delete is as tall as Edit but narrow
       cross: r(el.querySelector("svg")!),
     };
   });
-  expect(tap.width).toBeGreaterThanOrEqual(44);
-  expect(tap.height).toBeGreaterThanOrEqual(44);
+  // Rounded: on a sheet still moving, 44px can measure as 43.99998.
+  expect(Math.round(tap.width)).toBeGreaterThanOrEqual(44);
+  expect(Math.round(tap.height)).toBeGreaterThanOrEqual(44);
   expect(disc.width).toBeGreaterThanOrEqual(32);
   expect(cross.width).toBeGreaterThanOrEqual(18);
   expect(Math.abs(centre(disc).x - centre(cross).x)).toBeLessThanOrEqual(0.5);
@@ -956,4 +956,51 @@ test("the page under an open pill sheet or modal can't be scrolled or pulled", a
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(scroller).toHaveCSS("overflow-y", "auto");
+});
+
+// Cold / Hot is about the reading, so it's a tiny switch inside that box, with
+// "Oil added" to the right (Dylan, 2026-12-26), down to the narrowest iPhone.
+test("the oil reading carries its own Cold / Hot, with oil added beside it", async ({ page }) => {
+  await clearCheckoutDrafts(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  const main = page.getByRole("main");
+  const expectHotInside = async (box: Locator) => {
+    const reading = (await box.boundingBox())!;
+    const hot = (await main.getByText("Hot", { exact: true }).boundingBox())!;
+    expect(hot.x + hot.width).toBeLessThanOrEqual(reading.x + reading.width);
+    expect(hot.y).toBeGreaterThanOrEqual(reading.y);
+    expect(hot.y + hot.height).toBeLessThanOrEqual(reading.y + reading.height);
+  };
+
+  await page.goto("/quick-log");
+  // The note under Tach start lands late and pushes the oil row down a line.
+  await page.waitForLoadState("networkidle");
+  const reading = main.getByLabel("Oil reading", { exact: true });
+  const added = main.getByLabel("Oil added", { exact: true });
+  await reading.fill("5.25");
+  await added.fill("1.25");
+  await main.getByRole("radio", { name: "Hot" }).tap();
+  await expect(main.getByRole("radio", { name: "Hot" })).toBeChecked();
+  await expectHotInside(reading);
+  const left = (await reading.boundingBox())!;
+  const right = (await added.boundingBox())!;
+  expect(right.x).toBeGreaterThan(left.x + left.width);
+  expect(right.y).toBeCloseTo(left.y, 0);
+  // Neither number is cut off by what shares its box.
+  for (const box of [reading, added]) {
+    expect(
+      await box.evaluate((el: HTMLInputElement) => {
+        const style = getComputedStyle(el);
+        const pen = document.createElement("canvas").getContext("2d")!;
+        pen.font = `${style.fontSize} ${style.fontFamily}`;
+        const room = el.offsetWidth - 2 - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        return room - pen.measureText(el.value).width;
+      })
+    ).toBeGreaterThan(0);
+  }
+
+  await page.goto("/preflight");
+  await main.getByRole("button", { name: /Consumables.*\d+\/\d+$/ }).click();
+  await page.waitForLoadState("networkidle");
+  await expectHotInside(main.getByRole("spinbutton", { name: /^Oil/ }));
 });

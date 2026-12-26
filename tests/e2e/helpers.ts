@@ -3,12 +3,43 @@
 // server was started with.
 import { Locator, Page, expect } from "@playwright/test";
 
+/** Where the app under test is — the same rule as playwright.config.ts. */
+export const BASE_URL = `http://localhost:${process.env.E2E_PORT ?? "3100"}`;
+
 export const ADMIN_EMAIL = process.env.SEED_ADMIN_EMAIL ?? "admin@vffclub.test";
 export const ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD ?? "flyvff123";
 export const TAIL_NUMBER = process.env.SEED_TAIL_NUMBER ?? "N8318B";
 
-/** Sign in through the real form and wait for the app to land on a tab. */
+/**
+ * Sign in and land on the schedule, the quick way: the same credentials
+ * callback the login form posts to, without drawing the form. Nearly every test
+ * starts here, so a page load saved is saved two hundred times. The form itself
+ * is what auth.spec.ts tests, through `signInWithForm`.
+ *
+ * The guided tour is marked seen first. Every seeded member would otherwise get
+ * it, and its scrim swallows the next click (see `dismissTour`).
+ */
 export async function signIn(
+  page: Page,
+  email = ADMIN_EMAIL,
+  password = ADMIN_PASSWORD
+) {
+  // A spec may sign in as one member after another on the same page: leave the
+  // app first, so nothing from the old session is still in flight.
+  if (page.url() !== "about:blank") await page.goto("about:blank");
+  await page.context().clearCookies();
+  const { csrfToken } = await (await page.request.get("/api/auth/csrf")).json();
+  const res = await page.request.post("/api/auth/callback/credentials", {
+    form: { csrfToken, username: email, password, json: "true" },
+  });
+  expect(res.ok(), `signing in as ${email}`).toBe(true);
+  const seen = await page.request.patch("/api/me", { data: { tourSeen: true } });
+  expect(seen.ok(), `marking the tour seen for ${email}`).toBe(true);
+  await gotoTab(page, "/reservations", "Reservations");
+}
+
+/** Sign in through the real form and wait for the app to land on a tab. */
+export async function signInWithForm(
   page: Page,
   email = ADMIN_EMAIL,
   password = ADMIN_PASSWORD
@@ -375,7 +406,14 @@ export async function widerThanTheScreen(page: Page): Promise<string[]> {
       }
       return false;
     };
+    // The splash's clouds and hills cross its box on purpose and are clipped
+    // by it, and the splash is still in the DOM while it fades out — so what
+    // is INSIDE it is scenery, not layout. The splash's own box is still held
+    // to the screen.
+    const inSplash = (el: Element) =>
+      el.parentElement?.closest('[role="status"][aria-label="Loading"]') != null;
     const out = [...document.querySelectorAll("body *")].filter((el) => {
+      if (inSplash(el)) return false;
       const box = el.getBoundingClientRect();
       if (box.width <= 1 || box.height <= 1) return false;
       return (box.right > vw + 0.5 || box.left < -0.5) && !inSideScroller(el);

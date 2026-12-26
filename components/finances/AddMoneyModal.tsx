@@ -8,7 +8,8 @@
 // API holds both lines: a claim only ever credits the person filing it, and a
 // member's charge is only ever positive.
 //
-// The Finance Officer sees four, picked from a segmented control at the top:
+// It opens on a LIST of what could have happened, in plain words, and each
+// row leads to a short form for just that. The Finance Officer's list has:
 //
 //   Reimburse        the club owes a member for something — the same form,
 //                    with a member picker.
@@ -37,6 +38,7 @@
 // a lost minus sign moves money the wrong way twice over.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Button from "@/components/common/Button";
+import Choice from "@/components/common/Choice";
 import Input from "@/components/common/Input";
 import MoneyInput from "@/components/common/MoneyInput";
 import LoadingDots from "@/components/common/LoadingDots";
@@ -59,26 +61,34 @@ import {
 import type { ApiCharge, ApiMember } from "@/lib/types";
 
 type Mode = "reimburse" | "charge" | "funds" | "payment" | "recurring";
+/** Recurring has its own window, so it is a row on the list but not a form here. */
+type FormMode = Exclude<Mode, "recurring">;
 
 /** The modes a member who isn't an officer gets, in the control's order. */
 const MEMBER_MODES: Mode[] = ["reimburse", "charge"];
 
-/** The window's title for each of the officer's modes. */
-const OFFICER_TITLES: Record<Mode, string> = {
-  reimburse: "Reimburse a member",
+/** The window's title for each of the forms. */
+const FORM_TITLES: Record<FormMode, string> = {
+  reimburse: "Reimburse",
   charge: "Charge members",
-  funds: "Club funds",
-  payment: "Record a payment",
-  recurring: "Recurring charges & rate",
+  funds: "Club money",
+  payment: "Payment",
 };
 
-const MODE_LABELS: Record<Mode, string> = {
-  reimburse: "Reimburse",
-  charge: "Charge",
-  funds: "Club funds",
-  payment: "Payment",
-  recurring: "Recurring",
+/** The opening list: what happened, and what that means. */
+const MODE_ROWS: Record<Mode, { title: string; detail: string }> = {
+  reimburse: { title: "Someone paid for club stuff", detail: "The club owes them back" },
+  charge: { title: "Charge members", detail: "Split a total, or the same each" },
+  payment: { title: "A payment changed hands", detail: "A member paid, or was paid out" },
+  funds: { title: "Club money in or out", detail: "Deposit, grant, insurance" },
+  recurring: { title: "Monthly charges and rate", detail: "Dues, lease, hourly rate" },
 };
+
+/** An officer's list in its two groups; a member's is one short group. */
+const OFFICER_GROUPS: { title: string; modes: Mode[] }[] = [
+  { title: "Members", modes: ["reimburse", "charge", "payment"] },
+  { title: "Club", modes: ["funds", "recurring"] },
+];
 
 export default function AddMoneyModal({
   officer,
@@ -107,12 +117,11 @@ export default function AddMoneyModal({
    */
   presetMemberIds?: string[];
 }) {
-  const [mode, setMode] = useState<Mode>(officer ? "charge" : "reimburse");
+  // Which form is open; null = still on the list. Someone who can only claim
+  // has nothing to choose between, so they start on the claim.
+  const groups = modeGroups(officer, canCharge);
+  const [mode, setMode] = useState<FormMode | null>(groups.length > 0 ? null : "reimburse");
   const [roster, setRoster] = useState<ApiMember[] | null>(null);
-  // Which modes the control offers: all four, the member's two, or none
-  // (claim only, so no control at all).
-  const modes = availableModes(officer, canCharge);
-
   useEffect(() => {
     if (!officer && !canCharge) return;
     fetchJsonArray<ApiMember>("/api/members").then(setRoster);
@@ -294,23 +303,13 @@ export default function AddMoneyModal({
   }
   const preview = previewText();
 
-  const title = titleFor(mode, officer);
 
   /** The button says what pressing it records. */
-  function submitLabelText(): string {
-    if (mode === "reimburse") {
-      if (officer) return "Add reimbursement";
-      return "Claim reimbursement";
-    }
-    if (mode === "charge") {
-      const n = chargeTargets.length;
-      return `Charge ${n} ${n === 1 ? "person" : "people"}`;
-    }
-    if (mode === "payment") return paidOut ? "Record payout" : "Record payment";
-    if (fundsIn) return "Add to club";
-    return "Take from club";
+  function submitLabel(): string {
+    if (mode === "charge") return chargeTargets.length > 0 ? `Charge ${chargeTargets.length}` : "Charge";
+    if (mode === "reimburse" && !officer) return "Claim";
+    return "Add";
   }
-  const submitLabel = submitLabelText();
 
   /** An example of what goes in "What for", so the box says what it's for. */
   function placeholderText(): string {
@@ -328,67 +327,71 @@ export default function AddMoneyModal({
     return "Per person";
   }
 
+  if (mode === null) {
+    return (
+      <Modal open onClose={onClose} title="Add transaction" subtitle="What happened?">
+        <div className="space-y-4">
+          {groups.map((group) => (
+            <section key={group.title}>
+              {groups.length > 1 && (
+                <h3 className="mb-1 text-xs font-semibold text-gray-500 dark:text-gray-400">
+                  {group.title}
+                </h3>
+              )}
+              <ul className="divide-y divide-gray-200 border-y border-gray-200 dark:divide-gray-700 dark:border-gray-700">
+                {group.modes.map((m) => (
+                  <li key={m}>
+                    <button
+                      type="button"
+                      onClick={() => (m === "recurring" ? onOpenRecurring() : setMode(m))}
+                      className="flex min-h-14 w-full items-center justify-between gap-3 py-2 text-left"
+                    >
+                      <span>
+                        <span className="block text-sm font-medium">{rowTitle(m, officer)}</span>
+                        <span className="block text-xs text-gray-500 dark:text-gray-400">
+                          {rowDetail(m, officer)}
+                        </span>
+                      </span>
+                      <Chevron />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      </Modal>
+    );
+  }
+
   return (
     <Modal
       open
       onClose={onClose}
-      title={title}
+      title={FORM_TITLES[mode]}
       subtitle={formatPeriod(landsIn)}
       footer={
-        mode === "recurring" ? undefined : (
-          <>
-            <Button variant="secondary" onClick={onClose} disabled={busy}>
-              Close
+        <>
+          {/* Back to the list; the header's ✕ closes the window. */}
+          {groups.length > 0 && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setError(null);
+                setMode(null);
+              }}
+              disabled={busy}
+            >
+              Back
             </Button>
-            <Button onClick={submit} disabled={busy}>
-              {busy ? <LoadingDots size="sm" /> : submitLabel}
-            </Button>
-          </>
-        )
+          )}
+          <Button onClick={submit} disabled={busy}>
+            {busy ? <LoadingDots size="sm" /> : submitLabel()}
+          </Button>
+        </>
       }
     >
       <div className="space-y-4">
-        {modes.length > 1 && (
-          <div
-            role="group"
-            aria-label="What kind of money"
-            className={`grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1 dark:bg-gray-700/50 ${
-              modes.length > 2 ? "grid-cols-3 sm:grid-cols-5" : ""
-            }`}
-          >
-            {modes.map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => {
-                  setError(null);
-                  setMode(m);
-                }}
-                aria-pressed={mode === m}
-                className={`rounded-md px-2 py-1.5 text-xs font-medium transition-colors sm:text-sm ${
-                  mode === m
-                    ? "bg-white text-gray-900 shadow-sm dark:bg-gray-800 dark:text-gray-100"
-                    : "text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-gray-100"
-                }`}
-              >
-                {MODE_LABELS[m]}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {mode === "recurring" ? (
-          <div className="space-y-3 text-sm text-gray-600 dark:text-gray-300">
-            <p>
-              Standing monthly charges (dues), monthly paybacks, and each
-              airplane&rsquo;s hourly rate.
-            </p>
-            <Button variant="secondary" onClick={onOpenRecurring}>
-              Open recurring charges &amp; rate
-            </Button>
-          </div>
-        ) : (
-          <>
             {mode === "reimburse" && officer && (
               <Select
                 label="Member"
@@ -419,36 +422,39 @@ export default function AddMoneyModal({
                       </option>
                     ))}
                 </Select>
-                <Segmented
+                <Choice
                   label="Which way"
+                  variant="segmented"
                   options={[
-                    { value: false, title: "Received", blurb: "They paid the club" },
-                    { value: true, title: "Paid out", blurb: "The club paid them" },
+                    { value: "in", label: "They paid" },
+                    { value: "out", label: "Club paid them" },
                   ]}
-                  value={paidOut}
-                  onChange={setPaidOut}
+                  value={paidOut ? "out" : "in"}
+                  onChange={(v) => setPaidOut(v === "out")}
                 />
               </>
             )}
 
             {mode === "funds" && (
-              <Segmented
+              <Choice
                 label="Which way"
+                variant="segmented"
                 options={[
-                  { value: true, title: "Money in", blurb: "Deposit, grant" },
-                  { value: false, title: "Money out", blurb: "A paid bill" },
+                  { value: "in", label: "Money in" },
+                  { value: "out", label: "Money out" },
                 ]}
-                value={fundsIn}
-                onChange={setFundsIn}
+                value={fundsIn ? "in" : "out"}
+                onChange={(v) => setFundsIn(v === "in")}
               />
             )}
 
             {mode === "charge" && (
-              <Segmented
-                label="How the amount is charged"
+              <Choice
+                label="Amount is"
+                variant="segmented"
                 options={[
-                  { value: "split" as const, title: "Split a total", blurb: "Shared" },
-                  { value: "each" as const, title: "Each pays", blurb: "Same for each" },
+                  { value: "split", label: "Split a total" },
+                  { value: "each", label: "Same for each" },
                 ]}
                 value={chargeMode}
                 onChange={setChargeMode}
@@ -480,29 +486,19 @@ export default function AddMoneyModal({
 
             {mode === "charge" && (
               <fieldset className="space-y-2">
-                <legend className="mb-1 text-sm font-medium">Who</legend>
-                <div className="flex gap-2">
-                  {[
-                    { value: true, label: `Everyone (${flying.length})` },
-                    { value: false, label: "Choose people" },
-                  ].map((o) => (
-                    <button
-                      key={String(o.value)}
-                      type="button"
-                      onClick={() => setEveryone(o.value)}
-                      aria-pressed={everyone === o.value}
-                      className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-                        everyone === o.value
-                          ? "bg-indigo-600 text-white"
-                          : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
-                      }`}
-                    >
-                      {o.label}
-                    </button>
-                  ))}
-                </div>
+                <legend className="sr-only">Who</legend>
+                <Choice
+                  label="Who"
+                  variant="segmented"
+                  options={[
+                    { value: "all", label: `Everyone (${flying.length})` },
+                    { value: "some", label: "Choose people" },
+                  ]}
+                  value={everyone ? "all" : "some"}
+                  onChange={(v) => setEveryone(v === "all")}
+                />
                 {!everyone && (
-                  <ul className="max-h-48 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
+                  <ul className="max-h-56 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
                     {roster === null ? (
                       <li className="p-3">
                         <LoadingDots size="sm" />
@@ -510,7 +506,7 @@ export default function AddMoneyModal({
                     ) : (
                       flying.map((m) => (
                         <li key={m.id}>
-                          <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm">
+                          <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 text-sm">
                             <input
                               type="checkbox"
                               checked={picked.has(m.id)}
@@ -531,8 +527,7 @@ export default function AddMoneyModal({
               <PhotoUploader
                 files={files}
                 onChange={setFiles}
-                label="Attachments"
-                hint="A receipt or a bill — optional."
+                label="Receipt (optional)"
               />
             )}
 
@@ -560,8 +555,6 @@ export default function AddMoneyModal({
                 {error}
               </p>
             )}
-          </>
-        )}
       </div>
     </Modal>
   );
@@ -595,60 +588,39 @@ export function describeShares(shares: number[], mode: "split" | "each"): ReactN
   );
 }
 
-/** Two big labelled choices — a direction, a mode — with a line under each. */
-function Segmented<T>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: { value: T; title: string; blurb: string }[];
-  value: T;
-  onChange: (value: T) => void;
-}) {
+function Chevron() {
   return (
-    <div role="group" aria-label={label} className="grid grid-cols-2 gap-2">
-      {options.map((o) => {
-        const active = o.value === value;
-        return (
-          <button
-            key={o.title}
-            type="button"
-            onClick={() => onChange(o.value)}
-            aria-pressed={active}
-            className={`rounded-lg border px-3 py-2 text-left transition-colors ${
-              active
-                ? "border-indigo-600 bg-indigo-50 dark:border-indigo-400 dark:bg-indigo-900/30"
-                : "border-gray-200 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700/50"
-            }`}
-          >
-            <span
-              className={`block text-sm font-semibold ${
-                active ? "text-indigo-700 dark:text-indigo-200" : ""
-              }`}
-            >
-              {o.title}
-            </span>
-            <span className="block text-xs text-gray-500 dark:text-gray-400">{o.blurb}</span>
-          </button>
-        );
-      })}
-    </div>
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="h-4 w-4 shrink-0 text-gray-400"
+    >
+      <path d="M8 6l4 4-4 4" />
+    </svg>
   );
 }
 
-/** The modes on offer: an officer's four, a member's two, or just the claim. */
-function availableModes(officer: boolean, canCharge: boolean): Mode[] {
-  if (officer) return Object.keys(MODE_LABELS) as Mode[];
-  if (canCharge) return MEMBER_MODES;
-  return ["reimburse"];
+/** What the opening list offers. Empty = nothing to choose, go straight in. */
+function modeGroups(officer: boolean, canCharge: boolean): { title: string; modes: Mode[] }[] {
+  if (officer) return OFFICER_GROUPS;
+  if (canCharge) return [{ title: "Members", modes: MEMBER_MODES }];
+  return [];
 }
 
-/** The window's title. A member's reimburse is always their own claim. */
-function titleFor(mode: Mode, officer: boolean): string {
-  if (mode === "reimburse" && !officer) return "Claim reimbursement";
-  return OFFICER_TITLES[mode];
+/** A member only ever claims for themselves, so their row says "I". */
+function rowTitle(mode: Mode, officer: boolean): string {
+  if (mode === "reimburse" && !officer) return "I paid for club stuff";
+  return MODE_ROWS[mode].title;
+}
+
+function rowDetail(mode: Mode, officer: boolean): string {
+  if (mode === "reimburse" && !officer) return "The club owes me back";
+  return MODE_ROWS[mode].detail;
 }
 
 /** "2026-09-30" → "2026-09", the month a line dated that day is filed under; null for a blank or half-typed date. */

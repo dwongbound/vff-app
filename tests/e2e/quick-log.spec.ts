@@ -81,7 +81,7 @@ test("refuses to file without a tach end, and oil opens at 0", async ({ page }) 
     if (r.url().endsWith("/api/flights") && r.method() === "POST") posted = true;
   });
   await main.getByRole("button", { name: "File", exact: true }).click();
-  await expect(main.getByText("Enter the tach start and end.")).toBeVisible();
+  await expect(main.getByText("Needed to file the flight.")).toBeVisible();
   expect(posted).toBe(false);
 });
 
@@ -104,7 +104,9 @@ test("still refuses a tach end below the start", async ({ page }) => {
   await main.getByLabel("Tach end", { exact: true }).fill(String(start - 5));
 
   await expect(main.getByText(/lower than tach start/)).toBeVisible();
-  await expect(main.getByRole("button", { name: /^File/ })).toBeDisabled();
+  // Pressing File points at the box rather than filing it.
+  await main.getByRole("button", { name: "File", exact: true }).click();
+  await expect(main.getByText("Fix the boxes marked in red first.")).toBeVisible();
 });
 
 // The one control that decides whether a member gets paid back, so it is
@@ -115,21 +117,19 @@ test("the card toggle is visible up front and decides the reimbursement", async 
   page,
 }) => {
   const main = page.getByRole("main");
-  await main.getByRole("button", { name: /^Fuel/ }).click();
 
-  const toggle = main.getByRole("switch", { name: /club's card/i });
+  const toggle = main.getByRole("radio", { name: "Club card" });
   await expect(toggle).toBeVisible();
   // Defaults to the member's own card — the safe direction, the one that
   // cannot quietly swallow money somebody is owed.
-  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await expect(toggle).not.toBeChecked();
 
   // Any two of the three fuel boxes fill in the third: gallons and the pump
   // price give the total, which is the figure the club stores and credits.
-  await main.getByLabel("Fuel added", { exact: true }).fill("20");
-  await main.getByLabel("Price per gallon", { exact: true }).fill("6");
-  await expect(main.getByLabel("Fuel total cost", { exact: true })).toHaveValue("120.00");
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await main.getByLabel("Gallons", { exact: true }).fill("20");
+  await main.getByLabel("Per gallon", { exact: true }).fill("6");
+  await expect(main.getByLabel("Fuel total", { exact: true })).toHaveValue("120.00");
+  await toggle.check();
 
   await expect(main.getByLabel("Tach start", { exact: true })).not.toHaveValue("");
   await main.getByLabel("Landed at", { exact: true }).fill("KTOA");
@@ -254,4 +254,39 @@ test("File refuses an entry with no airport landed at", async ({ page }) => {
   await file.click();
   await expect(main.getByText("Add at least one airport you landed at.")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+// The dipstick level is optional; the engine is cold unless the member says
+// hot (Dylan, 2026-12-26).
+test("records the oil level with a hot or cold engine", async ({ page }) => {
+  const main = page.getByRole("main");
+  await expect(main.getByLabel("Oil reading", { exact: true })).toHaveValue("");
+  const hot = main.getByRole("radio", { name: "Hot" });
+  await expect(hot).not.toBeChecked();
+
+  const tachStart = main.getByLabel("Tach start", { exact: true });
+  await expect(tachStart).not.toHaveValue("");
+  await page.waitForLoadState("networkidle");
+  const start = Number(await tachStart.inputValue());
+  await main.getByLabel("Tach end", { exact: true }).fill((start + 0.5).toFixed(2));
+  await main.getByLabel("Landed at", { exact: true }).fill("KTOA");
+  await main.getByLabel("Oil reading", { exact: true }).fill("5.5");
+  await hot.check();
+
+  const [posted] = await Promise.all([
+    page.waitForResponse(
+      (r) => r.url().endsWith("/api/flights") && r.request().method() === "POST"
+    ),
+    main.getByRole("button", { name: "File", exact: true }).click(),
+  ]);
+  const flight = (await posted.json()) as { oilQuarts: number | null; oilHot: boolean | null };
+  expect(flight.oilQuarts).toBe(5.5);
+  expect(flight.oilHot).toBe(true);
+
+  // The form is ready for the next one, back on cold, and Plane Status has it.
+  await expect(hot).not.toBeChecked();
+  await page.goto("/status");
+  await expect(main.getByText(/^Hot engine · .+'s flight, /)).toBeVisible();
+  // The part quart survives.
+  await expect(main.getByText(/^5\.5\s*qts$/)).toBeVisible();
 });

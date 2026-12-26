@@ -14,24 +14,42 @@
 // answer them a fortnight later — the API already knows a flight filed
 // without them is a late entry and leaves the put-away flags alone (see
 // `answeredTurnoff` in app/api/flights/route.ts).
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Button from "@/components/common/Button";
 import Input from "@/components/common/Input";
 import LoadingDots from "@/components/common/LoadingDots";
 import Modal from "@/components/common/Modal";
-import Select from "@/components/common/Select";
 import Textarea from "@/components/common/Textarea";
-import { fetchJsonArray, sendJson } from "@/lib/api";
-import FuelFields from "@/components/FuelFields";
+import { sendJson } from "@/lib/api";
+import {
+  FuelFold,
+  InstructorField,
+  LandingFeeField,
+  MeterFields,
+  NightLandings,
+  type MeterStrings,
+} from "@/components/FlightFields";
+import OilFields from "@/components/OilFields";
 import { EMPTY_FUEL, editFuel, fuelPayload } from "@/lib/fuel";
 import { toDateInputValue } from "@/lib/dates";
-import { formatHours, tachHours, validateMeters } from "@/lib/hours";
+import {
+  flightCostCents,
+  formatCents,
+  formatHours,
+  tachHours,
+  validateMeters,
+} from "@/lib/hours";
 import { landingFeesFor, landingFeesInputFor } from "@/lib/landingFees";
-import { requiredLandingAirportsError } from "@/lib/landingAirports";
+import {
+  parseLandingAirports,
+  requiredLandingAirportsError,
+  START_AIRPORT,
+} from "@/lib/landingAirports";
 import LandedAtInput, { landedAtCodes, landedAtRoute } from "@/components/LandedAtInput";
 import { useLandingFees } from "@/components/useLandingFees";
 import { newRequestId } from "@/lib/outbox";
-import type { ApiAircraft, ApiFlight, ApiMember } from "@/lib/types";
+import { useInstructors } from "@/components/useInstructors";
+import type { ApiAircraft, ApiFlight } from "@/lib/types";
 import { FlightTypeSelect } from "@/components/FlightType";
 import type { Purpose } from "@/lib/constants";
 
@@ -57,13 +75,12 @@ export default function FlightEntryModal({
   // catching up the most recent flight — but unlike the post-flight form it is
   // NOT re-synced as the airplane moves: you're transcribing a specific entry,
   // and having the box change under you would be worse than typing it.
-  const [tachStart, setTachStart] = useState(
-    aircraft.lastTach == null ? "" : String(aircraft.lastTach)
-  );
-  const [tachEnd, setTachEnd] = useState("");
-  const [hobbsStart, setHobbsStart] = useState("");
-  const [hobbsEnd, setHobbsEnd] = useState("");
-  const [landings, setLandings] = useState("1");
+  const [meterText, setMeterText] = useState<MeterStrings>({
+    tachStart: aircraft.lastTach == null ? "" : String(aircraft.lastTach),
+    tachEnd: "",
+    hobbsStart: "",
+    hobbsEnd: "",
+  });
   // The "Landed at" line — see components/LandedAtInput.tsx.
   const [landedAt, setLandedAt] = useState("");
   const [nightLandings, setNightLandings] = useState("0");
@@ -77,21 +94,11 @@ export default function FlightEntryModal({
   // The club's CFIs, for that picker. Fetched when the modal first opens
   // rather than on mount: most hand-entered flights aren't lessons, and the
   // log otherwise never asks for the roster.
-  const [instructors, setInstructors] = useState<ApiMember[] | null>(null);
-  useEffect(() => {
-    if (!open || instructors !== null) return;
-    let live = true;
-    fetchJsonArray<ApiMember>("/api/members").then((rows) => {
-      if (live) setInstructors(rows.filter((m) => m.positions.includes("INSTRUCTOR")));
-    });
-    return () => {
-      live = false;
-    };
-  }, [open, instructors]);
-  const [departure, setDeparture] = useState("");
-  const [arrival, setArrival] = useState("");
+  const instructors = useInstructors(open);
   // Gallons, price and total — any two give the third (lib/fuel.ts).
   const [fuel, setFuel] = useState(EMPTY_FUEL);
+  // Whose card. The member's own is the case that needs paying back.
+  const [fuelPaidPersonally, setFuelPaidPersonally] = useState(true);
   const [oilAddedQts, setOilAddedQts] = useState("");
   const [landingFeeDollars, setLandingFeeDollars] = useState("");
   // Same "mirrors the airport until you type in it" rule the post-flight form
@@ -102,15 +109,12 @@ export default function FlightEntryModal({
   const [landingFeeEdited, setLandingFeeEdited] = useState(false);
   // The club's landing fees (Club settings › Airports), for the fee prefill.
   const feeTable = useLandingFees();
-  // The table arrives a moment after the modal does, so an airport typed
-  // before it landed gets its fee once it's here — same mirroring rule.
+  // The table arrives a moment after the modal does, so airports typed before
+  // it landed get their fee once it's here.
   useEffect(() => {
-    if (!landingFeeEdited && arrival.trim()) {
-      setLandingFeeDollars(landingFeesInputFor(feeAirports(landedAt, arrival), feeTable));
-    }
-    // Only on the table's arrival; typing in To prefills through its onChange.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [feeTable]);
+    if (landingFeeEdited) return;
+    setLandingFeeDollars(landingFeesInputFor(landedAtCodes(landedAt), feeTable));
+  }, [landedAt, feeTable, landingFeeEdited]);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -121,37 +125,41 @@ export default function FlightEntryModal({
   // error this form exists to catch, and finding out after you hit Add is a
   // worse place to find out.
   const meters = {
-    tachStart: numeric(tachStart),
-    tachEnd: numeric(tachEnd),
-    hobbsStart: numeric(hobbsStart),
-    hobbsEnd: numeric(hobbsEnd),
+    tachStart: numeric(meterText.tachStart),
+    tachEnd: numeric(meterText.tachEnd),
+    hobbsStart: numeric(meterText.hobbsStart),
+    hobbsEnd: numeric(meterText.hobbsEnd),
   };
   const bothTach = meters.tachStart != null && meters.tachEnd != null;
-  const meterError = useMemo(
-    () =>
-      bothTach
-        ? validateMeters({
-            tachStart: meters.tachStart as number,
-            tachEnd: meters.tachEnd as number,
-            hobbsStart: meters.hobbsStart,
-            hobbsEnd: meters.hobbsEnd,
-          })
-        : null,
-    [bothTach, meters.tachStart, meters.tachEnd, meters.hobbsStart, meters.hobbsEnd]
-  );
+  const meterError = bothTach ? validateMeters(meters) : null;
+  const hours = bothTach && !meterError ? tachHours(meters) : null;
 
-  const hours = bothTach
-    ? tachHours({
-        tachStart: meters.tachStart as number,
-        tachEnd: meters.tachEnd as number,
-      })
-    : null;
+  // Set by the first press of Add. The button is never greyed out: a grey
+  // button can't say what's missing, and the box that's missing can.
+  const [tried, setTried] = useState(false);
+  const missing = (value: number | null) =>
+    tried && value == null ? "Needed to file the flight." : null;
+  const landedAtError = requiredLandingAirportsError(landedAt);
 
-  const ready =
-    bothTach && !meterError && !requiredLandingAirportsError(landedAt) && flownOn !== "" && !busy;
+  /** "1.2 tach hr · $168.00 with the landing fee", once the hours are known. */
+  function costLine(): string {
+    if (hours == null) return "Billed to you by tach hours.";
+    const flying = flightCostCents(meters, aircraft.hourlyRateCents);
+    const hoursText = `${formatHours(hours)} tach hours`;
+    if (flying == null) return hoursText;
+    const fee = Math.round((numeric(landingFeeDollars) ?? 0) * 100);
+    const total = formatCents(flying + fee);
+    return fee > 0 ? `${hoursText} · ${total} with the landing fee` : `${hoursText} · ${total}`;
+  }
 
   async function save() {
     setError(null);
+    setTried(true);
+    if (!bothTach || meterError || landedAtError || flownOn === "") {
+      setError("Fix the boxes marked in red first.");
+      return;
+    }
+    const landed = parseLandingAirports(landedAt);
     setBusy(true);
     const result = await sendJson<ApiFlight>("/api/flights", "POST", {
       // A NEW row, never a close-out. The route otherwise adopts whatever
@@ -164,23 +172,21 @@ export default function FlightEntryModal({
       // Noon, not midnight: `flownOn` is a calendar day, and midnight local
       // read back in another zone slides the flight to the day before.
       flownOn: `${flownOn}T12:00:00`,
-      tachStart: numeric(tachStart),
-      tachEnd: numeric(tachEnd),
-      hobbsStart: numeric(hobbsStart),
-      hobbsEnd: numeric(hobbsEnd),
-      landings: numeric(landings) ?? 1,
-      // One entry per landing; when given, the server takes the count from it.
-      landingAirports: landedAtCodes(landedAt),
+      ...meters,
+      // One entry per landing, which is also the count and the arrival.
+      landings: landed.landings,
+      landingAirports: landed.codes,
       nightLandings: numeric(nightLandings) ?? 0,
       withInstructor,
       // Only sent alongside the assertion it belongs to: unticking the box
       // must not leave a CFI's name on a flight they weren't on.
       instructorId: withInstructor && instructorId ? instructorId : null,
       purpose: purpose || null,
-      departure: departure.trim() || null,
-      arrival: arrival.trim() || null,
+      departure: START_AIRPORT,
+      arrival: landed.arrival,
       route: landedAtRoute(landedAt),
       ...fuelPayload(fuel),
+      fuelPaidPersonally,
       oilAddedQts: numeric(oilAddedQts),
       landingFeeDollars: numeric(landingFeeDollars),
       notes: notes.trim() || null,
@@ -200,227 +206,82 @@ export default function FlightEntryModal({
       open={open}
       onClose={onClose}
       title="Add a flight"
-      subtitle={`${aircraft.tailNumber} — for a flight that was never filed at the time`}
+      subtitle={`${aircraft.tailNumber} · one that was never filed`}
       footer={
         // On a phone the note sits ABOVE the buttons, so they can have the
         // full width of the sheet (see Modal).
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <span className="text-xs text-gray-500 dark:text-gray-400">
-            {hours != null && !meterError
-              ? `${formatHours(hours)} tach hours`
-              : "Tach readings are what bill the flight."}
-          </span>
+          <span className="text-sm text-gray-600 dark:text-gray-300">{costLine()}</span>
           <div className="flex gap-2 max-sm:gap-3 max-sm:[&>button]:flex-1">
             <Button variant="secondary" onClick={onClose} disabled={busy}>
               Close
             </Button>
-            <Button onClick={save} disabled={!ready}>
-              {busy ? <LoadingDots size="sm" /> : "Add to log"}
+            <Button onClick={save} disabled={busy}>
+              {busy ? <LoadingDots size="sm" /> : "Add"}
             </Button>
           </div>
         </div>
       }
     >
       <div className="space-y-4">
-        {/* Filed under YOUR name, always. An entry that could be attributed to
-            anyone is a record of who was asked to type it, not of who flew —
-            and the flight charge lands on whoever it names. */}
-        <p className="rounded-lg bg-indigo-50 px-3 py-2 text-xs text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-200">
-          This files a flight with you as pilot in command, and bills it the
-          same as one filed from the Post-flight tab. To close out a booking,
-          use Post-flight instead.
-        </p>
+        <div className="grid grid-cols-2 gap-3">
+          <Input
+            label="Date flown"
+            required
+            type="date"
+            value={flownOn}
+            onChange={(e) => setFlownOn(e.target.value)}
+            error={tried && flownOn === "" ? "Pick the day." : null}
+          />
+          <FlightTypeSelect value={purpose} onChange={setPurpose} />
+        </div>
 
-        <Input
-          label="Date flown"
+        <MeterFields
           required
-          type="date"
-          value={flownOn}
-          onChange={(e) => setFlownOn(e.target.value)}
+          meters={meterText}
+          onChange={(patch) => setMeterText((current) => ({ ...current, ...patch }))}
+          tachStartHint={
+            aircraft.lastTach == null
+              ? undefined
+              : `Airplane is at ${aircraft.lastTach.toFixed(1)}`
+          }
+          tachStartError={missing(meters.tachStart)}
+          tachEndError={meterError ?? missing(meters.tachEnd)}
         />
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Input
-            label="Tach start"
-            required
-            type="number"
-            inputMode="decimal"
-            step="0.1"
-            value={tachStart}
-            onChange={(e) => setTachStart(e.target.value)}
-            hint={
-              aircraft.lastTach == null
-                ? undefined
-                : `Airplane is at ${aircraft.lastTach.toFixed(1)}`
-            }
-          />
-          <Input
-            label="Tach end"
-            required
-            type="number"
-            inputMode="decimal"
-            step="0.1"
-            value={tachEnd}
-            onChange={(e) => setTachEnd(e.target.value)}
-            error={meterError}
-          />
-          {/* Optional, and stays optional: this airplane's log is tach-only,
-              so an empty pair here is the normal case rather than a gap. */}
-          <Input
-            label="Hobbs start"
-            type="number"
-            inputMode="decimal"
-            step="0.1"
-            value={hobbsStart}
-            onChange={(e) => setHobbsStart(e.target.value)}
-            hint="Optional"
-          />
-          <Input
-            label="Hobbs end"
-            type="number"
-            inputMode="decimal"
-            step="0.1"
-            value={hobbsEnd}
-            onChange={(e) => setHobbsEnd(e.target.value)}
-            hint="Optional"
-          />
-          <Input
-            label="Landings"
-            type="number"
-            inputMode="numeric"
-            min="0"
-            value={landings}
-            onChange={(e) => setLandings(e.target.value)}
-            // Counted off the airports list while there is one.
-            readOnly={landedAtCodes(landedAt).length > 0}
-          />
-          <Input
-            label="Night landings"
-            type="number"
-            inputMode="numeric"
-            min="0"
-            value={nightLandings}
-            onChange={(e) => setNightLandings(e.target.value)}
-            hint="Full-stop only — that's what counts for currency."
-          />
-        </div>
-
-        <FlightTypeSelect value={purpose} onChange={setPurpose} />
-
-        <label className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={withInstructor}
-            onChange={(e) => setWithInstructor(e.target.checked)}
-            className="mt-0.5 h-4 w-4 rounded border-gray-300 text-indigo-600 dark:border-gray-600"
-          />
-          <span>Flown with an approved instructor</span>
-        </label>
-
-        {/* Who it was, so the entry can be signed. Only once the box is ticked:
-            an empty CFI picker on every hand-entered local flight is a question
-            nobody was asked. Naming them here is what puts this entry in their
-            Teaching list — a lesson that was never booked in the app has no
-            other way of getting there. */}
-        {withInstructor && (
-          <div>
-            <Select
-              label="Instructor (optional)"
-              value={instructorId}
-              onChange={(e) => setInstructorId(e.target.value)}
-            >
-              <option value="">Not recorded</option>
-              {(instructors ?? []).map((cfi) => (
-                <option key={cfi.id} value={cfi.id}>
-                  {cfi.name}
-                </option>
-              ))}
-            </Select>
-            {/* Outside the <label>, like every hint in the app — inside, it
-                becomes part of the field's accessible name. */}
-            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {instructors && instructors.length === 0
-                ? "No CFIs on the roster yet — an admin adds the Flight Instructor role from the Members tab."
-                : "They can sign off this entry afterwards."}
-            </p>
-          </div>
-        )}
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Input
-            label="From"
-            value={departure}
-            onChange={(e) => setDeparture(e.target.value)}
-            placeholder="KTOA"
-            className="uppercase"
-          />
-          <Input
-            label="To"
-            value={arrival}
-            onChange={(e) => {
-              setArrival(e.target.value);
-              // Prefill the fee from the field they landed at, until the member
-              // takes the box over. Clearing it back when the airport has no fee
-              // matters as much as filling it in: retyping KTOA → KCMA must not
-              // leave the home field's $6 sitting there to be billed.
-              if (!landingFeeEdited) {
-                setLandingFeeDollars(
-                  landingFeesInputFor(feeAirports(landedAt, e.target.value), feeTable)
-                );
-              }
-            }}
-            placeholder="KTOA"
-            className="uppercase"
-          />
-          <Input
-            label="Landing fee"
-            type="number"
-            step="0.01"
-            min="0"
-            value={landingFeeDollars}
-            onChange={(e) => {
-              setLandingFeeEdited(true);
-              setLandingFeeDollars(e.target.value);
-            }}
-            hint={
-              landingFeesFor(feeAirports(landedAt, arrival), feeTable) != null && !landingFeeEdited
-                ? "Usual fee per landing — change if you paid another"
-                : "Dollars, billed to the pilot"
-            }
-          />
-        </div>
         <LandedAtInput
           required
           value={landedAt}
-          onChange={(next, parsed) => {
-            setLandedAt(next);
-            if (parsed && parsed.landings > 0) {
-              setLandings(String(parsed.landings));
-              setArrival(parsed.arrival ?? "");
-              // The same fee prefill typing in To does.
-              if (!landingFeeEdited) {
-                setLandingFeeDollars(landingFeesInputFor(parsed.codes, feeTable));
-              }
-            }
+          onChange={(next) => setLandedAt(next)}
+          error={tried ? landedAtError : null}
+        />
+        <NightLandings value={nightLandings} onChange={setNightLandings} />
+        <LandingFeeField
+          value={landingFeeDollars}
+          onChange={(value) => {
+            setLandingFeeEdited(true);
+            setLandingFeeDollars(value);
           }}
+          usual={
+            !landingFeeEdited && landingFeesFor(landedAtCodes(landedAt), feeTable) != null
+          }
         />
 
-        <FuelFields
-          entry={fuel}
-          onChange={(field, value) => setFuel((current) => editFuel(current, field, value))}
+        <InstructorField
+          withInstructor={withInstructor}
+          onWithInstructor={setWithInstructor}
+          instructorId={instructorId}
+          onInstructorId={setInstructorId}
+          instructors={instructors}
         />
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Input
-            label="Oil added"
-            type="number"
-            inputMode="decimal"
-            step="0.5"
-            min="0"
-            value={oilAddedQts}
-            onChange={(e) => setOilAddedQts(e.target.value)}
-            hint="Quarts"
-          />
-        </div>
+
+        <OilFields added={oilAddedQts} onAdded={setOilAddedQts} />
+        <FuelFold
+          fuel={fuel}
+          onFuel={(field, value) => setFuel((current) => editFuel(current, field, value))}
+          paidPersonally={fuelPaidPersonally}
+          onPaidPersonally={setFuelPaidPersonally}
+        />
 
         <Textarea
           label="Notes"
@@ -438,14 +299,4 @@ export default function FlightEntryModal({
       </div>
     </Modal>
   );
-}
-
-/**
- * Every landing the fee is owed on: the Landed at list, else the To box (one
- * landing). One fee per landing — Dylan, 2026-12-07.
- */
-function feeAirports(landedAt: string, arrival: string): string[] {
-  const codes = landedAtCodes(landedAt);
-  if (codes.length) return codes;
-  return arrival.trim() ? [arrival] : [];
 }

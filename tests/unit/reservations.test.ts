@@ -4,6 +4,7 @@ import {
   bookedBy,
   conflictMessage,
   daysCovered,
+  defaultBookingStart,
   findConflict,
   overlaps,
   past,
@@ -182,5 +183,22 @@ describe("daysCovered / allDayLabel", () => {
   it("labels all-day bookings in days", () => {
     expect(allDayLabel({ startsAt: local(27), endsAt: local(28) })).toBe("All day");
     expect(allDayLabel({ startsAt: local(27), endsAt: local(31) })).toBe("4 days");
+  });
+});
+
+describe("defaultBookingStart", () => {
+  const at = (hour: number, minute = 0) => new Date(2026, 11, 26, hour, minute);
+
+  it("is the next whole hour during the day", () => {
+    expect(defaultBookingStart(at(13, 20))).toEqual(at(14));
+  });
+
+  it("waits for 9 AM before dawn, and for tomorrow's after dark", () => {
+    expect(defaultBookingStart(at(3))).toEqual(at(9));
+    expect(defaultBookingStart(at(23, 55))).toEqual(new Date(2026, 11, 27, 9));
+  });
+
+  it("is 9 AM on a day picked off the calendar", () => {
+    expect(defaultBookingStart(at(13), new Date(2026, 11, 30))).toEqual(new Date(2026, 11, 30, 9));
   });
 });

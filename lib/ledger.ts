@@ -27,6 +27,7 @@ import {
   type RecurringRule,
 } from "./finance";
 import { tachHours } from "./hours";
+import type { Prisma } from "./generated/prisma/client";
 import { prisma } from "./prisma";
 
 /** Everything the derivation needs about a flight. */
@@ -98,24 +99,38 @@ export async function syncServicingCharges(servicing: ServicingForBilling) {
     existing.filter((c) => c.voided || c.deletedAt).map((c) => c.kind)
   );
 
-  await prisma.charge.deleteMany({
-    where: { servicingId: servicing.id, voided: false, deletedAt: null },
-  });
-
   const line = servicingCredit(servicing, servicing.aircraft.tailNumber);
-  if (!line || voidedKinds.has(line.kind)) return;
+  await replaceDerivedLines(
+    { servicingId: servicing.id },
+    line && !voidedKinds.has(line.kind)
+      ? [
+          {
+            memberId: servicing.userId,
+            kind: line.kind,
+            amountCents: line.amountCents,
+            description: line.description,
+            period: line.period,
+            incurredOn: line.incurredOn,
+            servicingId: servicing.id,
+          },
+        ]
+      : []
+  );
+}
 
-  await prisma.charge.create({
-    data: {
-      memberId: servicing.userId,
-      kind: line.kind,
-      amountCents: line.amountCents,
-      description: line.description,
-      period: line.period,
-      incurredOn: line.incurredOn,
-      servicingId: servicing.id,
-    },
-  });
+/**
+ * Swap a source row's derived lines for `rows`, in ONE transaction: a failure
+ * between the delete and the write used to leave a flight on the log with
+ * nothing billed for it, and nothing on screen to say so.
+ */
+async function replaceDerivedLines(
+  source: { flightId: string } | { servicingId: string },
+  rows: Prisma.ChargeCreateManyInput[]
+) {
+  await prisma.$transaction([
+    prisma.charge.deleteMany({ where: { ...source, voided: false, deletedAt: null } }),
+    prisma.charge.createMany({ data: rows }),
+  ]);
 }
 
 export async function syncFlightCharges(flight: FlightForBilling) {
@@ -129,20 +144,15 @@ export async function syncFlightCharges(flight: FlightForBilling) {
     existing.filter((c) => c.voided || c.deletedAt).map((c) => c.kind)
   );
 
-  await prisma.charge.deleteMany({
-    where: { flightId: flight.id, voided: false, deletedAt: null },
-  });
-
   const lines = chargesForFlight(
     flight,
     flight.aircraft.hourlyRateCents,
     flight.aircraft.tailNumber
   ).filter((line) => !voidedKinds.has(line.kind));
 
-  if (lines.length === 0) return;
-
-  await prisma.charge.createMany({
-    data: lines.map((line) => ({
+  await replaceDerivedLines(
+    { flightId: flight.id },
+    lines.map((line) => ({
       memberId: flight.userId,
       kind: line.kind,
       amountCents: line.amountCents,
@@ -150,8 +160,8 @@ export async function syncFlightCharges(flight: FlightForBilling) {
       period: line.period,
       incurredOn: line.incurredOn,
       flightId: line.flightId,
-    })),
-  });
+    }))
+  );
 }
 
 /**
@@ -182,7 +192,13 @@ export async function ensureRecurringChargesFor(periods: Period[]) {
   const billable = periods.filter((p) => isBillablePeriod(p));
   if (billable.length === 0) return;
 
-  const rules = await prisma.recurringCharge.findMany({
+  // The rules and the roster don't depend on each other, so they're read at
+  // once; likewise the club's lines and the members' below, which are keyed by
+  // different unique indexes and never touch the same row.
+  const membersRead = prisma.user.findMany({
+    select: { id: true, createdAt: true, removedAt: true },
+  });
+  const rulesRead = prisma.recurringCharge.findMany({
     where: { active: true },
     select: {
       id: true,
@@ -196,16 +212,9 @@ export async function ensureRecurringChargesFor(periods: Period[]) {
       aircraftId: true,
     },
   });
+  const [rules, members] = await Promise.all([rulesRead, membersRead]);
   if (rules.length === 0) return;
 
-  await ensureClubRuleLines(
-    rules.filter((r) => r.club),
-    billable
-  );
-
-  const members = await prisma.user.findMany({
-    select: { id: true, createdAt: true, removedAt: true },
-  });
   // Removed members stay on this roster: the months they WERE here still
   // bill, and `membersBilledBy` stops them at the month they left.
   const roster = members.map((m) => ({
@@ -248,9 +257,47 @@ export async function ensureRecurringChargesFor(periods: Period[]) {
     }
   }
 
+  await Promise.all([
+    ensureClubRuleLines(
+      rules.filter((r) => r.club),
+      billable
+    ),
+    writeMissingLines(rows),
+  ]);
+}
+
+/**
+ * Write the standing-rule lines that aren't on the books yet.
+ *
+ * Nearly every read finds them all there, so it LOOKS first: offering Postgres
+ * every line since the first rule and letting it refuse each one was the
+ * slowest part of opening Finances, and grew by a month's lines every month.
+ * Voided and tombstoned lines count as there — an officer's decision stands.
+ *
+ * skipDuplicates still has the last word: two people opening the page at once
+ * can both find a line missing, and the unique index keeps the second out.
+ */
+async function writeMissingLines(
+  rows: (Prisma.ChargeCreateManyInput & { memberId: string; recurringChargeId: string })[]
+) {
   if (rows.length === 0) return;
-  // skipDuplicates is what makes the second call a no-op rather than an error.
-  await prisma.charge.createMany({ data: rows, skipDuplicates: true });
+  const booked = await prisma.charge.findMany({
+    where: {
+      memberId: { not: null },
+      recurringChargeId: { in: [...new Set(rows.map((r) => r.recurringChargeId))] },
+      period: { in: [...new Set(rows.map((r) => r.period))] },
+    },
+    select: { memberId: true, recurringChargeId: true, period: true },
+  });
+  const keyOf = (r: {
+    memberId: string | null;
+    recurringChargeId: string | null;
+    period: string;
+  }) => `${r.memberId}:${r.recurringChargeId}:${r.period}`;
+  const have = new Set(booked.map(keyOf));
+  const missing = rows.filter((r) => !have.has(keyOf(r)));
+  if (missing.length === 0) return;
+  await prisma.charge.createMany({ data: missing, skipDuplicates: true });
 }
 
 /**
@@ -311,13 +358,27 @@ async function ensureClubRuleLines(rules: RecurringRule[], periods: Period[]) {
     }
   }
   if (rows.length === 0) return;
-  await prisma.charge.createMany({ data: rows, skipDuplicates: true });
+  // Look before writing, as `writeMissingLines` does for the members' lines.
+  const booked = await prisma.charge.findMany({
+    where: { clubRuleKey: { in: rows.map((r) => r.clubRuleKey) } },
+    select: { clubRuleKey: true, amountCents: true },
+  });
+  const amountByKey = new Map(booked.map((c) => [c.clubRuleKey, c.amountCents]));
+  const missing = rows.filter((r) => !amountByKey.has(r.clubRuleKey));
+  if (missing.length > 0) {
+    await prisma.charge.createMany({ data: missing, skipDuplicates: true });
+  }
 
   // A per-tach line is booked on the month's last day, often before that
   // day's flying is filed. So for the month just booked and the one before
   // it, bring the line up to the hours now on file; older months stay put.
   const fresh = new Set([currentPeriod(), shiftPeriod(currentPeriod(), -1)]);
-  const restate = rows.filter((r) => fresh.has(r.period) && r.description.includes(" tach hr @ "));
+  const restate = rows.filter(
+    (r) =>
+      fresh.has(r.period) &&
+      r.description.includes(" tach hr @ ") &&
+      amountByKey.get(r.clubRuleKey) !== r.amountCents
+  );
   for (const r of restate) {
     await prisma.charge.updateMany({
       where: {

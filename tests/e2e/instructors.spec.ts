@@ -190,7 +190,7 @@ test.describe("naming a CFI on a lesson", () => {
     // A local flight has no instructor field at all.
     await expect(page.getByLabel("Instructor (optional)")).toHaveCount(0);
 
-    await page.getByLabel("Purpose").selectOption("TRAINING");
+    await page.getByRole("radio", { name: "With CFI" }).check();
     const picker = page.getByLabel("Instructor (optional)");
     await expect(picker).toBeVisible();
     // The club's CFIs, and nobody else — the seeded admin is not one.
@@ -198,7 +198,7 @@ test.describe("naming a CFI on a lesson", () => {
     await expect(picker.getByRole("option", { name: "Club Admin" })).toHaveCount(0);
 
     // Switching back to a non-lesson takes the field away with it.
-    await page.getByLabel("Purpose").selectOption("LOCAL");
+    await page.getByRole("radio", { name: "Local" }).check();
     await expect(page.getByLabel("Instructor (optional)")).toHaveCount(0);
   });
 
@@ -330,16 +330,10 @@ test.describe("admin controls", () => {
 
     // Scoped to her row on purpose: the sign-up tests above create instructor
     // accounts of their own, so this badge is not unique on the page.
-    const row = page
-      .locator("div")
-      .filter({ hasText: INSTRUCTOR_NAME })
-      .filter({ has: page.getByRole("button", { name: /^Set roles for/ }) })
-      .last();
+    const row = page.getByRole("button", { name: `Open ${INSTRUCTOR_NAME}` });
     await expect(row.getByText("Teaches here only")).toBeVisible();
 
-    await page
-      .getByRole("button", { name: `Set roles for ${INSTRUCTOR_NAME}` })
-      .click();
+    await row.click();
     const membership = page.getByRole("button", {
       name: /Flying member of the club/,
     });

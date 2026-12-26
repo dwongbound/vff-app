@@ -99,48 +99,68 @@ export async function GET(req: Request) {
     }
   }
 
-  // The ledger runs from the newest line (a charge dated ahead is still on the
-  // books, so it can be later than this month) back to the oldest, and always
-  // includes the current month — "nothing this month" is an answer.
-  const bounds = await prisma.charge.aggregate({
-    where: listScope,
-    _min: { period: true },
-    _max: { period: true },
-  });
-  const newest = maxPeriod(current, bounds._max.period ?? current);
-  const oldest = minPeriod(current, bounds._min.period ?? current);
-
-  const start = before ? shiftPeriod(before, -1) : newest;
-  let page: ApiLedgerPage["months"] = [];
-  let nextBefore: Period | null = null;
-
-  if (start >= oldest) {
-    const end = maxPeriod(oldest, shiftPeriod(start, -(months - 1)));
-    const charges = await prisma.charge.findMany({
-      where: { ...listScope, period: { gte: end, lte: start } },
-      include: CHARGE_INCLUDE,
-      orderBy: [{ incurredOn: "desc" }, { createdAt: "desc" }],
+  // The months and the summary are independent reads of the same books, so they
+  // go out together rather than one after the other.
+  const readMonths = async () => {
+    // The ledger runs from the newest line (a charge dated ahead is still on the
+    // books, so it can be later than this month) back to the oldest, and always
+    // includes the current month — "nothing this month" is an answer.
+    const bounds = await prisma.charge.aggregate({
+      where: listScope,
+      _min: { period: true },
+      _max: { period: true },
     });
-    page = periodsBetween(start, end).map((period) => ({
-      period,
-      charges: charges
-        .filter((c) => c.period === period)
-        .map((c) => serializeCharge(c, user.id)),
-    }));
-    nextBefore = end > oldest ? end : null;
-  }
+    const newest = maxPeriod(current, bounds._max.period ?? current);
+    const oldest = minPeriod(current, bounds._min.period ?? current);
 
-  let summary: ApiLedgerPage["summary"] = null;
-  if (!before) {
+    const start = before ? shiftPeriod(before, -1) : newest;
+    let page: ApiLedgerPage["months"] = [];
+    let nextBefore: Period | null = null;
+
+    if (start >= oldest) {
+      const end = maxPeriod(oldest, shiftPeriod(start, -(months - 1)));
+      const charges = await prisma.charge.findMany({
+        where: { ...listScope, period: { gte: end, lte: start } },
+        include: CHARGE_INCLUDE,
+        orderBy: [{ incurredOn: "desc" }, { createdAt: "desc" }],
+      });
+      page = periodsBetween(start, end).map((period) => ({
+        period,
+        charges: charges
+          .filter((c) => c.period === period)
+          .map((c) => serializeCharge(c, user.id)),
+      }));
+      nextBefore = end > oldest ? end : null;
+    }
+
+    return { newest, oldest, page, nextBefore };
+  };
+
+  const readSummary = async (): Promise<ApiLedgerPage["summary"]> => {
+    if (before) return null;
     // Each member's RUNNING balance: every standing line, payments included
     // (Dylan, 2026-12-09) — `owedContribution`'s rule, done by the database
     // across every month at once. A line with no member is the club's own
     // money and is never owed, so its group is dropped.
-    const sums = await prisma.charge.groupBy({
-      by: ["memberId"],
-      where: { ...scope, voided: false },
-      _sum: { amountCents: true },
-    });
+    //
+    // Beside it, the headline figure: a club-wide reader sees the club's worth
+    // (`clubBalanceCents`); a member reading their own books sees what they've
+    // paid in, all time.
+    const [sums, paidCents] = await Promise.all([
+      prisma.charge.groupBy({
+        by: ["memberId"],
+        where: { ...scope, voided: false },
+        _sum: { amountCents: true },
+      }),
+      clubWide
+        ? clubBalanceCents()
+        : prisma.charge
+            .aggregate({
+              where: { ...scope, voided: false, kind: "PAYMENT" },
+              _sum: { amountCents: true },
+            })
+            .then((paid) => -(paid._sum.amountCents ?? 0)),
+    ]);
     const memberIds = sums.flatMap((s) => (s.memberId ? [s.memberId] : []));
     const memberSums = sums.filter((s) => s.memberId !== null);
     // Everyone in the club is listed, even at $0.00 (Dylan, 2026-12-07), plus
@@ -154,23 +174,19 @@ export async function GET(req: Request) {
       orderBy: { name: "asc" },
     });
     const byId = new Map(memberSums.map((s) => [s.memberId, s._sum.amountCents ?? 0]));
-    // A club-wide reader sees the club's worth (`clubBalanceCents`); a member
-    // reading their own books sees what they've paid in, all time.
-    const paid = clubWide
-      ? null
-      : await prisma.charge.aggregate({
-          where: { ...scope, voided: false, kind: "PAYMENT" },
-          _sum: { amountCents: true },
-        });
-    const paidCents = paid ? -(paid._sum.amountCents ?? 0) : await clubBalanceCents();
-    summary = {
+    return {
       members: people.map((p) => ({
         member: serializeUser(p),
         outstandingCents: byId.get(p.id) ?? 0,
       })),
       paidCents,
     };
-  }
+  };
+
+  const [{ newest, oldest, page, nextBefore }, summary] = await Promise.all([
+    readMonths(),
+    readSummary(),
+  ]);
 
   const payload: ApiLedgerPage = {
     clubWide,

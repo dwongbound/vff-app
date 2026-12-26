@@ -52,10 +52,9 @@ export interface PostflightForm {
   tachEnd: string;
   hobbsStart: string;
   hobbsEnd: string;
-  landings: string;
   /**
    * The "Landed at" line as typed — every field landed at, in order
-   * (lib/landingAirports.ts). Typing in it fills in Landings and To.
+   * (lib/landingAirports.ts). It is the count, the arrival and the route.
    */
   landedAt: string;
   nightLandings: string;
@@ -63,8 +62,6 @@ export interface PostflightForm {
   instructorId: string;
   /** The flight type as the select holds it — "" = not set. */
   purpose: string;
-  departure: string;
-  arrival: string;
   route: string;
   fuelAdded: string;
   /** Price per gallon and the total, as the boxes hold them — see lib/fuel.ts. */
@@ -206,7 +203,6 @@ export function parsePostflightDraft(
     tachEnd: str(row.tachEnd),
     hobbsStart: str(row.hobbsStart),
     hobbsEnd: str(row.hobbsEnd),
-    landings: str(row.landings),
     // Absent on drafts saved before the box existed; str() reads that as "".
     landedAt: str(row.landedAt),
     nightLandings: str(row.nightLandings),
@@ -214,8 +210,6 @@ export function parsePostflightDraft(
     instructorId: str(row.instructorId),
     // Absent on drafts saved before the type picker; str() reads that as "".
     purpose: str(row.purpose),
-    departure: str(row.departure),
-    arrival: str(row.arrival),
     route: str(row.route),
     fuelAdded: str(row.fuelAdded),
     fuelPrice: str(row.fuelPrice),
@@ -282,8 +276,7 @@ export function clearPostflightDraft(
 /**
  * Is there anything here worth saving?
  *
- * The form does NOT start empty — it opens with today's date, a landing count
- * of 1, a stopped flight timer, and meters prefilled from the checkouts — so
+ * The form does NOT start empty — it opens with today's date, a stopped flight timer, and meters prefilled from the checkouts — so
  * "any field is non-empty" would save a draft for a member who has done nothing
  * but open the tab, and then offer to restore it. What counts as work is
  * anything the member could only have got by typing, ticking or choosing.
@@ -309,8 +302,6 @@ export function postflightDraftHasProgress(form: PostflightForm): boolean {
 
   const typed = [
     form.landedAt,
-    form.departure,
-    form.arrival,
     form.route,
     form.fuelAdded,
     form.fuelPrice,

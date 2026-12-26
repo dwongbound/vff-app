@@ -158,6 +158,18 @@
   }
 }
 
+/* No up/down arrows inside number boxes. Chrome and Safari keep 15px of the box
+   for them even while they're hidden, which clipped the number in a narrow one
+   (Quick Log's oil box, Dylan 2026-12-26). The arrow keys still step. */
+input[type="number"] {
+  appearance: textfield;
+}
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 /* Date/time fields that carry their own themed popover (components/common/
    DateTimeField.tsx, desktop only) hide the browser's built-in calendar button
    so there aren't two of them side by side. Touch devices never get this class
@@ -311,10 +323,10 @@ html.dark .scrollbar-visible::-webkit-scrollbar-thumb {
   }
 
   .animate-fly,
-  .animate-drift,
+  .animate-cloud-pass,
+  .animate-hills,
+  .animate-flap,
   .animate-prop,
-  .animate-radiate,
-  .animate-pulse-name,
   .animate-jump {
     animation: none !important;
   }

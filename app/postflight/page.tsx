@@ -21,11 +21,9 @@ import Badge from "@/components/common/Badge";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
 import DateTimeField from "@/components/common/DateTimeField";
-import Input from "@/components/common/Input";
 import LoadingDots from "@/components/common/LoadingDots";
 import Select from "@/components/common/Select";
 import Textarea from "@/components/common/Textarea";
-import Toggle from "@/components/common/Toggle";
 import PhotoUploader from "@/components/PhotoUploader";
 import { useOutbox, useOutboxSent } from "@/components/OutboxProvider";
 import CheckoutList from "@/components/CheckoutList";
@@ -38,7 +36,14 @@ import { draftPredatesSession, type PostflightForm } from "@/lib/postflightDraft
 import { notifyAircraftChanged, useAircraft } from "@/components/AircraftProvider";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { fetchJsonArray } from "@/lib/api";
+import OilFields from "@/components/OilFields";
 import FuelFields from "@/components/FuelFields";
+import {
+  InstructorField,
+  LandingFeeField,
+  NightLandings,
+  PaidWith,
+} from "@/components/FlightFields";
 import { EMPTY_FUEL, editFuel, fuelPayload, restoreFuel, type FuelField } from "@/lib/fuel";
 import { QUEUED_NOTICE } from "@/lib/offline";
 import { flightJob, hasPending } from "@/lib/outbox";
@@ -47,13 +52,17 @@ import {
   type Answers,
   type Values,
 } from "@/lib/checkouts";
-import { clubDateKey, formatDay, formatTime, formatTimeRange, toDateInputValue } from "@/lib/dates";
+import { formatDay, formatTime, formatTimeRange, toDateInputValue } from "@/lib/dates";
 import { lastFiledReading, pickStartReading } from "@/lib/flightSession";
 import { useLastFiledFlight } from "@/components/useLastFiledFlight";
 import { landingFeesFor, landingFeesInputFor, type FeeTable } from "@/lib/landingFees";
 import LandedAtInput, { landedAtCodes, landedAtRoute } from "@/components/LandedAtInput";
 import { useLandingFeeTable } from "@/components/useLandingFees";
-import { requiredLandingAirportsError } from "@/lib/landingAirports";
+import {
+  parseLandingAirports,
+  requiredLandingAirportsError,
+  START_AIRPORT,
+} from "@/lib/landingAirports";
 import {
   flightCostCents,
   formatCents,
@@ -62,14 +71,13 @@ import {
   tachHours,
   validateMeters,
 } from "@/lib/hours";
+import { useInstructors } from "@/components/useInstructors";
+import { useTodaysPreflight } from "@/components/useTodaysPreflight";
 import type {
-  ApiCheckout,
   ApiFlightSummary,
-  ApiMember,
   ApiReservation,
 } from "@/lib/types";
 import { FlightTypeSelect } from "@/components/FlightType";
-import SwitchRow from "@/components/common/SwitchRow";
 import { isPurpose, type Purpose } from "@/lib/constants";
 
 /** The fee table before it has loaded, one object so effects don't re-run. */
@@ -106,13 +114,10 @@ export default function PostflightPage() {
   const [tachEnd, setTachEnd] = useState("");
   const [hobbsStart, setHobbsStart] = useState("");
   const [hobbsEnd, setHobbsEnd] = useState("");
-  const [landings, setLandings] = useState("1");
   // The "Landed at" line — see components/LandedAtInput.tsx.
   const [landedAt, setLandedAt] = useState("");
   const [nightLandings, setNightLandings] = useState("0");
   const [withInstructor, setWithInstructor] = useState(false);
-  const [departure, setDeparture] = useState("");
-  const [arrival, setArrival] = useState("");
   // Gallons, price per gallon and the total in one state: type any two and
   // lib/fuel.ts works out the third. Only the total is really needed.
   const [fuel, setFuel] = useState(EMPTY_FUEL);
@@ -161,9 +166,7 @@ export default function PostflightPage() {
   // `bookedInstructor` below, which is why this picker hides in that case.
   const [instructorId, setInstructorId] = useState("");
   const [purpose, setPurpose] = useState<Purpose | "">("");
-  const [instructors, setInstructors] = useState<ApiMember[] | null>(null);
-  /** Today's signed-off preflight walk, if there is one — the start meters. */
-  const [todaysPreflight, setTodaysPreflight] = useState<ApiCheckout | null>(null);
+  const instructors = useInstructors(withInstructor);
   /**
    * The flight this form is here to FINISH, if there is one.
    *
@@ -231,37 +234,7 @@ export default function PostflightPage() {
   // Today's preflight walk, for the start meters below. Only TODAY's: a reading
   // from last week is a number about a different flight, and quietly prefilling
   // it would be worse than leaving the box empty.
-  useEffect(() => {
-    if (!aircraftId) return;
-    let live = true;
-    fetchJsonArray<ApiCheckout>(
-      `/api/checkouts?aircraftId=${aircraftId}&kind=PREFLIGHT&limit=5`
-    ).then((rows) => {
-      if (!live) return;
-      const today = clubDateKey(new Date());
-      setTodaysPreflight(
-        rows.find(
-          (r) => r.completedAt != null && clubDateKey(r.completedAt) === today
-        ) ?? null
-      );
-    });
-    return () => {
-      live = false;
-    };
-  }, [aircraftId]);
-
-  // The roster, only once somebody says they flew with an instructor. Most
-  // flights aren't lessons, and this page otherwise never needs it.
-  useEffect(() => {
-    if (!withInstructor || instructors !== null) return;
-    let live = true;
-    fetchJsonArray<ApiMember>("/api/members").then((rows) => {
-      if (live) setInstructors(rows.filter((m) => m.positions.includes("INSTRUCTOR")));
-    });
-    return () => {
-      live = false;
-    };
-  }, [withInstructor, instructors]);
+  const todaysPreflight = useTodaysPreflight(aircraftId);
 
   /** The CFI the chosen booking already names, if any. */
   const bookedInstructor =
@@ -338,11 +311,8 @@ export default function PostflightPage() {
     setHobbsEnd(typeof recordedHobbs === "number" ? String(recordedHobbs) : "");
   }, [recordedHobbs]);
 
-  // Every landing the fee is owed on: the Landed at list, else the To box.
-  const feeAirports = useMemo(() => {
-    const codes = landedAtCodes(landedAt);
-    return codes.length ? codes : arrival.trim() ? [arrival] : [];
-  }, [landedAt, arrival]);
+  // Every landing the fee is owed on.
+  const feeAirports = useMemo(() => landedAtCodes(landedAt), [landedAt]);
 
   // The landing fee follows the airports you say you landed at — one fee per
   // landing (Dylan, 2026-12-07) — by the same
@@ -380,14 +350,11 @@ export default function PostflightPage() {
       tachEnd,
       hobbsStart,
       hobbsEnd,
-      landings,
       landedAt,
       nightLandings,
       withInstructor,
       instructorId,
       purpose,
-      departure,
-      arrival,
       // Kept in the draft's shape, never filled: the Landed at line is the
       // route now (Dylan, 2026-12-07).
       route: "",
@@ -416,14 +383,11 @@ export default function PostflightPage() {
       tachEnd,
       hobbsStart,
       hobbsEnd,
-      landings,
       landedAt,
       nightLandings,
       withInstructor,
       instructorId,
       purpose,
-      departure,
-      arrival,
       fuel,
       oilAdded,
       landingFee,
@@ -447,14 +411,11 @@ export default function PostflightPage() {
       setTachEnd(stored.tachEnd);
       setHobbsStart(stored.hobbsStart);
       setHobbsEnd(stored.hobbsEnd);
-      if (stored.landings) setLandings(stored.landings);
       setLandedAt(stored.landedAt);
       if (stored.nightLandings) setNightLandings(stored.nightLandings);
       setWithInstructor(stored.withInstructor);
       setInstructorId(stored.instructorId);
       setPurpose(isPurpose(stored.purpose) ? stored.purpose : "");
-      setDeparture(stored.departure);
-      setArrival(stored.arrival);
       setFuel(
         restoreFuel({
           gallons: stored.fuelAdded,
@@ -498,14 +459,11 @@ export default function PostflightPage() {
       hobbsEnd: false,
       landingFee: false,
     });
-    setLandings("1");
     setLandedAt("");
     setNightLandings("0");
     setWithInstructor(false);
     setInstructorId("");
     setPurpose("");
-    setDeparture("");
-    setArrival("");
     setFuel(EMPTY_FUEL);
     setFuelPaidPersonally(true);
     setOilAdded("");
@@ -611,13 +569,16 @@ export default function PostflightPage() {
 
     if (meterError || !hasEndTach) {
       setError(meterError ?? "Record the tach in the Shutdown section first.");
+      setOpenSection("shutdown");
       return;
     }
     const landedAtError = requiredLandingAirportsError(landedAt);
     if (landedAtError) {
       setError(landedAtError);
+      setOpenSection("form.flight");
       return;
     }
+    const landed = parseLandingAirports(landedAt);
 
     setBusy(true);
     setQueued(false);
@@ -637,9 +598,9 @@ export default function PostflightPage() {
       tachEnd: Number(tachEnd),
       hobbsStart: hobbsPair ? Number(hobbsStart) : null,
       hobbsEnd: hobbsPair ? Number(hobbsEnd) : null,
-      landings: Number(landings || 1),
-      // One entry per landing; when given, the server takes the count from it.
-      landingAirports: landedAtCodes(landedAt),
+      // One entry per landing, which is also the count and the arrival.
+      landings: landed.landings,
+      landingAirports: landed.codes,
       nightLandings: Number(nightLandings || 0),
       withInstructor,
       // Only alongside the assertion it belongs to, and only when the booking
@@ -648,8 +609,8 @@ export default function PostflightPage() {
         withInstructor && !bookedInstructor && instructorId ? instructorId : null,
       // Not set = the booking's type, or the open session's, on the server.
       ...(purpose ? { purpose } : {}),
-      departure: departure.trim() || null,
-      arrival: arrival.trim() || null,
+      departure: START_AIRPORT,
+      arrival: landed.arrival,
       // The Landed at line IS the route (Dylan, 2026-12-07).
       route: landedAtRoute(landedAt),
       // Gallons and the TOTAL — the two columns the club stores. The price
@@ -722,14 +683,11 @@ export default function PostflightPage() {
       // bill the member for a field they haven't reached yet.
       landingFee: false,
     });
-    setLandings("1");
     setLandedAt("");
     setNightLandings("0");
     setWithInstructor(false);
     setInstructorId("");
     setPurpose("");
-    setDeparture("");
-    setArrival("");
     setFuel(EMPTY_FUEL);
     setFuelPaidPersonally(true);
     setOilAdded("");
@@ -849,7 +807,7 @@ export default function PostflightPage() {
         index={FORM_SECTION_INDEX.flight}
         title="The flight"
         subtitle="Where you went, and who was on board"
-        meta={`${landings || 0} ldg`}
+        meta={feeAirports.length > 0 ? `${feeAirports.length} ldg` : undefined}
         open={openSection === "form.flight"}
         onToggle={() => toggleFormSection("form.flight")}
       >
@@ -870,8 +828,6 @@ export default function PostflightPage() {
           </Select>
         )}
 
-        <FlightTypeSelect value={purpose} onChange={setPurpose} />
-
         <div className="grid grid-cols-2 gap-3">
           <DateTimeField
             label="Date flown"
@@ -882,110 +838,29 @@ export default function PostflightPage() {
             // You can file a flight late, but not one you haven't flown yet.
             max={toDateInputValue(new Date())}
           />
-          <Input
-            label="Landings"
-            type="number"
-            inputMode="numeric"
-            min="0"
-            step="1"
-            value={landings}
-            onChange={(e) => setLandings(e.target.value)}
-            // Counted off the airports list while there is one, so the two
-            // can't disagree.
-            readOnly={landedAtCodes(landedAt).length > 0}
-          />
-          <Input
-            label="Night landings"
-            type="number"
-            inputMode="numeric"
-            min="0"
-            step="1"
-            value={nightLandings}
-            onChange={(e) => setNightLandings(e.target.value)}
-            hint="to a full stop — that's what counts for currency"
-          />
-          <Input
-            label="From"
-            value={departure}
-            onChange={(e) => setDeparture(e.target.value)}
-            placeholder="KTOA"
-            className="uppercase"
-          />
-          <Input
-            label="To"
-            value={arrival}
-            onChange={(e) => setArrival(e.target.value)}
-            placeholder="KTOA"
-            className="uppercase"
-          />
-          {/* Beside "To" rather than down in Servicing: it's a consequence of
-              where you landed, and the member can see the box fill in as they
-              type the airport. Servicing is what went back INTO the airplane. */}
-          <Input
-            label="Landing fee"
-            type="number"
-            step="0.01"
-            min="0"
-            value={landingFee}
-            onChange={(e) => {
-              setEdited((prev) => ({ ...prev, landingFee: true }));
-              setLandingFee(e.target.value);
-            }}
-            hint={
-              landingFeesFor(feeAirports, feeTable) != null && !edited.landingFee
-                ? "Usual fee per landing — change it if you paid something else"
-                : "dollars, billed to you"
-            }
-          />
+          <FlightTypeSelect value={purpose} onChange={setPurpose} />
         </div>
-        <LandedAtInput
-          required
-          value={landedAt}
-          onChange={(next, parsed) => {
-            setLandedAt(next);
-            if (parsed && parsed.landings > 0) {
-              setLandings(String(parsed.landings));
-              setArrival(parsed.arrival ?? "");
-            }
+        <LandedAtInput required value={landedAt} onChange={(next) => setLandedAt(next)} />
+        <NightLandings value={nightLandings} onChange={setNightLandings} />
+        {/* Under the airports rather than down in Servicing: it's a consequence
+            of where you landed, and the member can see the box fill in as they
+            type. Servicing is what went back INTO the airplane. */}
+        <LandingFeeField
+          value={landingFee}
+          onChange={(value) => {
+            setEdited((prev) => ({ ...prev, landingFee: true }));
+            setLandingFee(value);
           }}
+          usual={!edited.landingFee && landingFeesFor(feeAirports, feeTable) != null}
         />
-        <SwitchRow
-          checked={withInstructor}
-          onChange={setWithInstructor}
-          label="Flown with an approved flight instructor"
+        <InstructorField
+          withInstructor={withInstructor}
+          onWithInstructor={setWithInstructor}
+          instructorId={instructorId}
+          onInstructorId={setInstructorId}
+          instructors={instructors}
+          booked={bookedInstructor}
         />
-        {/* Who it was. Only once the box is ticked, and only when the booking
-            hasn't already answered it: filing against a TRAINING reservation
-            carries the CFI across on the server, and asking again would invite
-            two different answers to the same question. Naming them is what
-            puts this entry in their Teaching list to sign. */}
-        {withInstructor && !bookedInstructor && (
-          <div>
-            <Select
-              label="Instructor (optional)"
-              value={instructorId}
-              onChange={(e) => setInstructorId(e.target.value)}
-            >
-              <option value="">Not recorded</option>
-              {(instructors ?? []).map((cfi) => (
-                <option key={cfi.id} value={cfi.id}>
-                  {cfi.name}
-                </option>
-              ))}
-            </Select>
-            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {instructors && instructors.length === 0
-                ? "No CFIs on the roster yet — an admin adds the Flight Instructor role from the Members tab."
-                : "They can sign off this entry afterwards."}
-            </p>
-          </div>
-        )}
-        {withInstructor && bookedInstructor && (
-          <p className="text-xs text-gray-500 dark:text-gray-400">
-            Booked with {bookedInstructor} — they&rsquo;ll be recorded as the
-            instructor on this entry.
-          </p>
-        )}
         </div>
       </CollapsibleSection>
 
@@ -999,34 +874,12 @@ export default function PostflightPage() {
         onToggle={() => toggleFormSection("form.servicing")}
       >
         <div className="space-y-4 p-4">
-        {/* Fuel on its own row — three boxes, any two of which fill the
-            third — with oil under it rather than squeezed in beside them. */}
-        <FuelFields entry={fuel} onChange={setFuelField} className="grid grid-cols-3 gap-3" />
-        <div className="grid grid-cols-3 gap-3">
-          <Input
-            label="Oil added"
-            type="number"
-            inputMode="decimal"
-            step="0.5"
-            min="0"
-            value={oilAdded}
-            onChange={(e) => setOilAdded(e.target.value)}
-            hint="quarts"
-          />
-        </div>
-
-        {/* Whose card. Fuel on the CLUB's card is the club buying its own
-            fuel and raises no credit; fuel on the member's is a debt the club
-            owes them. Recording a cost here used to mean the second
-            unconditionally, which quietly credited members for club-card
-            fills. */}
-        <Toggle
-          checked={!fuelPaidPersonally}
-          onChange={(clubCard) => setFuelPaidPersonally(!clubCard)}
-          offLabel="My card"
-          onLabel="Club card"
-          label="Fuel paid with the club's card"
-        />
+        <FuelFields entry={fuel} onChange={setFuelField} />
+        {/* Whose card. Fuel on the CLUB's card is the club buying its own fuel
+            and raises no credit; fuel on the member's is a debt the club owes
+            them. */}
+        <PaidWith total={fuel.total} personal={fuelPaidPersonally} onChange={setFuelPaidPersonally} />
+        <OilFields added={oilAdded} onAdded={setOilAdded} />
 
         <Textarea
           label="Notes (optional)"

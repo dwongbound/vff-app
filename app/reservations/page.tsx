@@ -7,7 +7,7 @@
 // unreadable. Both render from the same fetch and open the same modal; the
 // switch is pure CSS (`hidden sm:flex` / `sm:hidden`), so there's no layout
 // flash while JS works out how wide the window is.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Badge from "@/components/common/Badge";
 import Card from "@/components/common/Card";
 import ReservationCalendar from "@/components/ReservationCalendar";
@@ -17,7 +17,8 @@ import { useAircraft } from "@/components/AircraftProvider";
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { useMe } from "@/components/MeProvider";
-import { fetchJsonArray } from "@/lib/api";
+import { recall, remember } from "@/lib/pageCache";
+import { readSchedule } from "@/lib/schedule";
 import { MAX_ADVANCE_DAYS } from "@/lib/constants";
 import { addDays, formatDay, formatTimeRange, relativeDay } from "@/lib/dates";
 import { upcoming } from "@/lib/reservations";
@@ -26,12 +27,19 @@ import AddFab from "@/components/common/AddFab";
 
 type Filter = "all" | "mine";
 
+function isThisMonth(month: Date): boolean {
+  const now = new Date();
+  return month.getFullYear() === now.getFullYear() && month.getMonth() === now.getMonth();
+}
+
 export default function ReservationsPage() {
   const { selected, loading: fleetLoading } = useAircraft();
   // See the preflight page: depend on the id, not the object identity.
   const aircraftId = selected?.id ?? null;
   const { me } = useMe();
-  const [reservations, setReservations] = useState<ApiReservation[] | null>(null);
+  const [reservations, setReservations] = useState<ApiReservation[] | null>(() =>
+    recall(`reservations:${aircraftId}`)
+  );
   const [filter, setFilter] = useState<Filter>("all");
   // The month the desktop calendar is showing, anchored to its 1st.
   const [month, setMonth] = useState(() => {
@@ -64,13 +72,24 @@ export default function ReservationsPage() {
     return { from: addDays(from, -7).toISOString(), to: addDays(to, 7).toISOString() };
   }, [month]);
 
+  const latestRead = useRef(0);
   const refresh = useCallback(async () => {
     if (!aircraftId) return;
-    const rows = await fetchJsonArray<ApiReservation>(
-      `/api/reservations?aircraftId=${aircraftId}&from=${range.from}&to=${range.to}`
+    const read = ++latestRead.current;
+    const rows = await readSchedule(
+      `/api/reservations?aircraftId=${aircraftId}&from=${range.from}&to=${range.to}`,
+      // The club's copy fills an EMPTY page only: with a schedule already on
+      // screen, swapping in the unsynced copy first would be a step backwards.
+      (copy) => {
+        if (read === latestRead.current) setReservations((current) => current ?? copy);
+      }
     );
-    setReservations(rows);
-  }, [aircraftId, range.from, range.to]);
+    // An older read (the month before this one) landing late is dropped.
+    if (read !== latestRead.current) return;
+    setReservations((current) => rows ?? current ?? []);
+    // Only the month the page OPENS on is worth remembering.
+    if (rows && isThisMonth(month)) remember(`reservations:${aircraftId}`, rows);
+  }, [aircraftId, range.from, range.to, month]);
 
   useEffect(() => {
     refresh();

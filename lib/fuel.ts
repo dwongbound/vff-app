@@ -165,3 +165,12 @@ export function fuelSummary(f: FuelRecord): {
     total: total != null ? formatMoney(total) : null,
   };
 }
+
+/** "18.4 gal · $131.19" for a folded-away form section; null when it's all empty. */
+export function fuelEntrySummary(entry: FuelEntry): string | null {
+  const total = parse(entry.total);
+  const parts: string[] = [];
+  if (parse(entry.gallons)) parts.push(`${entry.gallons} gal`);
+  if (total) parts.push(`$${moneyText(total)}`);
+  return parts.length > 0 ? parts.join(" · ") : null;
+}

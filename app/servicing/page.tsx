@@ -22,11 +22,12 @@ import Textarea from "@/components/common/Textarea";
 import { useAircraft } from "@/components/AircraftProvider";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { fetchJsonArray, sendJson } from "@/lib/api";
+import { PaidWith } from "@/components/FlightFields";
+import OilFields from "@/components/OilFields";
 import FuelFields from "@/components/FuelFields";
 import FuelSummary from "@/components/FuelSummary";
 import { formatDay, toDateInputValue } from "@/lib/dates";
 import { EMPTY_FUEL, editFuel, fuelPayload, hasFuel, type FuelField } from "@/lib/fuel";
-import { formatCents } from "@/lib/hours";
 import type { ApiServicing } from "@/lib/types";
 
 export default function ServicingPage() {
@@ -66,6 +67,10 @@ export default function ServicingPage() {
 
   async function file() {
     if (!selected) return;
+    if (nothingRecorded) {
+      setError("Enter some fuel or some oil first.");
+      return;
+    }
     setError(null);
     setSaved(null);
     setBusy(true);
@@ -91,8 +96,8 @@ export default function ServicingPage() {
 
     setSaved(
       paidPersonally && fuel.total.trim() !== ""
-        ? "Recorded — the cost is credited back to you on this month's statement."
-        : "Recorded."
+        ? "Added. The cost is credited back to you on this month's statement."
+        : "Added."
     );
     setFuel(EMPTY_FUEL);
     setOilAddedQts("");
@@ -120,75 +125,17 @@ export default function ServicingPage() {
       </header>
 
       <Card className="space-y-4">
-        <div>
-          <h2 className="text-sm font-semibold">What went in</h2>
-          <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-            For fuel or oil added on its own. If you&rsquo;ve just landed,
-            record it on the post-flight form instead so it stays with the
-            flight.
-          </p>
-        </div>
-
+        <FuelFields entry={fuel} onChange={setFuelField} />
+        {/* The club's own sheet has this column, and it decides who is owed
+            money — so it's a real control rather than an assumption. */}
+        <PaidWith total={fuel.total} personal={paidPersonally} onChange={setPaidPersonally} />
+        <OilFields added={oilAddedQts} onAdded={setOilAddedQts} />
         <Input
           label="Date"
           type="date"
           value={servicedAt}
           onChange={(e) => setServicedAt(e.target.value)}
         />
-
-        <FuelFields entry={fuel} onChange={setFuelField} className="grid gap-3 sm:grid-cols-3" />
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Input
-            label="Oil added"
-            type="number"
-            inputMode="decimal"
-            step="0.5"
-            min="0"
-            value={oilAddedQts}
-            onChange={(e) => setOilAddedQts(e.target.value)}
-            hint="Quarts"
-          />
-        </div>
-
-        {/* The club's own sheet has this column, and it decides who is owed
-            money — so it's a real control rather than an assumption. */}
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium text-gray-700 dark:text-gray-300">
-            Paid with
-          </legend>
-          {[
-            {
-              value: true,
-              label: "My own card",
-              detail: "Credited back to you on this month's statement.",
-            },
-            {
-              value: false,
-              label: "The club's card",
-              detail: "Recorded, but nobody is owed anything.",
-            },
-          ].map((option) => (
-            <label
-              key={String(option.value)}
-              className="flex items-start gap-2 text-sm"
-            >
-              <input
-                type="radio"
-                name="paidWith"
-                checked={paidPersonally === option.value}
-                onChange={() => setPaidPersonally(option.value)}
-                className="mt-0.5 h-4 w-4 border-gray-300 text-indigo-600 dark:border-gray-600"
-              />
-              <span>
-                {option.label}
-                <span className="block text-xs text-gray-500 dark:text-gray-400">
-                  {option.detail}
-                </span>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-
         <Textarea
           label="Notes"
           rows={2}
@@ -208,14 +155,12 @@ export default function ServicingPage() {
           </p>
         )}
 
-        <Button onClick={file} disabled={busy || nothingRecorded} size="lg">
-          {busy ? <LoadingDots size="sm" /> : "Record"}
+        <Button onClick={file} disabled={busy} size="lg" className="w-full sm:w-auto">
+          {busy ? <LoadingDots size="sm" /> : "Add"}
         </Button>
-        {nothingRecorded && (
-          <p className="text-xs text-gray-500 dark:text-gray-400">
-            Enter some fuel, some oil, or what it cost.
-          </p>
-        )}
+        <p className="text-xs text-gray-500 dark:text-gray-400">
+          Just landed? Record it on Post-flight, so it stays with the flight.
+        </p>
       </Card>
 
       <Card className="space-y-3">
@@ -245,8 +190,7 @@ export default function ServicingPage() {
           </ul>
         ) : (
           <p className="text-sm text-gray-500 dark:text-gray-400">
-            Nothing recorded yet. Fuel added after a flight lives on that
-            flight, so this list only shows fill-ups filed on their own.
+            Nothing yet. Fuel added after a flight is on that flight.
           </p>
         )}
       </Card>

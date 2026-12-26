@@ -53,6 +53,7 @@ import { normalizeLogEntry } from "@/lib/markdown";
 import { purposeFromBody, type Purpose } from "@/lib/constants";
 import { isUniqueViolation, requestIdFrom } from "@/lib/idempotency";
 import { landingAirportsFromBody } from "@/lib/landingAirports";
+import { oilLevelFromBody } from "@/lib/oilLevel";
 
 
 /**
@@ -166,7 +167,10 @@ export async function GET(req: Request) {
   // entry. `mine=1&open=1` is the post-flight form asking whether it's here to
   // finish something rather than to start something.
   const openOnly = url.searchParams.get("open") === "1";
-  const limit = Math.min(Number(url.searchParams.get("limit") ?? 100), 500);
+  // The ceiling bounds a hostile query, not a real one: the log page asks for
+  // the whole log, because its all-time totals are only right over all of it.
+  const asked = Number(url.searchParams.get("limit") ?? 100);
+  const limit = Number.isInteger(asked) && asked > 0 ? Math.min(asked, 5000) : 100;
 
   const rows = await prisma.flight.findMany({
     where: {
@@ -364,6 +368,11 @@ export async function POST(req: Request) {
   if ("error" in airports) {
     return NextResponse.json({ error: airports.error }, { status: 400 });
   }
+  // The dipstick reading, if there was one: a level and the engine's temperature.
+  const oilLevel = oilLevelFromBody(body);
+  if ("error" in oilLevel) {
+    return NextResponse.json({ error: oilLevel.error }, { status: 400 });
+  }
   const landingAirports = airports.codes;
   const landings = landingAirports.length
     ? landingAirports.length
@@ -406,6 +415,7 @@ export async function POST(req: Request) {
     fuelPaidPersonally: body.fuelPaidPersonally !== false,
     landingFeeCents: landingFeeCentsFrom(body),
     oilAddedQts: num(body.oilAddedQts),
+    ...oilLevel,
     tiedDown: answeredTurnoff ? putAway.tiedDown : body.tiedDown !== false,
     cabinClean: answeredTurnoff ? putAway.cabinClean : body.cabinClean !== false,
     turnoffAnswers,

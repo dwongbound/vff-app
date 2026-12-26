@@ -35,7 +35,8 @@ import { useAircraft } from "@/components/AircraftProvider";
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { useMe } from "@/components/MeProvider";
-import { fetchJsonArray } from "@/lib/api";
+import { fetchRemembered, recall, remember } from "@/lib/pageCache";
+import { readSchedule } from "@/lib/schedule";
 import {
   SQUAWK_STATUS_SHORT,
   SQUAWK_STATUS_TONES,
@@ -43,6 +44,7 @@ import {
 import { formatDay, formatTime, formatTimeRange } from "@/lib/dates";
 import { formatRemaining, maintenanceDue, nextDue } from "@/lib/maintenance";
 import { formatHours, monthlyTachHours, tachHours } from "@/lib/hours";
+import { OIL_MINIMUM_QTS, latestOilReading } from "@/lib/oilLevel";
 import { isOpenSession } from "@/lib/flightSession";
 import { bookedBy } from "@/lib/reservations";
 import type {
@@ -55,25 +57,36 @@ import type {
 /** How much history the utilisation chart shows. Half a year fits a phone. */
 const UTILISATION_MONTHS = 6;
 
-/**
- * The airplane's own card: "Oil — minimum 4 quarts". The ONLY consumable
- * threshold the club actually defines, which is why oil is the only meter here
- * that carries a tone. (The fuel reserve rule in VFF-OR-A is written in HOURS,
- * so it can't be turned into a gallons mark without a burn rate we don't hold.)
- */
-const OIL_MINIMUM_QTS = 4;
+// OIL_MINIMUM_QTS is the ONLY consumable threshold the club actually defines,
+// which is why oil is the only meter here that carries a tone. (The fuel reserve
+// rule in VFF-OR-A is written in HOURS, so it can't be turned into a gallons
+// mark without a burn rate we don't hold.)
 /** Only used to scale the oil meter's track — twice the minimum reads sensibly. */
 const OIL_SCALE_QTS = 8;
+
+/** How many flights the utilisation chart reads. */
+const CHART_FLIGHTS = 300;
+
+function statusKeys(aircraftId: string | null) {
+  return {
+    preflights: `status-preflights:${aircraftId}`,
+    flights: `status-flights:${aircraftId}`,
+    bookings: `status-bookings:${aircraftId}`,
+    squawks: `status-squawks:${aircraftId}`,
+  };
+}
 
 export default function StatusPage() {
   const { selected, loading: fleetLoading, refreshAircraft } = useAircraft();
   const { me } = useMe();
   const aircraftId = selected?.id ?? null;
+  // Where this page's last answers are kept, so coming back to it is instant.
+  const keys = statusKeys(aircraftId);
 
-  const [preflights, setPreflights] = useState<ApiCheckout[] | null>(null);
-  const [flights, setFlights] = useState<ApiFlightSummary[] | null>(null);
-  const [bookings, setBookings] = useState<ApiReservation[] | null>(null);
-  const [squawks, setSquawks] = useState<ApiSquawk[] | null>(null);
+  const [preflights, setPreflights] = useState<ApiCheckout[] | null>(() => recall(keys.preflights));
+  const [flights, setFlights] = useState<ApiFlightSummary[] | null>(() => recall(keys.flights));
+  const [bookings, setBookings] = useState<ApiReservation[] | null>(() => recall(keys.bookings));
+  const [squawks, setSquawks] = useState<ApiSquawk[] | null>(() => recall(keys.squawks));
 
   const loaded =
     preflights !== null && flights !== null && bookings !== null && squawks !== null;
@@ -83,23 +96,40 @@ export default function StatusPage() {
     if (!aircraftId) return;
     const now = new Date();
     const to = new Date(now.getTime() + 60 * 86_400_000).toISOString();
-    const [p, f, r, s] = await Promise.all([
-      fetchJsonArray<ApiCheckout>(
+    const keys = statusKeys(aircraftId);
+    // Each panel's rows go in as they land, so none waits on the slowest.
+    await Promise.all([
+      fetchRemembered<ApiCheckout>(
+        keys.preflights,
         `/api/checkouts?aircraftId=${aircraftId}&kind=PREFLIGHT&limit=5`
-      ),
+      ).then(setPreflights),
       // Enough history for the utilisation chart, not just the last flight —
       // the club flies a few hundred hours a year at most, so one page of
       // flights covers the window comfortably.
-      fetchJsonArray<ApiFlightSummary>(`/api/flights?aircraftId=${aircraftId}&limit=300`),
-      fetchJsonArray<ApiReservation>(
-        `/api/reservations?aircraftId=${aircraftId}&from=${now.toISOString()}&to=${to}`
-      ),
-      fetchJsonArray<ApiSquawk>(`/api/squawks?aircraftId=${aircraftId}&status=open`),
+      fetchRemembered<ApiFlightSummary>(
+        keys.flights,
+        `/api/flights?aircraftId=${aircraftId}&limit=${CHART_FLIGHTS}`
+      ).then((rows) => {
+        setFlights(rows);
+        // Fewer than asked for is the whole log, so the log page can open on
+        // it. A full page isn't: its all-time totals would open short.
+        if (rows.length > 0 && rows.length < CHART_FLIGHTS) {
+          remember(`flights:${aircraftId}`, rows);
+        }
+      }),
+      // Drawn from the club's own copy first — see lib/schedule.ts.
+      readSchedule(
+        `/api/reservations?aircraftId=${aircraftId}&from=${now.toISOString()}&to=${to}`,
+        (copy) => setBookings((current) => current ?? copy)
+      ).then((rows) => {
+        setBookings((current) => rows ?? current ?? []);
+        if (rows) remember(keys.bookings, rows);
+      }),
+      fetchRemembered<ApiSquawk>(
+        keys.squawks,
+        `/api/squawks?aircraftId=${aircraftId}&status=open`
+      ).then(setSquawks),
     ]);
-    setPreflights(p);
-    setFlights(f);
-    setBookings(r);
-    setSquawks(s);
   }, [aircraftId]);
 
   useEffect(() => {
@@ -116,9 +146,10 @@ export default function StatusPage() {
     () => (preflights ?? []).find((p) => p.fuelOnBoardGal != null) ?? null,
     [preflights]
   );
+  // Oil is read on a preflight walk or in Quick Log, whichever was later.
   const lastOil = useMemo(
-    () => (preflights ?? []).find((p) => p.oilQuarts != null) ?? null,
-    [preflights]
+    () => latestOilReading(preflights ?? [], flights ?? []),
+    [preflights, flights]
   );
 
   const months = useMemo(
@@ -168,7 +199,7 @@ export default function StatusPage() {
 
   const capacity = selected.fuelCapacityGal;
   const fuelGal = lastFuel?.fuelOnBoardGal ?? null;
-  const oilQts = lastOil?.oilQuarts ?? null;
+  const oilQts = lastOil?.quarts ?? null;
   const oilLow = oilQts != null && oilQts < OIL_MINIMUM_QTS;
 
   return (
@@ -258,8 +289,12 @@ export default function StatusPage() {
           }
           note={
             lastOil
-              ? `${lastOil.user.name}'s checkout, ${formatDay(new Date(lastOil.createdAt))}`
-              : "No preflight checkout has recorded it"
+              ? `${lastOil.hot == null ? "" : lastOil.hot ? "Hot engine · " : "Cold engine · "}${
+                  lastOil.who
+                }'s ${lastOil.source === "flight" ? "flight" : "checkout"}, ${formatDay(
+                  new Date(lastOil.at)
+                )}`
+              : "Nobody has recorded it yet"
           }
         />
       </div>

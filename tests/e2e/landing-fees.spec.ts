@@ -35,17 +35,17 @@ test("the fee fills itself in from where you landed, and clears again", async ({
   await expect(fee).toHaveValue("");
 
   // The club's home field charges $6, and the box says so without being asked.
-  await main.getByLabel("To", { exact: true }).fill("KTOA");
+  await main.getByLabel("Landed at", { exact: true }).fill("KTOA");
   await expect(fee).toHaveValue("6.00");
 
   // Retyping the destination has to CLEAR it, not leave the home field's fee
   // sitting there to be billed for a trip that ended somewhere else. This is
   // the half that would silently overcharge if it regressed.
-  await main.getByLabel("To", { exact: true }).fill("KCMA");
+  await main.getByLabel("Landed at", { exact: true }).fill("KCMA");
   await expect(fee).toHaveValue("");
 
   // Lower case is what a phone keyboard actually produces.
-  await main.getByLabel("To", { exact: true }).fill("ktoa");
+  await main.getByLabel("Landed at", { exact: true }).fill("ktoa");
   await expect(fee).toHaveValue("6.00");
 });
 
@@ -67,7 +67,7 @@ test("a fee the pilot types over is the one that gets billed", async ({ page }) 
   await openPostflightSection(page, /The flight/);
   const main = page.getByRole("main");
 
-  await main.getByLabel("To", { exact: true }).fill("KTOA");
+  await main.getByLabel("Landed at", { exact: true }).fill("KTOA");
   const fee = main.getByLabel("Landing fee");
   await expect(fee).toHaveValue("6.00");
 
@@ -75,7 +75,7 @@ test("a fee the pilot types over is the one that gets billed", async ({ page }) 
   // stops following the airport — otherwise editing the route afterwards would
   // quietly throw their correction away.
   await fee.fill("12.50");
-  await main.getByLabel("To", { exact: true }).fill("KTOA");
+  await main.getByLabel("Landed at", { exact: true }).fill("KTOA");
   await expect(fee).toHaveValue("12.50");
 });
 
