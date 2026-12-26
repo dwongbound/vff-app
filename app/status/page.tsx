@@ -44,6 +44,7 @@ import {
 import { formatDay, formatTime, formatTimeRange } from "@/lib/dates";
 import { formatRemaining, maintenanceDue, nextDue } from "@/lib/maintenance";
 import { formatHours, monthlyTachHours, tachHours } from "@/lib/hours";
+import { OIL_MINIMUM_QTS, latestOilReading } from "@/lib/oilLevel";
 import { isOpenSession } from "@/lib/flightSession";
 import { bookedBy } from "@/lib/reservations";
 import type {
@@ -56,13 +57,10 @@ import type {
 /** How much history the utilisation chart shows. Half a year fits a phone. */
 const UTILISATION_MONTHS = 6;
 
-/**
- * The airplane's own card: "Oil — minimum 4 quarts". The ONLY consumable
- * threshold the club actually defines, which is why oil is the only meter here
- * that carries a tone. (The fuel reserve rule in VFF-OR-A is written in HOURS,
- * so it can't be turned into a gallons mark without a burn rate we don't hold.)
- */
-const OIL_MINIMUM_QTS = 4;
+// OIL_MINIMUM_QTS is the ONLY consumable threshold the club actually defines,
+// which is why oil is the only meter here that carries a tone. (The fuel reserve
+// rule in VFF-OR-A is written in HOURS, so it can't be turned into a gallons
+// mark without a burn rate we don't hold.)
 /** Only used to scale the oil meter's track — twice the minimum reads sensibly. */
 const OIL_SCALE_QTS = 8;
 
@@ -148,9 +146,10 @@ export default function StatusPage() {
     () => (preflights ?? []).find((p) => p.fuelOnBoardGal != null) ?? null,
     [preflights]
   );
+  // Oil is read on a preflight walk or in Quick Log, whichever was later.
   const lastOil = useMemo(
-    () => (preflights ?? []).find((p) => p.oilQuarts != null) ?? null,
-    [preflights]
+    () => latestOilReading(preflights ?? [], flights ?? []),
+    [preflights, flights]
   );
 
   const months = useMemo(
@@ -200,7 +199,7 @@ export default function StatusPage() {
 
   const capacity = selected.fuelCapacityGal;
   const fuelGal = lastFuel?.fuelOnBoardGal ?? null;
-  const oilQts = lastOil?.oilQuarts ?? null;
+  const oilQts = lastOil?.quarts ?? null;
   const oilLow = oilQts != null && oilQts < OIL_MINIMUM_QTS;
 
   return (
@@ -290,8 +289,12 @@ export default function StatusPage() {
           }
           note={
             lastOil
-              ? `${lastOil.user.name}'s checkout, ${formatDay(new Date(lastOil.createdAt))}`
-              : "No preflight checkout has recorded it"
+              ? `${lastOil.hot == null ? "" : lastOil.hot ? "Hot engine · " : "Cold engine · "}${
+                  lastOil.who
+                }'s ${lastOil.source === "flight" ? "flight" : "checkout"}, ${formatDay(
+                  new Date(lastOil.at)
+                )}`
+              : "Nobody has recorded it yet"
           }
         />
       </div>

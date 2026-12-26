@@ -44,6 +44,7 @@ import { canEditLogEntry, resolveTimes } from "@/lib/flightSession";
 import { advanceMeters } from "@/lib/flightSessions";
 import { normalizeLogEntry } from "@/lib/markdown";
 import { landingAirportsFromBody } from "@/lib/landingAirports";
+import { oilLevelFromBody } from "@/lib/oilLevel";
 
 export async function GET(
   _req: Request,
@@ -136,6 +137,8 @@ export async function PATCH(
       fuelPaidPersonally: true,
       landingFeeCents: true,
       oilAddedQts: true,
+      oilQuarts: true,
+      oilHot: true,
       tiedDown: true,
       cabinClean: true,
       withInstructor: true,
@@ -229,6 +232,14 @@ export async function PATCH(
   }
   for (const field of ["fuelAddedGal", "oilAddedQts"] as const) {
     if (field in body) data[field] = num(body[field]);
+  }
+  // The dipstick reading and its engine temperature travel together.
+  if ("oilQuarts" in body) {
+    const oilLevel = oilLevelFromBody(body);
+    if ("error" in oilLevel) {
+      return NextResponse.json({ error: oilLevel.error }, { status: 400 });
+    }
+    Object.assign(data, oilLevel);
   }
   // The two money fields go through the same readers the POST route uses, so a
   // form that sends dollars is understood by both. See lib/flights.ts.

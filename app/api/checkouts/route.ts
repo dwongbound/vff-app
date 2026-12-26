@@ -171,10 +171,10 @@ export async function POST(req: Request) {
   // disagree with what the pilot actually wrote on the card — the same rule
   // `derivePutAway` follows for the flight log's put-away flags. The runway
   // checkout has nothing to measure, so it records neither.
-  const { fuelOnBoardGal, oilQuarts } =
+  const { fuelOnBoardGal, oilQuarts, oilHot } =
     kind === "PREFLIGHT"
       ? deriveFuelOil(values)
-      : { fuelOnBoardGal: null, oilQuarts: null };
+      : { fuelOnBoardGal: null, oilQuarts: null, oilHot: null };
 
   // Any run posted for this card supersedes the caller's OPEN ones on it.
   //
@@ -206,6 +206,7 @@ export async function POST(req: Request) {
         values,
         fuelOnBoardGal,
         oilQuarts,
+        oilHot,
         notes: body.notes ? String(body.notes).trim() : null,
         completedAt: complete ? new Date() : null,
         clientRequestId: requestId,

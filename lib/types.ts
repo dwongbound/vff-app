@@ -194,6 +194,10 @@ export interface ApiFlightSummary {
   fuelPaidPersonally: boolean;
   landingFeeCents: number | null;
   oilAddedQts: number | null;
+  /** The dipstick level (not what was added), from Quick Log. */
+  oilQuarts: number | null;
+  /** Engine hot when it was read; null without a reading. See lib/oilLevel.ts. */
+  oilHot: boolean | null;
   tiedDown: boolean;
   cabinClean: boolean;
   /** The turn-off checkout — after landing / shutdown / parking — as { itemId: true }. */
@@ -299,6 +303,8 @@ export interface ApiCheckout {
   /** PREFLIGHT only — nothing is measured on the runway checkout. */
   fuelOnBoardGal: number | null;
   oilQuarts: number | null;
+  /** Engine hot when the dipstick was read; null = not recorded. */
+  oilHot: boolean | null;
   notes: string | null;
   completedAt: string | null;
   photos: ApiPhoto[];

@@ -53,6 +53,7 @@ import { normalizeLogEntry } from "@/lib/markdown";
 import { purposeFromBody, type Purpose } from "@/lib/constants";
 import { isUniqueViolation, requestIdFrom } from "@/lib/idempotency";
 import { landingAirportsFromBody } from "@/lib/landingAirports";
+import { oilLevelFromBody } from "@/lib/oilLevel";
 
 
 /**
@@ -367,6 +368,11 @@ export async function POST(req: Request) {
   if ("error" in airports) {
     return NextResponse.json({ error: airports.error }, { status: 400 });
   }
+  // The dipstick reading, if there was one: a level and the engine's temperature.
+  const oilLevel = oilLevelFromBody(body);
+  if ("error" in oilLevel) {
+    return NextResponse.json({ error: oilLevel.error }, { status: 400 });
+  }
   const landingAirports = airports.codes;
   const landings = landingAirports.length
     ? landingAirports.length
@@ -409,6 +415,7 @@ export async function POST(req: Request) {
     fuelPaidPersonally: body.fuelPaidPersonally !== false,
     landingFeeCents: landingFeeCentsFrom(body),
     oilAddedQts: num(body.oilAddedQts),
+    ...oilLevel,
     tiedDown: answeredTurnoff ? putAway.tiedDown : body.tiedDown !== false,
     cabinClean: answeredTurnoff ? putAway.cabinClean : body.cabinClean !== false,
     turnoffAnswers,
