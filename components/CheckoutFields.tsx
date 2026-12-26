@@ -20,6 +20,7 @@
 //     does NOT untick — undoing is a deliberate act, and silently dropping a
 //     tick someone earned is worse than a stale one they can see.
 import type { ReactNode } from "react";
+import Toggle from "@/components/common/Toggle";
 import { outOfRange, type CheckoutField, type Values } from "@/lib/checkouts";
 
 export default function CheckoutFields({
@@ -46,6 +47,24 @@ export default function CheckoutFields({
     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
       {fields.map((field) => {
         const raw = values[field.id];
+        if (field.kind === "choice" && field.options) {
+          const [first, second] = field.options;
+          return (
+            <div key={field.id} className="min-w-0">
+              <span className="block text-xs text-gray-500 dark:text-gray-400">{field.label}</span>
+              {/* As tall as the box beside it, so the two sit on one line. */}
+              <div className="mt-0.5 flex min-h-8 items-center">
+                <Toggle
+                  checked={raw === second.value}
+                  onChange={(on) => onChange(field.id, on ? second.value : first.value)}
+                  offLabel={first.label}
+                  onLabel={second.label}
+                  label={`${field.label} ${second.label.toLowerCase()}`}
+                />
+              </div>
+            </div>
+          );
+        }
         const warning = outOfRange(field, raw);
         const noteId = warning ? `${field.id}-note` : undefined;
 

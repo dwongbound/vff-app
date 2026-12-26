@@ -70,6 +70,7 @@ import {
 } from "@/lib/quickLogDraft";
 import { fetchJsonArray } from "@/lib/api";
 import { useLastFiledFlight } from "@/components/useLastFiledFlight";
+import OilLevelFields from "@/components/OilLevelFields";
 import FuelFields from "@/components/FuelFields";
 import { useLandingFees } from "@/components/useLandingFees";
 import { landingFeesInputFor } from "@/lib/landingFees";
@@ -118,6 +119,10 @@ export default function QuickLogPage() {
     setFuel((current) => editFuel(current, field, value));
   // Required, so it opens at 0 rather than blank (Dylan, 2026-12-09).
   const [oilAdded, setOilAdded] = useState("0");
+  // What the dipstick read, and whether the engine was hot (lib/oilLevel.ts).
+  // Optional, and cold unless the member says otherwise (Dylan, 2026-12-26).
+  const [oilLevel, setOilLevel] = useState("");
+  const [oilHot, setOilHot] = useState(false);
   // Whose card the fuel went on. Defaults to the member's own, which is the
   // case that needs paying back — the safer default is the one that can't
   // quietly swallow money somebody is owed. Same default, and the same
@@ -210,9 +215,10 @@ export default function QuickLogPage() {
     setTachEnd("");
     setHobbsEnd("");
     setAirports("");
-    setOilAdded("0");
     setFuel(EMPTY_FUEL);
     setOilAdded("0");
+    setOilLevel("");
+    setOilHot(false);
     setPaidPersonally(true);
     setPurpose("");
     setShowFuel(false);
@@ -236,6 +242,8 @@ export default function QuickLogPage() {
         restoreFuel({ gallons: draft.fuelAdded, price: draft.fuelPrice, total: draft.fuelCost })
       );
       setOilAdded(draft.oilAdded || "0");
+      setOilLevel(draft.oilLevel ?? "");
+      setOilHot(draft.oilHot ?? false);
       setPaidPersonally(draft.paidPersonally);
       setPurpose(isPurpose(draft.purpose) ? draft.purpose : "");
       setEdited(draft.edited);
@@ -266,6 +274,8 @@ export default function QuickLogPage() {
       fuelPrice: fuel.price,
       fuelCost: fuel.total,
       oilAdded,
+      oilLevel,
+      oilHot,
       paidPersonally,
       purpose,
       edited,
@@ -292,6 +302,8 @@ export default function QuickLogPage() {
     airports,
     fuel,
     oilAdded,
+    oilLevel,
+    oilHot,
     paidPersonally,
     purpose,
     edited,
@@ -407,6 +419,8 @@ export default function QuickLogPage() {
     if (oilAdded.trim() === "" || !Number.isFinite(oil) || oil < 0) {
       return "Enter the oil added in quarts (0 if none).";
     }
+    // Optional, but a wrong one is still wrong.
+    if (Number(oilLevel) < 0) return "The oil level can't be below 0.";
     return null;
   }
 
@@ -470,6 +484,8 @@ export default function QuickLogPage() {
       // Not set = let the server take the open session's type, if it has one.
       ...(purpose ? { purpose } : {}),
       oilAddedQts: Number(oilAdded),
+      oilQuarts: oilLevel === "" ? null : Number(oilLevel),
+      oilHot,
       // No turn-off answers, and that's the honest thing: those ticks mean "I
       // confirmed this at the airplane", and there is no way to answer them
       // from a form that never asked. The API's own fallback applies.
@@ -514,6 +530,8 @@ export default function QuickLogPage() {
     setAirports("");
     setFuel(EMPTY_FUEL);
     setOilAdded("0");
+    setOilLevel("");
+    setOilHot(false);
     setPaidPersonally(true);
     setPurpose("");
     setShowFuel(false);
@@ -700,6 +718,12 @@ export default function QuickLogPage() {
             value={oilAdded}
             onChange={(e) => setOilAdded(e.target.value)}
             hint="Quarts. 0 if none; 0.25 or 0.5 for part of one"
+          />
+          <OilLevelFields
+            level={oilLevel}
+            hot={oilHot}
+            onLevel={setOilLevel}
+            onHot={setOilHot}
           />
         </div>
 

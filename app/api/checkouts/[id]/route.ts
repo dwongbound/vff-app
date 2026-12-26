@@ -133,10 +133,10 @@ export async function PATCH(
 
   // Same rule as POST: the columns Plane Status reads are derived from the
   // recorded values, never taken off the body.
-  const { fuelOnBoardGal, oilQuarts } =
+  const { fuelOnBoardGal, oilQuarts, oilHot } =
     kind === "PREFLIGHT"
       ? deriveFuelOil(values)
-      : { fuelOnBoardGal: null, oilQuarts: null };
+      : { fuelOnBoardGal: null, oilQuarts: null, oilHot: null };
 
   const updated = await prisma.checkout.update({
     where: { id },
@@ -145,6 +145,7 @@ export async function PATCH(
       values,
       fuelOnBoardGal,
       oilQuarts,
+      oilHot,
       notes: body.notes ? String(body.notes).trim() : null,
       completedAt: complete ? new Date() : null,
       clientRequestId: requestId,

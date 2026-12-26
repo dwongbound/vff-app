@@ -38,6 +38,8 @@ const EMPTY: QuickLogForm = {
   fuelPrice: "",
   fuelCost: "",
   oilAdded: "",
+  oilLevel: "",
+  oilHot: false,
   paidPersonally: true,
   edited: { tachStart: false, hobbsStart: false },
 };

@@ -136,6 +136,14 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   closed. `logEntry` is the pilot's own write-up, MARKDOWN, one per entry,
   editable by its AUTHOR ALONE for as long as the entry exists — see
   `lib/markdown.ts` and the author-vs-admin gotcha.
+- **Oil LEVEL vs oil ADDED** — `oilAddedQts` is what was poured in;
+  `oilQuarts` + `oilHot` (on **Checkout** and **Flight**, Dylan 2026-12-26) is
+  what the dipstick read and whether the engine was hot. Optional, COLD by
+  default, null `oilHot` = no reading or one from before the question. The
+  preflight card's oil item (a `choice` field, which never ticks its item) and
+  Quick Log record it, the log's edit form corrects it, and Plane Status and the
+  preflight hint show whichever reading is newer (`latestOilReading` in
+  `lib/oilLevel.ts`, ✅tested).
 - **Servicing** — fuel or oil put IN, with no flight attached. The post-flight
   form still records what went in after a flight (on `Flight`); this is the
   before-you-fly / nobody-flew-today case, which previously had nowhere to go,

@@ -45,6 +45,8 @@ function flight(over: Partial<ApiFlightSummary> = {}): ApiFlightSummary {
     fuelPaidPersonally: true,
     landingFeeCents: null,
     oilAddedQts: null,
+    oilQuarts: null,
+    oilHot: null,
     tiedDown: false,
     cabinClean: false,
     turnoffAnswers: {},

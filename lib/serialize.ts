@@ -399,6 +399,8 @@ interface FlightRow {
   fuelPaidPersonally: boolean;
   landingFeeCents: number | null;
   oilAddedQts: number | null;
+  oilQuarts: number | null;
+  oilHot: boolean | null;
   tiedDown: boolean;
   cabinClean: boolean;
   turnoffCheckoutVersion: number | null;
@@ -448,6 +450,8 @@ function serializeFlightFields(
     fuelPaidPersonally: f.fuelPaidPersonally,
     landingFeeCents: f.landingFeeCents,
     oilAddedQts: f.oilAddedQts,
+    oilQuarts: f.oilQuarts,
+    oilHot: f.oilHot,
     tiedDown: f.tiedDown,
     cabinClean: f.cabinClean,
     turnoffAnswers: parseAnswers("TURNOFF", f.turnoffAnswers),
@@ -542,6 +546,7 @@ interface CheckoutRow {
   values: unknown;
   fuelOnBoardGal: number | null;
   oilQuarts: number | null;
+  oilHot: boolean | null;
   notes: string | null;
   completedAt: Date | null;
   photos?: PhotoRow[];
@@ -570,6 +575,7 @@ export function serializeCheckout(c: CheckoutRow): ApiCheckout {
     values: parseValues(kind, c.values),
     fuelOnBoardGal: c.fuelOnBoardGal,
     oilQuarts: c.oilQuarts,
+    oilHot: c.oilHot,
     notes: c.notes,
     completedAt: c.completedAt?.toISOString() ?? null,
     photos: (c.photos ?? []).map(serializePhoto),

@@ -476,14 +476,24 @@ describe("deriveFuelOil", () => {
         "consumables.dip.right": 17,
         "consumables.oil.qts": 6,
       })
-    ).toEqual({ fuelOnBoardGal: 34.5, oilQuarts: 6 });
+    ).toEqual({ fuelOnBoardGal: 34.5, oilQuarts: 6, oilHot: false });
   });
 
   it("is null for anything not recorded", () => {
     expect(deriveFuelOil({})).toEqual({
       fuelOnBoardGal: null,
       oilQuarts: null,
+      oilHot: null,
     });
+  });
+
+  // Cold unless the pilot said hot, and only ever about a reading.
+  it("carries the engine's temperature with the oil reading", () => {
+    const hot = { "consumables.oil.engine": "hot" };
+    expect(deriveFuelOil({ ...hot, "consumables.oil.qts": 6 }).oilHot).toBe(true);
+    expect(deriveFuelOil(hot).oilHot).toBeNull();
+    expect(parseValues("PREFLIGHT", hot)).toEqual(hot);
+    expect(parseValues("PREFLIGHT", { "consumables.oil.engine": "warm" })).toEqual({});
   });
 
   // Half an answer is still a reading. Dropping it would take the Status tab's

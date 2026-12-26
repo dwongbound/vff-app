@@ -40,6 +40,7 @@ import {
   type Values,
 } from "@/lib/checkouts";
 import { formatDay } from "@/lib/dates";
+import { engineWord, latestOilReading } from "@/lib/oilLevel";
 import { isAwaitingReview, isGrounding, isInMaintenance } from "@/lib/squawks";
 import { soloEligibility } from "@/lib/operatingRules";
 import { useMe } from "@/components/MeProvider";
@@ -75,6 +76,8 @@ export default function PreflightPage() {
   // is an answer this page ACTS on (it ticks the row for you), so it must never
   // be the empty array the page happens to start life holding.
   const [openSquawks, setOpenSquawks] = useState<ApiSquawk[] | null>(null);
+  // The airplane's last few flights, for a dipstick reading from Quick Log.
+  const [lastFlights, setLastFlights] = useState<ApiFlightSummary[]>([]);
   // My own flights, for the experience/currency half of the operating rules.
   const [myFlights, setMyFlights] = useState<ApiFlightSummary[]>([]);
   const { me } = useMe();
@@ -101,18 +104,20 @@ export default function PreflightPage() {
 
   const refresh = useCallback(async () => {
     if (!aircraftId) return;
-    // All three are always shown together, so they go out together rather
+    // They're always shown together, so they go out together rather
     // than one after the other.
-    const [runs, squawks, flights] = await Promise.all([
+    const [runs, squawks, flights, latest] = await Promise.all([
       fetchJsonArray<ApiCheckout>(
         `/api/checkouts?aircraftId=${aircraftId}&kind=PREFLIGHT&limit=5`
       ),
       fetchJsonArray<ApiSquawk>(`/api/squawks?aircraftId=${aircraftId}&status=open`),
       fetchJsonArray<ApiFlightSummary>(`/api/flights?aircraftId=${aircraftId}&mine=1&limit=300`),
+      fetchJsonArray<ApiFlightSummary>(`/api/flights?aircraftId=${aircraftId}&limit=5`),
     ]);
     setRecent(runs);
     setOpenSquawks(squawks);
     setMyFlights(flights);
+    setLastFlights(latest);
   }, [aircraftId]);
 
   useEffect(() => {
@@ -534,13 +539,14 @@ export default function PreflightPage() {
   //
   // Deliberately a hint and not a prefill: the number in the box has to be one
   // somebody read off the stick today.
-  const lastOilRun = recent?.find((r) => r.oilQuarts != null) ?? null;
+  const lastOil = latestOilReading(recent ?? [], lastFlights);
+  const lastOilEngine = engineWord(lastOil?.hot);
 
-  const fieldHints = lastOilRun
+  const fieldHints = lastOil
     ? {
-        "consumables.oil.qts": `Last recorded ${lastOilRun.oilQuarts} qts on ${formatDay(
-          lastOilRun.createdAt
-        )} by ${lastOilRun.user.name}`,
+        "consumables.oil.qts": `Last recorded ${lastOil.quarts} qts${
+          lastOilEngine ? ` (${lastOilEngine})` : ""
+        } on ${formatDay(lastOil.at)} by ${lastOil.who}`,
       }
     : undefined;
 
@@ -621,7 +627,7 @@ export default function PreflightPage() {
             {fuelOil.fuelOnBoardGal != null && fuelOil.oilQuarts != null && " · "}
             {fuelOil.oilQuarts != null && (
               <span className="font-medium text-gray-700 dark:text-gray-200">
-                {fuelOil.oilQuarts} qts oil
+                {fuelOil.oilQuarts} qts oil ({engineWord(fuelOil.oilHot)} engine)
               </span>
             )}
             .
