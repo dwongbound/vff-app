@@ -3,7 +3,6 @@ import {
   clearCheckoutDrafts,
   gotoTab,
   openMeters,
-  openPostflightSection,
   settledTachStart,
   signIn,
   waitForCheckoutSaved,

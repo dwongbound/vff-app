@@ -21,7 +21,7 @@ import LoadingDots from "@/components/common/LoadingDots";
 import Modal from "@/components/common/Modal";
 import Select from "@/components/common/Select";
 import Textarea from "@/components/common/Textarea";
-import { fetchJsonArray, sendJson } from "@/lib/api";
+import { sendJson } from "@/lib/api";
 import FuelFields from "@/components/FuelFields";
 import { EMPTY_FUEL, editFuel, fuelPayload } from "@/lib/fuel";
 import { toDateInputValue } from "@/lib/dates";
@@ -31,7 +31,8 @@ import { requiredLandingAirportsError } from "@/lib/landingAirports";
 import LandedAtInput, { landedAtCodes, landedAtRoute } from "@/components/LandedAtInput";
 import { useLandingFees } from "@/components/useLandingFees";
 import { newRequestId } from "@/lib/outbox";
-import type { ApiAircraft, ApiFlight, ApiMember } from "@/lib/types";
+import { useInstructors } from "@/components/useInstructors";
+import type { ApiAircraft, ApiFlight } from "@/lib/types";
 import { FlightTypeSelect } from "@/components/FlightType";
 import type { Purpose } from "@/lib/constants";
 
@@ -77,17 +78,7 @@ export default function FlightEntryModal({
   // The club's CFIs, for that picker. Fetched when the modal first opens
   // rather than on mount: most hand-entered flights aren't lessons, and the
   // log otherwise never asks for the roster.
-  const [instructors, setInstructors] = useState<ApiMember[] | null>(null);
-  useEffect(() => {
-    if (!open || instructors !== null) return;
-    let live = true;
-    fetchJsonArray<ApiMember>("/api/members").then((rows) => {
-      if (live) setInstructors(rows.filter((m) => m.positions.includes("INSTRUCTOR")));
-    });
-    return () => {
-      live = false;
-    };
-  }, [open, instructors]);
+  const instructors = useInstructors(open);
   const [departure, setDeparture] = useState("");
   const [arrival, setArrival] = useState("");
   // Gallons, price and total — any two give the third (lib/fuel.ts).

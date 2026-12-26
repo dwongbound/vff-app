@@ -12,7 +12,7 @@ import LoadingDots from "./common/LoadingDots";
 import Modal from "./common/Modal";
 import Select from "./common/Select";
 import Textarea from "./common/Textarea";
-import { fetchJsonArray, sendJson } from "@/lib/api";
+import { sendJson } from "@/lib/api";
 import {
   CLUB_NAME,
   DEFAULT_RESERVATION_HOURS,
@@ -35,7 +35,8 @@ import {
 import { bookingTitle } from "@/lib/calendarEvents";
 import { buildIcs, icsFilename } from "@/lib/ics";
 import { allDayLabel, bookedBy, validateReservation } from "@/lib/reservations";
-import type { ApiMember, ApiReservation } from "@/lib/types";
+import { useInstructors } from "@/components/useInstructors";
+import type { ApiReservation } from "@/lib/types";
 
 /**
  * Hand the browser a .ics for one booking.
@@ -124,17 +125,7 @@ export default function ReservationModal({
   // The club's CFIs, for the picker. Fetched once the modal is first opened
   // rather than on mount: most bookings aren't lessons, and the roster is a
   // request the calendar otherwise never makes.
-  const [instructors, setInstructors] = useState<ApiMember[] | null>(null);
-  useEffect(() => {
-    if (!open || instructors !== null) return;
-    let live = true;
-    fetchJsonArray<ApiMember>("/api/members").then((rows) => {
-      if (live) setInstructors(rows.filter((m) => m.positions.includes("INSTRUCTOR")));
-    });
-    return () => {
-      live = false;
-    };
-  }, [open, instructors]);
+  const instructors = useInstructors(open);
 
   // Reset the form every time the modal opens, so a previous booking's values
   // never bleed into the next one.

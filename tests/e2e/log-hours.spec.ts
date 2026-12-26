@@ -66,3 +66,42 @@ test("each log row shows tach and Hobbs hours, and the tile totals both", async 
     await page.request.delete(`/api/flights/${id}`);
   }
 });
+
+// A log longer than one batch: every entry counts in the totals from the
+// start, and the ones further down are drawn as you scroll to them. The answer
+// is padded out in the browser, so no flights are written for it.
+test("a long log totals every flight and draws the rest as you scroll", async ({
+  page,
+}) => {
+  const COUNT = 130;
+  await page.route(/\/api\/flights\?.*limit=5000/, async (route) => {
+    const response = await route.fetch();
+    const [sample] = (await response.json()) as Record<string, unknown>[];
+    const rows = Array.from({ length: COUNT }, (_, i) => ({
+      ...sample,
+      id: `long-log-${i}`,
+      mine: true,
+      flownOn: new Date(2026, 0, 200 - i, 12).toISOString(),
+      tachStart: 1000 - i,
+      tachEnd: 1001 - i,
+      filedAt: new Date(2026, 0, 200 - i, 13).toISOString(),
+      departure: "KTOA",
+      arrival: `N${i}`,
+    }));
+    await route.fulfill({ response, json: rows });
+  });
+  await page.goto("/log");
+  const main = page.getByRole("main");
+  const tile = main.getByText("Total flights", { exact: true }).locator("../..");
+  await expect(tile).toContainText(String(COUNT));
+
+  const rows = main.getByRole("listitem");
+  const oldest = rows.filter({ hasText: `KTOA → N${COUNT - 1}` });
+  await expect(rows.first()).toContainText("KTOA → N0");
+  await expect(oldest).toHaveCount(0);
+  await expect(async () => {
+    await rows.last().scrollIntoViewIfNeeded();
+    await expect(oldest).toBeVisible({ timeout: 500 });
+  }).toPass();
+  await expect(rows).toHaveCount(COUNT);
+});

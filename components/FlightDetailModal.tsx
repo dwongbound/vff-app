@@ -32,7 +32,7 @@ import {
   NoImageSupport,
   usePhotoSupport,
 } from "./PhotoSupportProvider";
-import { fetchJsonArray, sendJson } from "@/lib/api";
+import { sendJson } from "@/lib/api";
 import { countChecked, totalItems } from "@/lib/checkouts";
 import {
   SIGNATURE_LABELS,
@@ -45,7 +45,8 @@ import { formatCents, formatHours, hobbsHours, tachHours, validateMeters } from 
 import { canEditLogEntry, isOpenSession } from "@/lib/flightSession";
 import { hasContent } from "@/lib/markdown";
 import RichTextEditor, { RichTextView } from "./common/RichText";
-import type { ApiFlight, ApiMember } from "@/lib/types";
+import { useInstructors } from "@/components/useInstructors";
+import type { ApiFlight } from "@/lib/types";
 import { FlightTypeChip, FlightTypeSelect } from "@/components/FlightType";
 import FuelFields from "@/components/FuelFields";
 import FuelSummary from "@/components/FuelSummary";
@@ -150,7 +151,9 @@ export default function FlightDetailModal({
   const [form, setForm] = useState<EditForm | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [instructors, setInstructors] = useState<ApiMember[] | null>(null);
+  // Naming a CFI here is what puts the entry in their Teaching list to sign,
+  // which is the point of offering it at all.
+  const instructors = useInstructors(editing);
 
   /**
    * May this viewer write the WRITE-UP, as opposed to correcting the entry?
@@ -172,20 +175,6 @@ export default function FlightDetailModal({
     setForm(null);
     setSaveError(null);
   }, [flightId]);
-
-  // The roster, only once somebody starts editing — the same rule the entry
-  // modal follows. Naming a CFI here is what puts the entry in their Teaching
-  // list to sign, which is the point of offering it at all.
-  useEffect(() => {
-    if (!editing || instructors !== null) return;
-    let live = true;
-    fetchJsonArray<ApiMember>("/api/members").then((rows) => {
-      if (live) setInstructors(rows.filter((m) => m.positions.includes("INSTRUCTOR")));
-    });
-    return () => {
-      live = false;
-    };
-  }, [editing, instructors]);
 
   async function toggleSignature(id: string, signed: boolean) {
     setSignError(null);

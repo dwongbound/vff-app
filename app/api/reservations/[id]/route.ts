@@ -14,7 +14,6 @@
 // the club's own convention, so the calendar keeps the record, and the row is
 // kept as CANCELED (which every read already filters out).
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth";
 import { getActingUser } from "@/lib/accessKeyAuth";
 import { prisma } from "@/lib/prisma";
 import { serializeReservation } from "@/lib/serialize";
