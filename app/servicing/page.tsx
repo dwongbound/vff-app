@@ -22,7 +22,8 @@ import Textarea from "@/components/common/Textarea";
 import { useAircraft } from "@/components/AircraftProvider";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { fetchJsonArray, sendJson } from "@/lib/api";
-import { OilField, PaidWith } from "@/components/FlightFields";
+import { PaidWith } from "@/components/FlightFields";
+import OilFields from "@/components/OilFields";
 import FuelFields from "@/components/FuelFields";
 import FuelSummary from "@/components/FuelSummary";
 import { formatDay, toDateInputValue } from "@/lib/dates";
@@ -127,8 +128,8 @@ export default function ServicingPage() {
         <FuelFields entry={fuel} onChange={setFuelField} />
         {/* The club's own sheet has this column, and it decides who is owed
             money — so it's a real control rather than an assumption. */}
-        <PaidWith personal={paidPersonally} onChange={setPaidPersonally} />
-        <OilField value={oilAddedQts} onChange={setOilAddedQts} />
+        <PaidWith total={fuel.total} personal={paidPersonally} onChange={setPaidPersonally} />
+        <OilFields added={oilAddedQts} onAdded={setOilAddedQts} />
         <Input
           label="Date"
           type="date"

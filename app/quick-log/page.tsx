@@ -46,13 +46,11 @@
 // Tach start, tach end and oil added are REQUIRED (Dylan, 2026-12-09): oil
 // opens at 0 and takes quarters (0.25, 0.5). A missing one is said in the
 // error line under the form rather than filed as a gap.
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Banner from "@/components/common/Banner";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
 import Input from "@/components/common/Input";
-import FoldRow from "@/components/common/FoldRow";
 import { notifyAircraftChanged, useAircraft } from "@/components/AircraftProvider";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { useMe } from "@/components/MeProvider";
@@ -68,13 +66,13 @@ import {
 } from "@/lib/quickLogDraft";
 import { fetchJsonArray } from "@/lib/api";
 import { useLastFiledFlight } from "@/components/useLastFiledFlight";
-import OilLevelFields from "@/components/OilLevelFields";
+import OilFields from "@/components/OilFields";
 import FuelFields from "@/components/FuelFields";
 import LandedAtInput from "@/components/LandedAtInput";
-import { MeterFields, OilField, PaidWith, type MeterStrings } from "@/components/FlightFields";
+import { MeterFields, PaidWith, type MeterStrings } from "@/components/FlightFields";
 import { useLandingFees } from "@/components/useLandingFees";
 import { landingFeesInputFor } from "@/lib/landingFees";
-import { EMPTY_FUEL, editFuel, fuelAndOilSummary, fuelPayload, restoreFuel, type FuelField } from "@/lib/fuel";
+import { EMPTY_FUEL, editFuel, fuelPayload, restoreFuel, type FuelField } from "@/lib/fuel";
 import { QUEUED_NOTICE } from "@/lib/offline";
 import { flightJob, hasPending } from "@/lib/outbox";
 import { formatDay, toDateInputValue } from "@/lib/dates";
@@ -130,7 +128,6 @@ export default function QuickLogPage() {
   // would undo the promise.
   // Counts the times the form was refilled (a draft restored, a flight filed),
   // so the fold starts over as open or shut to match what's now in it.
-  const [fuelFoldKey, setFuelFoldKey] = useState(0);
 
   const [session, setSession] = useState<ApiFlightSummary | null>(null);
   // The last flight anybody FILED on this airplane, for the prefill hints. A
@@ -221,7 +218,6 @@ export default function QuickLogPage() {
     setOilHot(false);
     setPaidPersonally(true);
     setPurpose("");
-    setFuelFoldKey((n) => n + 1);
     setTried(false);
     setEdited({ tachStart: false, hobbsStart: false });
   }
@@ -248,7 +244,6 @@ export default function QuickLogPage() {
       setPaidPersonally(draft.paidPersonally);
       setPurpose(isPurpose(draft.purpose) ? draft.purpose : "");
       setEdited(draft.edited);
-      setFuelFoldKey((n) => n + 1);
       setDraftSavedAt(draft.savedAt);
     } else if (restoredFor !== null) {
       // Switched airplane, and this one has no draft: start clean.
@@ -423,13 +418,6 @@ export default function QuickLogPage() {
     return fee > 0 ? `${hours} · ${total} with the landing fee` : `${hours} · ${total}`;
   }
 
-  /** The Fuel row while it's shut. */
-  function fuelSummary(): string {
-    const summary = fuelAndOilSummary(fuel, "");
-    if (!summary) return "None";
-    return `${summary} · ${paidPersonally ? "my card" : "club card"}`;
-  }
-
   /**
    * Why this can't be filed yet, or null. The meters and Landed at say what's
    * wrong at their own boxes, so the line by the button only points up at them.
@@ -552,7 +540,6 @@ export default function QuickLogPage() {
     setOilHot(false);
     setPaidPersonally(true);
     setPurpose("");
-    setFuelFoldKey((n) => n + 1);
     setTried(false);
 
     // Queued means the club has nothing new yet, so there's nothing to re-ask —
@@ -644,17 +631,24 @@ export default function QuickLogPage() {
         </div>
       </Card>
 
-      {/* What the airplane has in it, and what you put in. */}
+      {/* Oil added is required, opening at 0 (Dylan, 2026-12-09). */}
+      <Card>
+        <OilFields
+          reading={{ level: oilLevel, hot: oilHot, onLevel: setOilLevel, onHot: setOilHot }}
+          added={oilAdded}
+          onAdded={setOilAdded}
+        />
+      </Card>
+
+      {/* A panel of its own, and never required (Dylan, 2026-12-26). Fuel on a
+          member's own card is what the club pays back, so it's filed with the
+          flight. */}
       <Card className="space-y-4">
-        <OilLevelFields level={oilLevel} hot={oilHot} onLevel={setOilLevel} onHot={setOilHot} />
-        {/* Required, opening at 0 (Dylan, 2026-12-09). */}
-        <OilField value={oilAdded} onChange={setOilAdded} />
-        {/* Folded away: most flights put none in. Fuel on a member's own card
-            is what the club pays back, so it's filed with the flight. */}
-        <FoldRow key={fuelFoldKey} title="Fuel" summary={fuelSummary()} defaultOpen={fuelSummary() !== "None"}>
-          <FuelFields entry={fuel} onChange={setFuelField} />
-          <PaidWith personal={paidPersonally} onChange={setPaidPersonally} />
-        </FoldRow>
+        <h2 className="text-sm font-semibold">
+          Fuel <span className="font-normal text-gray-500 dark:text-gray-400">(optional)</span>
+        </h2>
+        <FuelFields entry={fuel} onChange={setFuelField} />
+        <PaidWith total={fuel.total} personal={paidPersonally} onChange={setPaidPersonally} />
       </Card>
 
       {/* Everything pressing File can answer with sits beside File: at the top
@@ -694,18 +688,7 @@ export default function QuickLogPage() {
                 Discard
               </button>
             </p>
-          ) : (
-            <p>
-              Fuel with no flight goes on{" "}
-              <Link
-                href="/servicing"
-                className="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
-              >
-                Add Fuel
-              </Link>
-              .
-            </p>
-          )}
+          ) : null}
         </div>
       </div>
     </div>

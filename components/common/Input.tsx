@@ -30,6 +30,11 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
    * deleted; aria-hidden so it stays out of the field's accessible name.
    */
   prefix?: string;
+  /**
+   * Something at the box's right-hand end: a unit, or a small control about
+   * the value. The caller makes room for it with a `pr-*` in `className`.
+   */
+  suffix?: ReactNode;
 }
 
 export default function Input({
@@ -38,6 +43,7 @@ export default function Input({
   error,
   required = false,
   prefix,
+  suffix,
   className = "",
   ...props
 }: InputProps) {
@@ -67,7 +73,7 @@ export default function Input({
           </span>
         ) : null}
       </div>
-      <span className={prefix ? "relative block" : "contents"}>
+      <span className={prefix || suffix ? "relative block" : "contents"}>
         {prefix ? (
           <span
             aria-hidden="true"
@@ -92,6 +98,9 @@ export default function Input({
             } ${prefixPadding(prefix)} ${className}`}
           {...props}
         />
+        {suffix ? (
+          <span className="absolute inset-y-0 right-1.5 flex items-center">{suffix}</span>
+        ) : null}
       </span>
       {error ? (
         <p className="mt-1 text-xs text-red-600 dark:text-red-400">{error}</p>

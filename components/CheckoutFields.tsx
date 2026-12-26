@@ -44,29 +44,15 @@ export default function CheckoutFields({
   onChange: (fieldId: string, value: number | string | null) => void;
 }) {
   // A choice describes the reading beside it (the oil, off a cold or hot
-  // engine), so the two share a row at any width; the note under the box wraps
-  // instead of pushing the choice down (Dylan, 2026-12-26).
-  const pairedWithChoice = fields.some((field) => field.kind === "choice");
+  // engine), so it's drawn small inside that box rather than as a field of its
+  // own (Dylan, 2026-12-26).
+  const choice = fields.find((field) => field.kind === "choice");
 
   return (
-    <div className={`mt-2 flex gap-x-4 gap-y-2 ${pairedWithChoice ? "" : "flex-wrap"}`}>
+    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
       {fields.map((field) => {
+        if (field === choice) return null;
         const raw = values[field.id];
-        if (field.kind === "choice" && field.options) {
-          // Nothing picked yet reads as the first option, which is what's stored.
-          const [first] = field.options;
-          return (
-            <div key={field.id} className="w-36 shrink-0">
-              <Choice
-                label={field.label}
-                variant="segmented"
-                options={field.options}
-                value={String(raw ?? first.value)}
-                onChange={(value) => onChange(field.id, value)}
-              />
-            </div>
-          );
-        }
         const warning = outOfRange(field, raw);
         const noteId = warning ? `${field.id}-note` : undefined;
 
@@ -82,37 +68,52 @@ export default function CheckoutFields({
                 )}
               </span>
             </label>
-            <input
-              id={field.id}
-              type={field.kind === "time" ? "time" : "number"}
-              inputMode={field.kind === "number" ? "decimal" : undefined}
-              step={field.step}
-              min={field.min}
-              max={field.max}
-              value={raw ?? ""}
-              aria-describedby={noteId}
-              aria-invalid={warning ? true : undefined}
-              onChange={(e) => {
-                const next = e.target.value;
-                if (next === "") {
-                  onChange(field.id, null);
-                  return;
-                }
-                onChange(
-                  field.id,
-                  field.kind === "number" ? Number(next) : next
-                );
-              }}
-              // Stop a tap on the input from also toggling the row underneath.
-              onClick={(e) => e.stopPropagation()}
-              // A clock reading ("10:30 AM") is wider than a meter reading, and at
-              // w-28 the browser clipped its last characters inside the box.
-              className={`h-11 ${field.kind === "time" ? "w-36" : "w-28"} rounded-lg border bg-white px-3 text-sm tabular dark:bg-gray-800 ${
-                warning
-                  ? "border-amber-500 dark:border-amber-500"
-                  : "border-gray-300 dark:border-gray-600"
-              }`}
-            />
+            <span className="relative block w-fit">
+              <input
+                id={field.id}
+                type={field.kind === "time" ? "time" : "number"}
+                inputMode={field.kind === "number" ? "decimal" : undefined}
+                step={field.step}
+                min={field.min}
+                max={field.max}
+                value={raw ?? ""}
+                aria-describedby={noteId}
+                aria-invalid={warning ? true : undefined}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  if (next === "") {
+                    onChange(field.id, null);
+                    return;
+                  }
+                  onChange(
+                    field.id,
+                    field.kind === "number" ? Number(next) : next
+                  );
+                }}
+                // Stop a tap on the input from also toggling the row underneath.
+                onClick={(e) => e.stopPropagation()}
+                // A clock reading ("10:30 AM") is wider than a meter reading, and at
+                // w-28 the browser clipped its last characters inside the box.
+                className={`h-11 ${widthOf(field, choice)} rounded-lg border bg-white px-3 text-sm tabular dark:bg-gray-800 ${
+                  warning
+                    ? "border-amber-500 dark:border-amber-500"
+                    : "border-gray-300 dark:border-gray-600"
+                }`}
+              />
+              {choice?.options && (
+                <span className="absolute inset-y-0 right-1.5 flex items-center">
+                  <Choice
+                    label={choice.label}
+                    variant="mini"
+                    options={choice.options}
+                    // Nothing picked yet reads as the first option, which is
+                    // what's stored.
+                    value={String(values[choice.id] ?? choice.options[0].value)}
+                    onChange={(value) => onChange(choice.id, value)}
+                  />
+                </span>
+              )}
+            </span>
             {/* Advisory, never blocking — see `outOfRange`. The warning is
                 about the reading in front of you, so it outranks the hint
                 about the last one. */}
@@ -133,4 +134,10 @@ export default function CheckoutFields({
       })}
     </div>
   );
+}
+
+/** The box's width: a clock needs more than a reading, and a choice more still. */
+function widthOf(field: CheckoutField, choice: CheckoutField | undefined): string {
+  if (choice) return "w-44 pr-24";
+  return field.kind === "time" ? "w-36" : "w-28";
 }

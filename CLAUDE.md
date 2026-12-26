@@ -1235,8 +1235,8 @@ sign-in), `ReservationCalendar` (desktop month grid), `ReservationList`
 (phone), `ReservationModal` (a booking is a Start plus "How long" chips; "Other"
 reveals the End box; flight type is chips too; a new one opens at
 `defaultBookingStart`), `FlightFields` (the groups of boxes every flight form
-shares: meters, night landings, landing fee, instructor, whose card, fuel and
-oil. ASK ONCE is the rule: Landed at gives the count and both ends, so only an
+shares: meters, night landings, landing fee, instructor, whose card, fuel; oil is
+`OilFields`. ASK ONCE is the rule: Landed at gives the count and both ends, so only an
 old entry with no airports on file gets Landings / From / To),
 `FlightDetailModal`, `FlightEntryModal` (add a flight to
 the log by hand — the flight that never got filed at the time, so it asks for
@@ -1366,11 +1366,12 @@ confirm button whose `tone` (`success`/`danger`/`primary`/`secondary`) is the
 stakes; refusals show inside it. `Button` has a `success` (green) variant for
 "settled/confirmed" actions. `Choice` is one answer out of a few NAMED ones, with
 real radio inputs underneath: `variant="segmented"` for two or three short ones
-("My card | Club card", "Cold | Hot"), chips for more (a booking's length and
+("My card | Club card"), `"mini"` for a tiny one inside another field's box (the oil
+reading's "Cold | Hot", in an `Input`'s `suffix`), chips for more (a booking's length and
 flight type). In e2e it's `getByRole("radio", { name }).check()`. `Stepper` is a
-small number with − and + (night landings, oil added), still typeable, rules in
+small number with − and + (night landings), still typeable, rules in
 `lib/stepper.ts` ✅tested. `FoldRow` is the part most people skip as one row that
-says what's in it ("Fuel and oil · None ›"). `SwitchRow` is the other shape
+says what's in it ("Fuel · None ›"). `SwitchRow` is the other shape
 (the post-flight page's, shared now that /profile's invites switch uses it):
 one switch, one label, an on/off assertion whose opposite doesn't want a word. Prefer extending these. `RichText` is two exports:
 `RichTextEditor` (a formatting toolbar over a plain textarea — deliberately not
@@ -1395,6 +1396,9 @@ hover: brushing past a control that changes a stored value shouldn't open it.
   and pressing it says what, at the box where there is one.
 - Ask for a thing once; derive the rest. Units and `$` go in the box, not a hint.
 - The same question looks the same on every form (`FlightFields`, `Choice`).
+- Say less: no label or note a member can do without. Oil is ONE row
+  (`OilFields`): the reading with its Cold / Hot, then oil added. Fuel is its own
+  optional panel (Quick Log) or fold (the long forms).
 - Members: a row is one button ("Open <name>") onto that person's window, which
   holds the contact links and, for an admin, roles, Make/Remove admin and Remove.
 - Modals blur the page behind them.

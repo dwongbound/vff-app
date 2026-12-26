@@ -117,7 +117,6 @@ test("the card toggle is visible up front and decides the reimbursement", async 
   page,
 }) => {
   const main = page.getByRole("main");
-  await main.getByRole("button", { name: /^Fuel/ }).click();
 
   const toggle = main.getByRole("radio", { name: "Club card" });
   await expect(toggle).toBeVisible();
