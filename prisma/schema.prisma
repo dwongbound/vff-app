@@ -579,6 +579,13 @@ model Flight {
   fuelCostCents Int?
   oilAddedQts   Float?
 
+  // The LEVEL on the dipstick, as opposed to what was poured in above, and
+  // whether the engine was hot when it was read (a warm engine reads low; see
+  // lib/oilLevel.ts). Optional, recorded from Quick Log. `oilHot` is null
+  // whenever `oilQuarts` is.
+  oilQuarts Float?
+  oilHot    Boolean?
+
   // Whose card the fuel went on — the same "Fuel Purchase Personal Card"
   // column Servicing already carries, and for the same reason: fuel bought on
   // the CLUB's card is the club buying its own fuel, while fuel bought on the
@@ -856,6 +863,9 @@ model Checkout {
   // Kept as real columns because Plane Status queries them directly.
   fuelOnBoardGal Float?
   oilQuarts      Float?
+  // Was the engine hot when the dipstick was read? Null = no reading, or one
+  // from before the card asked.
+  oilHot         Boolean?
 
   notes       String?
   completedAt DateTime? // null while a run is in progress

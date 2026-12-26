@@ -75,7 +75,14 @@ export interface CheckoutField {
   label: string;
   /** "gal", "qts", "psi", "RPM drop". */
   unit?: string;
-  kind: "number" | "time";
+  kind: "number" | "time" | "choice";
+  /**
+   * `choice` only: the two answers, the FIRST being the default. It qualifies
+   * the reading beside it ("Cold" / "Hot"), so picking one never ticks the
+   * item, and an untouched choice stores nothing: the default is applied where
+   * the reading is derived (`deriveFuelOil`).
+   */
+  options?: [{ value: string; label: string }, { value: string; label: string }];
   step?: number;
   min?: number;
   max?: number;
@@ -292,6 +299,18 @@ const PREFLIGHT_SECTIONS: CheckoutSection[] = [
             step: 0.5,
             min: 0,
             expected: { min: 4, note: "Below the card's 4-quart minimum." },
+          },
+          {
+            // A warm engine still has oil up in it, so it reads low. Cold is
+            // the default: most preflights are the day's first (Dylan,
+            // 2026-12-26).
+            id: "consumables.oil.engine",
+            label: "Engine",
+            kind: "choice",
+            options: [
+              { value: "cold", label: "Cold" },
+              { value: "hot", label: "Hot" },
+            ],
           },
         ],
         label: "Oil — minimum 4 quarts",
@@ -1382,6 +1401,8 @@ export function parseValues(kind: CheckoutKind, raw: unknown): Values {
     if (field.kind === "number") {
       const n = typeof value === "number" ? value : Number(value);
       if (Number.isFinite(n)) out[key] = n;
+    } else if (field.kind === "choice") {
+      if (field.options?.some((o) => o.value === value)) out[key] = value as string;
     } else if (typeof value === "string" && value.trim()) {
       out[key] = value.trim();
     }
@@ -1409,7 +1430,7 @@ export function outOfRange(
 }
 
 /**
- * The two readings the rest of the app already has columns for.
+ * The readings the rest of the app already has columns for.
  *
  * Same shape of rule as `derivePutAway`: the Plane Status tab queries
  * `fuelOnBoardGal` / `oilQuarts` directly, so those columns stay the canonical
@@ -1419,6 +1440,8 @@ export function outOfRange(
 export function deriveFuelOil(values: Values): {
   fuelOnBoardGal: number | null;
   oilQuarts: number | null;
+  /** Null without a reading; otherwise false (cold) unless the pilot said hot. */
+  oilHot: boolean | null;
 } {
   const num = (id: string) => {
     const v = values[id];
@@ -1436,9 +1459,11 @@ export function deriveFuelOil(values: Values): {
   const fuelOnBoardGal =
     left === null && right === null ? null : (left ?? 0) + (right ?? 0);
 
+  const oilQuarts = num("consumables.oil.qts");
   return {
     fuelOnBoardGal,
-    oilQuarts: num("consumables.oil.qts"),
+    oilQuarts,
+    oilHot: oilQuarts === null ? null : values["consumables.oil.engine"] === "hot",
   };
 }
 

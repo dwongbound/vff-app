@@ -29,6 +29,9 @@ export interface QuickLogForm {
   fuelPrice: string;
   fuelCost: string;
   oilAdded: string;
+  /** The dipstick level, and whether the engine was hot. Absent in older drafts. */
+  oilLevel?: string;
+  oilHot?: boolean;
   paidPersonally: boolean;
   /** The flight type, as the select holds it ("" = not set). */
   purpose?: string;
@@ -66,7 +69,7 @@ export function quickLogDraftKey({
 export function quickLogHasProgress(form: QuickLogForm): boolean {
   // Oil opens at "0" (it's required), so only a non-zero amount is progress.
   const oil = form.oilAdded.trim();
-  const typed = [form.tachEnd, form.hobbsEnd, form.airports, form.fuelAdded, form.fuelPrice, form.fuelCost];
+  const typed = [form.tachEnd, form.hobbsEnd, form.airports, form.fuelAdded, form.fuelPrice, form.fuelCost, form.oilLevel ?? ""];
   return typed.some((value) => value.trim() !== "") || (oil !== "" && Number(oil) !== 0);
 }
 
@@ -109,6 +112,8 @@ export function parseQuickLogDraft(
   if (typeof d.paidPersonally !== "boolean") return null;
   // Optional: drafts saved before the type picker existed simply have none.
   if (d.purpose !== undefined && typeof d.purpose !== "string") return null;
+  if (d.oilLevel !== undefined && typeof d.oilLevel !== "string") return null;
+  if (d.oilHot !== undefined && typeof d.oilHot !== "boolean") return null;
   const edited = d.edited as Record<string, unknown> | undefined;
   if (
     !edited ||

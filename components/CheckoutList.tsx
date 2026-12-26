@@ -26,6 +26,7 @@ import {
   countChecked,
   stampOpenedSection,
   countSectionChecked,
+  fieldById,
   totalItems,
   type Answers,
   type Checkout,
@@ -301,12 +302,14 @@ export default function CheckoutList({
     onChange(next);
   }
 
-  // Recording a reading ticks its item — see CheckoutFields for why.
+  // Recording a reading ticks its item — see CheckoutFields for why. A choice
+  // only qualifies the reading beside it, so it ticks nothing by itself.
   function setValue(itemId: string, fieldId: string, value: number | string | null) {
     const nextValues = { ...values };
     if (value === null || value === "") delete nextValues[fieldId];
     else nextValues[fieldId] = value;
     onValuesChange(nextValues);
+    if (fieldById(checkout.kind, fieldId)?.kind === "choice") return;
     if (value !== null && value !== "" && !answers[itemId]) {
       onChange({ ...answers, [itemId]: true });
     }

@@ -393,8 +393,27 @@ test("the oil box says what the dipstick read last time", async ({ page }) => {
   await gotoTab(page, "/preflight", "Preflight");
   await page.getByRole("button", { name: /Consumables.*\d+\/\d+$/ }).click();
   await expect(
-    page.getByRole("main").getByText(/^Last recorded [\d.]+ qts on .+ by .+$/)
+    page.getByRole("main").getByText(/^Last recorded [\d.]+ qts( \((hot|cold)\))? on .+ by .+$/)
   ).toBeVisible();
   await expect(page.getByRole("main").getByRole("spinbutton", { name: /^Oil/ })).toHaveValue("");
 });
 
+
+test("the oil item takes a hot or cold engine, cold by default", async ({ page }) => {
+  await gotoTab(page, "/preflight", "Preflight");
+  const main = page.getByRole("main");
+  await page.getByRole("button", { name: /Consumables.*\d+\/\d+$/ }).click();
+  const hot = main.getByRole("switch", { name: "Engine hot" });
+  await expect(hot).toHaveAttribute("aria-checked", "false");
+
+  // Picking one ticks nothing: it says how the reading was taken, not that
+  // there was one.
+  const item = main.getByRole("button", { name: /^Oil — minimum 4 quarts/ });
+  const before = await item.getAttribute("aria-pressed");
+  await hot.click();
+  await expect(hot).toHaveAttribute("aria-checked", "true");
+  expect(await item.getAttribute("aria-pressed")).toBe(before);
+
+  await main.getByRole("spinbutton", { name: /^Oil/ }).fill("6");
+  await expect(main.getByText("6 qts oil (hot engine)")).toBeVisible();
+});

@@ -48,6 +48,8 @@ import RichTextEditor, { RichTextView } from "./common/RichText";
 import { useInstructors } from "@/components/useInstructors";
 import type { ApiFlight } from "@/lib/types";
 import { FlightTypeChip, FlightTypeSelect } from "@/components/FlightType";
+import OilLevelFields from "@/components/OilLevelFields";
+import { formatOilLevel } from "@/lib/oilLevel";
 import FuelFields from "@/components/FuelFields";
 import FuelSummary from "@/components/FuelSummary";
 import { flightChargeState, type ApiFlightCharge } from "@/lib/flightCharges";
@@ -77,6 +79,9 @@ interface EditForm {
   fuel: FuelEntry;
   landingFeeDollars: string;
   oilAddedQts: string;
+  /** The dipstick level and engine temperature (lib/oilLevel.ts). */
+  oilLevel: string;
+  oilHot: boolean;
   withInstructor: boolean;
   instructorId: string;
   purpose: Purpose | "";
@@ -107,6 +112,8 @@ function formFor(flight: ApiFlight): EditForm {
     fuel: fuelEntryFor(flight),
     landingFeeDollars: money(flight.landingFeeCents),
     oilAddedQts: text(flight.oilAddedQts),
+    oilLevel: text(flight.oilQuarts),
+    oilHot: flight.oilHot ?? false,
     withInstructor: flight.withInstructor,
     instructorId: flight.instructor?.id ?? "",
     purpose: flight.purpose ?? "",
@@ -260,6 +267,8 @@ export default function FlightDetailModal({
       ...fuelPayload(form.fuel),
       landingFeeCents: dollars(form.landingFeeDollars),
       oilAddedQts: numeric(form.oilAddedQts),
+      oilQuarts: numeric(form.oilLevel),
+      oilHot: form.oilHot,
       withInstructor: form.withInstructor,
       // Only alongside the assertion it belongs to: unticking the box must not
       // leave a CFI's name on a flight they weren't on.
@@ -542,6 +551,12 @@ export default function FlightDetailModal({
                 onChange={(e) => set({ oilAddedQts: e.target.value })}
                 hint="Quarts"
               />
+              <OilLevelFields
+                level={form.oilLevel}
+                hot={form.oilHot}
+                onLevel={(oilLevel) => set({ oilLevel })}
+                onHot={(oilHot) => set({ oilHot })}
+              />
             </div>
 
             {/* The endorsement side. Naming a CFI on an entry that never had
@@ -691,6 +706,9 @@ export default function FlightDetailModal({
                   Oil added:{" "}
                   {flight.oilAddedQts != null ? `${flight.oilAddedQts} qt` : "none"}
                 </li>
+                {flight.oilQuarts != null && (
+                  <li>Oil reading: {formatOilLevel(flight.oilQuarts, flight.oilHot)}</li>
+                )}
                 {flight.landingFeeCents != null && (
                   <li>
                     Landing fee: {formatCents(flight.landingFeeCents)}

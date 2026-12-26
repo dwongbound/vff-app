@@ -1357,7 +1357,7 @@ async function main() {
       const fuelOil =
         run.kind === "PREFLIGHT"
           ? deriveFuelOil(run.values)
-          : { fuelOnBoardGal: null, oilQuarts: null };
+          : { fuelOnBoardGal: null, oilQuarts: null, oilHot: null };
       const created = await prisma.checkout.create({
         data: {
           aircraftId: aircraft.id,
@@ -1374,6 +1374,7 @@ async function main() {
           values: run.values,
           fuelOnBoardGal: fuelOil.fuelOnBoardGal,
           oilQuarts: fuelOil.oilQuarts,
+          oilHot: fuelOil.oilHot,
           notes: run.notes ?? null,
           // Both stamped: `createdAt` is what "last recorded 6 qts on Tue"
           // reads, and `completedAt` is what makes it a signed-off run rather

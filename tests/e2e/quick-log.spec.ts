@@ -255,3 +255,38 @@ test("File refuses an entry with no airport landed at", async ({ page }) => {
   await expect(main.getByText("Add at least one airport you landed at.")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
+
+// The dipstick level is optional; the engine is cold unless the member says
+// hot (Dylan, 2026-12-26).
+test("records the oil level with a hot or cold engine", async ({ page }) => {
+  const main = page.getByRole("main");
+  await expect(main.getByLabel("Oil reading (quarts)", { exact: true })).toHaveValue("");
+  const hot = main.getByRole("switch", { name: "Engine hot" });
+  await expect(hot).toHaveAttribute("aria-checked", "false");
+
+  const tachStart = main.getByLabel("Tach start", { exact: true });
+  await expect(tachStart).not.toHaveValue("");
+  await page.waitForLoadState("networkidle");
+  const start = Number(await tachStart.inputValue());
+  await main.getByLabel("Tach end", { exact: true }).fill((start + 0.5).toFixed(2));
+  await main.getByLabel("Landed at", { exact: true }).fill("KTOA");
+  await main.getByLabel("Oil reading (quarts)", { exact: true }).fill("5.5");
+  await hot.click();
+
+  const [posted] = await Promise.all([
+    page.waitForResponse(
+      (r) => r.url().endsWith("/api/flights") && r.request().method() === "POST"
+    ),
+    main.getByRole("button", { name: "File", exact: true }).click(),
+  ]);
+  const flight = (await posted.json()) as { oilQuarts: number | null; oilHot: boolean | null };
+  expect(flight.oilQuarts).toBe(5.5);
+  expect(flight.oilHot).toBe(true);
+
+  // The form is ready for the next one, back on cold, and Plane Status has it.
+  await expect(hot).toHaveAttribute("aria-checked", "false");
+  await page.goto("/status");
+  await expect(main.getByText(/^Hot engine · .+'s flight, /)).toBeVisible();
+  // The part quart survives.
+  await expect(main.getByText(/^5\.5\s*qts$/)).toBeVisible();
+});
