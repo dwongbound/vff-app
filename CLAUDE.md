@@ -1138,6 +1138,9 @@ owns the only splash in the app.
   `onStaleDataChange`), which is how the outbox strip knows to say "showing
   what this device last saw".
 - `theme.ts` (light/dark/system) · `navDirection.ts` (swipe slide direction).
+- `splitFlap.ts` — the loading screen's split-flap board as rules: `boardLines`
+  (any text wrapped and centred to `BOARD_WIDTH` cells), `changedCells`,
+  `scrambleSteps`. ✅tested
 
 ## Components
 
@@ -1813,6 +1816,14 @@ hover: brushing past a control that changes a stored value shouldn't open it.
   on model `User`" — a 500 that looks like an auth bug, because `/api/me`
   failing is what signs you out. `db push` + `generate` is not enough; restart
   the app container.
+- **The splash is "Big sky" (Dylan, 2026-12-25)**: `LoadingScreen` fills its
+  box with a sky — N8318B drawn as a 1958 172 (fastback, straight tail, wheel
+  fairings), clouds at three depths (one in FRONT of the airplane), hills
+  sliding below — over a split-flap board cycling CLEAR PROP, the club name and
+  the tail number. Inline SVG + CSS only, so it costs nothing to open. It is a
+  size container: the clouds' keyframe is `100cqw`, one screen width whatever
+  the box. The board's first line is plain text (server and first paint agree);
+  the flips are a client effect.
 - `LoadingProvider` owns the ONLY splash. On the FIRST boot (and on /login) it
   takes the whole window at z-50, above the navbar — there is nothing behind it
   worth seeing, and chrome framing an empty hole reads as a half-drawn app.
