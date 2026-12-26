@@ -420,7 +420,7 @@ export default function QuickLogPage() {
       return "Enter the oil added in quarts (0 if none).";
     }
     // Optional, but a wrong one is still wrong.
-    if (Number(oilLevel) < 0) return "The oil level can't be below 0.";
+    if (Number(oilLevel) < 0) return "The oil reading can't be below 0.";
     return null;
   }
 

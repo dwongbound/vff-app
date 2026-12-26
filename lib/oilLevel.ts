@@ -44,7 +44,7 @@ export function oilLevelFromBody(body: {
   if (raw == null || raw === "") return { oilQuarts: null, oilHot: null };
   const quarts = Number(raw);
   if (!Number.isFinite(quarts) || quarts < 0) {
-    return { error: "The oil level has to be a number of quarts, 0 or more." };
+    return { error: "The oil reading has to be a number of quarts, 0 or more." };
   }
   return { oilQuarts: quarts, oilHot: body.oilHot === true };
 }

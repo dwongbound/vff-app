@@ -22,7 +22,7 @@ export default function OilLevelFields({
   return (
     <div className="space-y-2">
       <Input
-        label="Oil level"
+        label="Oil reading (quarts)"
         type="number"
         step="0.25"
         min="0"
@@ -34,7 +34,7 @@ export default function OilLevelFields({
               Below the {OIL_MINIMUM_QTS}-quart minimum
             </span>
           ) : (
-            "Optional. Quarts on the dipstick"
+            "Optional. Off the dipstick, like 5.5"
           )
         }
       />
