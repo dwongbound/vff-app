@@ -16,6 +16,7 @@ import { serializeServicing } from "@/lib/serialize";
 const INCLUDE = {
   aircraft: { select: { id: true, tailNumber: true } },
   user: { select: { id: true, name: true, email: true } },
+  photos: { orderBy: { createdAt: "asc" as const } },
 } as const;
 
 /** Number, or null for "" / null / undefined / unparseable. */

@@ -28,11 +28,14 @@ export default function PhotoUploader({
   onChange,
   label = "Photos",
   hint,
+  compact = false,
 }: {
   files: File[];
   onChange: (files: File[]) => void;
   label?: string;
   hint?: string;
+  /** One button that names itself, instead of a heading over a photo tile. */
+  compact?: boolean;
 }) {
   const { enabled } = usePhotoSupport();
   const [error, setError] = useState<string | null>(null);
@@ -89,11 +92,13 @@ export default function PhotoUploader({
 
   return (
     <div>
-      <span className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
-        {label}
-      </span>
+      {!compact && (
+        <span className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+          {label}
+        </span>
+      )}
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {previews.map((src, i) => (
           <div key={src} className="relative h-20 w-20 overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
             {/* eslint-disable-next-line @next/next/no-img-element -- a blob:
@@ -110,8 +115,14 @@ export default function PhotoUploader({
           </div>
         ))}
 
-        <label className="flex h-20 w-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-gray-300 text-gray-500 transition hover:border-indigo-400 hover:text-indigo-600 dark:border-gray-600 dark:text-gray-400">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} className="h-6 w-6" aria-hidden="true">
+        <label
+          className={
+            compact
+              ? "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-gray-300 px-3 text-indigo-600 transition hover:bg-gray-50 dark:border-gray-600 dark:text-indigo-400 dark:hover:bg-gray-800"
+              : "flex h-20 w-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-gray-300 text-gray-500 transition hover:border-indigo-400 hover:text-indigo-600 dark:border-gray-600 dark:text-gray-400"
+          }
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} className={compact ? "h-5 w-5" : "h-6 w-6"} aria-hidden="true">
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -119,7 +130,9 @@ export default function PhotoUploader({
             />
             <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0z" />
           </svg>
-          <span className="text-[10px] font-medium">Photo</span>
+          <span className={compact ? "text-sm font-medium" : "text-[10px] font-medium"}>
+            {compact ? label : "Photo"}
+          </span>
           <input
             type="file"
             accept="image/*"

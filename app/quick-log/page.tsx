@@ -69,7 +69,7 @@ import { useLastFiledFlight } from "@/components/useLastFiledFlight";
 import OilFields from "@/components/OilFields";
 import FuelFields from "@/components/FuelFields";
 import LandedAtInput from "@/components/LandedAtInput";
-import { MeterFields, PaidWith, type MeterStrings } from "@/components/FlightFields";
+import { FuelReceipt, MeterFields, PaidWith, type MeterStrings } from "@/components/FlightFields";
 import { useLandingFees } from "@/components/useLandingFees";
 import { landingFeesInputFor } from "@/lib/landingFees";
 import { EMPTY_FUEL, editFuel, fuelPayload, restoreFuel, type FuelField } from "@/lib/fuel";
@@ -122,6 +122,9 @@ export default function QuickLogPage() {
   // quietly swallow money somebody is owed. Same default, and the same
   // reasoning, as Servicing's `paidPersonally`.
   const [paidPersonally, setPaidPersonally] = useState(true);
+  const [receipts, setReceipts] = useState<File[]>([]);
+  // The restored draft had a receipt on it, which a reload can't bring back.
+  const [receiptLost, setReceiptLost] = useState(false);
   const [purpose, setPurpose] = useState<Purpose | "">("");
   // The fuel half is folded away until it's wanted: most flights put nothing
   // in, and three empty boxes on a page whose whole promise is "four numbers"
@@ -217,6 +220,8 @@ export default function QuickLogPage() {
     setOilLevel("");
     setOilHot(false);
     setPaidPersonally(true);
+    setReceipts([]);
+    setReceiptLost(false);
     setPurpose("");
     setTried(false);
     setEdited({ tachStart: false, hobbsStart: false });
@@ -242,6 +247,8 @@ export default function QuickLogPage() {
       setOilLevel(draft.oilLevel ?? "");
       setOilHot(draft.oilHot ?? false);
       setPaidPersonally(draft.paidPersonally);
+      setReceipts([]);
+      setReceiptLost(draft.hadReceipt ?? false);
       setPurpose(isPurpose(draft.purpose) ? draft.purpose : "");
       setEdited(draft.edited);
       setDraftSavedAt(draft.savedAt);
@@ -273,6 +280,7 @@ export default function QuickLogPage() {
       oilLevel,
       oilHot,
       paidPersonally,
+      hadReceipt: receipts.length > 0 || receiptLost,
       purpose,
       edited,
     };
@@ -301,6 +309,8 @@ export default function QuickLogPage() {
     oilLevel,
     oilHot,
     paidPersonally,
+    receipts,
+    receiptLost,
     purpose,
     edited,
   ]);
@@ -507,6 +517,7 @@ export default function QuickLogPage() {
         label: `Quick Log — ${selected.tailNumber}`,
         aircraftId: selected.id,
         body,
+        receipts,
       })
     );
 
@@ -539,6 +550,8 @@ export default function QuickLogPage() {
     setOilLevel("");
     setOilHot(false);
     setPaidPersonally(true);
+    setReceipts([]);
+    setReceiptLost(false);
     setPurpose("");
     setTried(false);
 
@@ -649,6 +662,14 @@ export default function QuickLogPage() {
         </h2>
         <FuelFields entry={fuel} onChange={setFuelField} />
         <PaidWith total={fuel.total} personal={paidPersonally} onChange={setPaidPersonally} />
+        <FuelReceipt
+          files={receipts}
+          onChange={(files) => {
+            setReceipts(files);
+            setReceiptLost(false);
+          }}
+          hint={receiptLost ? "Add the receipt again." : undefined}
+        />
       </Card>
 
       {/* Everything pressing File can answer with sits beside File: at the top

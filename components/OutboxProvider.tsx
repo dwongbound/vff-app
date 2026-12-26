@@ -120,6 +120,7 @@ async function execute(
     form.append("subject", step.subject);
     form.append("subjectId", String(subject.value));
     form.append("requestId", step.requestId);
+    if (step.receipt) form.append("receipt", "1");
     const outcome = await send("/api/photos", { method: "POST", body: form });
     // 503 from the photo route is "this deployment has no photo storage" —
     // nothing a retry will ever fix, so it's a refusal of THIS step rather

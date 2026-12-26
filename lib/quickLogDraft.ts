@@ -33,6 +33,8 @@ export interface QuickLogForm {
   oilLevel?: string;
   oilHot?: boolean;
   paidPersonally: boolean;
+  /** A receipt was attached. The photo itself can't be kept, only the fact. */
+  hadReceipt?: boolean;
   /** The flight type, as the select holds it ("" = not set). */
   purpose?: string;
   /**
@@ -70,6 +72,7 @@ export function quickLogHasProgress(form: QuickLogForm): boolean {
   // Oil opens at "0" (it's required), so only a non-zero amount is progress.
   const oil = form.oilAdded.trim();
   const typed = [form.tachEnd, form.hobbsEnd, form.airports, form.fuelAdded, form.fuelPrice, form.fuelCost, form.oilLevel ?? ""];
+  if (form.hadReceipt) return true;
   return typed.some((value) => value.trim() !== "") || (oil !== "" && Number(oil) !== 0);
 }
 
@@ -114,6 +117,7 @@ export function parseQuickLogDraft(
   if (d.purpose !== undefined && typeof d.purpose !== "string") return null;
   if (d.oilLevel !== undefined && typeof d.oilLevel !== "string") return null;
   if (d.oilHot !== undefined && typeof d.oilHot !== "boolean") return null;
+  if (d.hadReceipt !== undefined && typeof d.hadReceipt !== "boolean") return null;
   const edited = d.edited as Record<string, unknown> | undefined;
   if (
     !edited ||

@@ -225,7 +225,14 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   `kind` (`MEMBER | INSTRUCTOR`), `active`, `uses`/`lastUsedAt`. Reusable;
   retired by clearing `active`, and DELETE is refused once it has let anyone in
   so the record of how they joined survives.
-- **Photo** — storage `key` + metadata; `flightId` / `squawkId` / `preflightId`.
+- **Photo** — storage `key` + metadata; `flightId` / `squawkId` / `checkoutId` /
+  `chargeId` / `servicingId`. `receipt` marks a FUEL RECEIPT (Dylan,
+  2026-12-26): every form that takes fuel has an optional Receipt button
+  (`FuelReceipt` in FlightFields). It belongs to the flight or fill-up, never
+  the FUEL_CREDIT line, which is deleted and rewritten on every correction;
+  Finances reads it across as `ApiCharge.receipts` (`CHARGE_INCLUDE`). Sent
+  through the outbox: `flightJob`'s `receipts`, or `receiptJob` for an entry
+  that already exists.
 - **GoogleConnection** (singleton, `id` "club") — the ONE Google account the
   club's calendars are written through: its email and a refresh token SEALED
   with `lib/secretBox.ts` under NEXTAUTH_SECRET. **AircraftCalendar** — which

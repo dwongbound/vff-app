@@ -402,6 +402,8 @@ export interface ApiServicing {
   createdAt: string;
   /** True when the signed-in member filed it. */
   mine: boolean;
+  /** Its fuel receipts. */
+  photos: ApiPhoto[];
 }
 
 /** One line on a member's statement. Negative cents = a credit to them. */
@@ -436,6 +438,11 @@ export interface ApiCharge {
    * and read back through /api/photos/[id]. Empty when there are none.
    */
   photos: ApiPhoto[];
+  /**
+   * A fuel credit's receipts, off the flight or fill-up that raised it. Read
+   * only here: they belong to that entry, not to this line.
+   */
+  receipts: ApiPhoto[];
 }
 
 /** A standing monthly rule — the club's dues, or a private arrangement. */

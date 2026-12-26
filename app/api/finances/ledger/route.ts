@@ -32,15 +32,10 @@ import {
 } from "@/lib/finance";
 import { clubBalanceCents, ensureRecurringChargesFor } from "@/lib/ledger";
 import { can } from "@/lib/positions";
+import { CHARGE_INCLUDE } from "@/lib/chargeInclude";
 import { prisma } from "@/lib/prisma";
 import { serializeCharge, serializeUser } from "@/lib/serialize";
 import type { ApiLedgerPage } from "@/lib/types";
-
-const CHARGE_INCLUDE = {
-  member: { select: { id: true, name: true, email: true } },
-  paidBy: { select: { id: true, name: true, email: true } },
-  photos: { orderBy: { createdAt: "asc" as const } },
-} as const;
 
 const DEFAULT_MONTHS = 3;
 // A reload after a change re-reads every month already on screen in one call,
