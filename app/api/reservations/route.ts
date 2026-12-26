@@ -1,6 +1,6 @@
 // Reservations: list a window of the schedule, and book the airplane.
 //
-// GET  /api/reservations?aircraftId=&from=&to=&mine=1
+// GET  /api/reservations?aircraftId=&from=&to=&mine=1&sync=0
 //      `from`/`to` are ISO instants bounding the calendar month (or the
 //      list's horizon on phones). Canceled bookings are excluded unless
 //      ?includeCanceled=1, so the calendar shows the schedule as flown.
@@ -56,8 +56,14 @@ export async function GET(req: Request) {
   // Google is the source of truth for a linked airplane. A failed sync is
   // recorded for Club settings and the schedule is served from the last copy —
   // a read is no reason to show an empty calendar.
-  if (aircraftId) await syncAircraftCalendar(aircraftId);
-  else await syncAllCalendars();
+  //
+  // `sync=0` skips it: the schedule pages ask for the mirror as it stands AND
+  // for the synced answer at the same time, and draw whichever comes first
+  // (lib/schedule.ts), so nobody waits on Google to see a calendar.
+  if (url.searchParams.get("sync") !== "0") {
+    if (aircraftId) await syncAircraftCalendar(aircraftId);
+    else await syncAllCalendars();
+  }
 
   const rows = await prisma.reservation.findMany({
     where: {

@@ -33,19 +33,24 @@ const nextConfig = {
   // into `.next/standalone` and never emits that manifest, so the build dies
   // in onBuildComplete with a bare ENOENT for a file nobody asked for. Vercel
   // sets VERCEL=1 in every build environment.
-  ...(process.env.VERCEL ? {} : { output: "standalone" }),
+  //
+  // Off for the e2e build too: that one is served by `next start`, which reads
+  // .next itself and has no use for a second, traced copy.
+  ...(process.env.VERCEL || process.env.E2E ? {} : { output: "standalone" }),
   // Next's dev overlay renders a floating indicator (<nextjs-portal>) pinned to
   // a corner of the viewport, and it swallows pointer events over its own
   // footprint. On a phone-sized viewport that footprint lands squarely on the
   // floating bottom tab bar, so Playwright can't tap a tab: every click is
   // rejected with "<nextjs-portal> … intercepts pointer events".
   //
-  // The e2e suite runs against `next dev` (see the e2e:server script), so the
-  // overlay has to go for that run only — developers keep it.
+  // The e2e suite can run against `next dev` (see the e2e:server:dev script), so
+  // the overlay has to go for that run only — developers keep it.
   ...(process.env.E2E ? { devIndicators: false } : {}),
   env: {
     NEXT_PUBLIC_APP_VERSION: pkg.version,
     NEXT_PUBLIC_COMMIT_SHA: resolveCommitSha(),
+    // Baked in, so the e2e build knows not to register the service worker.
+    NEXT_PUBLIC_E2E: process.env.E2E ? "1" : "",
   },
   // "/" → the Plane Status tab (the first one), as a plain HTTP redirect rather than an RSC
   // redirect() (which can crash hydration when an authenticated user lands on

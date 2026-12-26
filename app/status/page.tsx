@@ -35,7 +35,8 @@ import { useAircraft } from "@/components/AircraftProvider";
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { useMe } from "@/components/MeProvider";
-import { fetchJsonArray } from "@/lib/api";
+import { fetchRemembered, recall, remember } from "@/lib/pageCache";
+import { readSchedule } from "@/lib/schedule";
 import {
   SQUAWK_STATUS_SHORT,
   SQUAWK_STATUS_TONES,
@@ -65,15 +66,26 @@ const OIL_MINIMUM_QTS = 4;
 /** Only used to scale the oil meter's track — twice the minimum reads sensibly. */
 const OIL_SCALE_QTS = 8;
 
+function statusKeys(aircraftId: string | null) {
+  return {
+    preflights: `status-preflights:${aircraftId}`,
+    flights: `flights:${aircraftId}`,
+    bookings: `status-bookings:${aircraftId}`,
+    squawks: `status-squawks:${aircraftId}`,
+  };
+}
+
 export default function StatusPage() {
   const { selected, loading: fleetLoading, refreshAircraft } = useAircraft();
   const { me } = useMe();
   const aircraftId = selected?.id ?? null;
+  // Where this page's last answers are kept, so coming back to it is instant.
+  const keys = statusKeys(aircraftId);
 
-  const [preflights, setPreflights] = useState<ApiCheckout[] | null>(null);
-  const [flights, setFlights] = useState<ApiFlightSummary[] | null>(null);
-  const [bookings, setBookings] = useState<ApiReservation[] | null>(null);
-  const [squawks, setSquawks] = useState<ApiSquawk[] | null>(null);
+  const [preflights, setPreflights] = useState<ApiCheckout[] | null>(() => recall(keys.preflights));
+  const [flights, setFlights] = useState<ApiFlightSummary[] | null>(() => recall(keys.flights));
+  const [bookings, setBookings] = useState<ApiReservation[] | null>(() => recall(keys.bookings));
+  const [squawks, setSquawks] = useState<ApiSquawk[] | null>(() => recall(keys.squawks));
 
   const loaded =
     preflights !== null && flights !== null && bookings !== null && squawks !== null;
@@ -83,23 +95,33 @@ export default function StatusPage() {
     if (!aircraftId) return;
     const now = new Date();
     const to = new Date(now.getTime() + 60 * 86_400_000).toISOString();
-    const [p, f, r, s] = await Promise.all([
-      fetchJsonArray<ApiCheckout>(
+    const keys = statusKeys(aircraftId);
+    // Each panel's rows go in as they land, so none waits on the slowest.
+    await Promise.all([
+      fetchRemembered<ApiCheckout>(
+        keys.preflights,
         `/api/checkouts?aircraftId=${aircraftId}&kind=PREFLIGHT&limit=5`
-      ),
+      ).then(setPreflights),
       // Enough history for the utilisation chart, not just the last flight —
       // the club flies a few hundred hours a year at most, so one page of
       // flights covers the window comfortably.
-      fetchJsonArray<ApiFlightSummary>(`/api/flights?aircraftId=${aircraftId}&limit=300`),
-      fetchJsonArray<ApiReservation>(
-        `/api/reservations?aircraftId=${aircraftId}&from=${now.toISOString()}&to=${to}`
-      ),
-      fetchJsonArray<ApiSquawk>(`/api/squawks?aircraftId=${aircraftId}&status=open`),
+      fetchRemembered<ApiFlightSummary>(
+        keys.flights,
+        `/api/flights?aircraftId=${aircraftId}&limit=300`
+      ).then(setFlights),
+      // Drawn from the club's own copy first — see lib/schedule.ts.
+      readSchedule(
+        `/api/reservations?aircraftId=${aircraftId}&from=${now.toISOString()}&to=${to}`,
+        (copy) => setBookings((current) => current ?? copy)
+      ).then((rows) => {
+        setBookings((current) => rows ?? current ?? []);
+        if (rows) remember(keys.bookings, rows);
+      }),
+      fetchRemembered<ApiSquawk>(
+        keys.squawks,
+        `/api/squawks?aircraftId=${aircraftId}&status=open`
+      ).then(setSquawks),
     ]);
-    setPreflights(p);
-    setFlights(f);
-    setBookings(r);
-    setSquawks(s);
   }, [aircraftId]);
 
   useEffect(() => {

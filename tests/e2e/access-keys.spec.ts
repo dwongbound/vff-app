@@ -2,7 +2,7 @@
 // reads the club through it (GET /api/agent, and /api/mcp as an MCP server),
 // and revoking it shuts that off at once.
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { gotoTab, signIn } from "./helpers";
+import { BASE_URL, gotoTab, signIn } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
   await signIn(page);
@@ -34,7 +34,7 @@ test("a key reads the club read-only, and stops the moment it's revoked", async 
   await expect(card.getByText(key.slice(0, 10))).toHaveCount(0);
 
   // A fresh context: no session cookie, only the key.
-  const outside = await playwright.request.newContext({ baseURL: "http://localhost:3100" });
+  const outside = await playwright.request.newContext({ baseURL: BASE_URL });
   expect((await outside.get("/api/agent")).status()).toBe(401);
 
   // The API's description is public — it's the shape, never the data — and
@@ -110,7 +110,7 @@ test("a key made to book and file can book, change, cancel and correct through M
   const reader = (await made.json()) as { key: string; canWrite: boolean };
   expect(reader.canWrite).toBe(false);
 
-  const outside = await playwright.request.newContext({ baseURL: "http://localhost:3100" });
+  const outside = await playwright.request.newContext({ baseURL: BASE_URL });
 
   const writerTools = (await (await mcp(outside, key, "tools/list")).json()).result.tools.map(
     (t: { name: string }) => t.name
@@ -247,7 +247,7 @@ test("an admin's club-data key reads every pilot's ratings and landings; an ordi
   });
   expect(plain.canReadClub).toBe(false);
 
-  const outside = await playwright.request.newContext({ baseURL: "http://localhost:3100" });
+  const outside = await playwright.request.newContext({ baseURL: BASE_URL });
   expect((await outside.get("/api/agent/club")).status()).toBe(401);
   expect(
     (await outside.get("/api/agent/club", { headers: { Authorization: `Bearer ${plain.key}` } })).status()
