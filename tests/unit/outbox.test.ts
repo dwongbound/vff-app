@@ -16,6 +16,7 @@ import {
   skipUnresolvable,
   squawkJob,
   attachmentsJob,
+  receiptJob,
   type OutboxJob,
 } from "@/lib/outbox";
 
@@ -144,6 +145,38 @@ describe("checkoutSignOffJob", () => {
     const main = job.steps[0];
     expect(main.type === "json" && main.method).toBe("POST");
     expect(main.type === "json" && main.body).toMatchObject({ kind: "RUNWAY", aircraftId: "ac1" });
+  });
+});
+
+describe("fuel receipts", () => {
+  it("go up marked as receipts, against the flight that was filed", () => {
+    const job = flightJob({
+      owner,
+      label: "x",
+      aircraftId: "ac1",
+      body: {},
+      photos: [photo("hobbs.jpg")],
+      receipts: [photo("pump.jpg")],
+    });
+    expect(job.steps.map((s) => s.id)).toEqual(["main", "receipt-photo-0", "photo-0"]);
+    expect(job.steps[1]).toMatchObject({
+      subject: "flight",
+      receipt: true,
+      subjectId: { $ref: "main", path: "id" },
+    });
+    expect(job.steps[2]).not.toHaveProperty("receipt");
+  });
+
+  it("hang off a fill-up that's already on the books", () => {
+    const job = receiptJob({
+      owner,
+      aircraft: { id: "ac1", tailNumber: "N8318B" },
+      subject: "servicing",
+      subjectId: "svc1",
+      files: [photo("pump.jpg")],
+    });
+    expect(job.steps).toHaveLength(1);
+    expect(job.steps[0]).toMatchObject({ subject: "servicing", subjectId: "svc1", receipt: true });
   });
 });
 

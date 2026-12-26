@@ -47,7 +47,9 @@ import {
 } from "@/lib/landingAirports";
 import LandedAtInput, { landedAtCodes, landedAtRoute } from "@/components/LandedAtInput";
 import { useLandingFees } from "@/components/useLandingFees";
-import { newRequestId } from "@/lib/outbox";
+import { useMe } from "@/components/MeProvider";
+import { useOutbox } from "@/components/OutboxProvider";
+import { newRequestId, receiptJob } from "@/lib/outbox";
 import { useInstructors } from "@/components/useInstructors";
 import type { ApiAircraft, ApiFlight } from "@/lib/types";
 import { FlightTypeSelect } from "@/components/FlightType";
@@ -99,6 +101,9 @@ export default function FlightEntryModal({
   const [fuel, setFuel] = useState(EMPTY_FUEL);
   // Whose card. The member's own is the case that needs paying back.
   const [fuelPaidPersonally, setFuelPaidPersonally] = useState(true);
+  const [receipts, setReceipts] = useState<File[]>([]);
+  const outbox = useOutbox();
+  const { me } = useMe();
   const [oilAddedQts, setOilAddedQts] = useState("");
   const [landingFeeDollars, setLandingFeeDollars] = useState("");
   // Same "mirrors the airport until you type in it" rule the post-flight form
@@ -191,12 +196,25 @@ export default function FlightEntryModal({
       landingFeeDollars: numeric(landingFeeDollars),
       notes: notes.trim() || null,
     });
-    setBusy(false);
 
     if (!result.ok || !result.data) {
+      setBusy(false);
       setError(result.error ?? "Could not add that flight.");
       return;
     }
+    if (me && receipts.length > 0) {
+      await outbox.submit(
+        receiptJob({
+          owner: { userId: me.id, userName: me.name },
+          aircraft,
+          subject: "flight",
+          subjectId: result.data.id,
+          files: receipts,
+        })
+      );
+      setReceipts([]);
+    }
+    setBusy(false);
     setRequestId(newRequestId());
     onSaved(result.data);
   }
@@ -281,6 +299,8 @@ export default function FlightEntryModal({
           onFuel={(field, value) => setFuel((current) => editFuel(current, field, value))}
           paidPersonally={fuelPaidPersonally}
           onPaidPersonally={setFuelPaidPersonally}
+          receipts={receipts}
+          onReceipts={setReceipts}
         />
 
         <Textarea

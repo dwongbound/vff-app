@@ -123,6 +123,9 @@ interface ChargeRow {
   createdAt: Date;
   /** The line's attachments (receipts, invoices) — absent = none loaded. */
   photos?: PhotoRow[];
+  /** What raised the line, with only its fuel receipts loaded. */
+  flight?: { photos: PhotoRow[] } | null;
+  servicing?: { photos: PhotoRow[] } | null;
 }
 
 export function serializeCharge(c: ChargeRow, viewerId: string): ApiCharge {
@@ -143,6 +146,11 @@ export function serializeCharge(c: ChargeRow, viewerId: string): ApiCharge {
     createdAt: c.createdAt.toISOString(),
     mine: c.memberId === viewerId,
     photos: (c.photos ?? []).map(serializePhoto),
+    // Only the credit: the same flight's hours and landing fee aren't fuel.
+    receipts:
+      c.kind === "FUEL_CREDIT"
+        ? ((c.flight ?? c.servicing)?.photos ?? []).map(serializePhoto)
+        : [],
   };
 }
 
@@ -514,6 +522,7 @@ interface ServicingRow {
   paidPersonally: boolean;
   notes: string | null;
   createdAt: Date;
+  photos: PhotoRow[];
 }
 
 export function serializeServicing(
@@ -532,6 +541,7 @@ export function serializeServicing(
     notes: s.notes,
     createdAt: s.createdAt.toISOString(),
     mine: s.userId === viewerId,
+    photos: s.photos.map(serializePhoto),
   };
 }
 

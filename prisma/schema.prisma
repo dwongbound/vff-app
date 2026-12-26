@@ -757,6 +757,8 @@ model Servicing {
 
   // The fuel credit this produced, rebuilt whenever it's corrected.
   charges Charge[]
+  // Its receipts.
+  photos  Photo[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -920,6 +922,14 @@ model Photo {
   // A receipt or other attachment on a finance line (Dylan, 2026-12-09).
   charge     Charge?   @relation(fields: [chargeId], references: [id], onDelete: Cascade)
   chargeId   String?
+  // The receipt for fuel added with no flight attached (Dylan, 2026-12-26).
+  servicing   Servicing? @relation(fields: [servicingId], references: [id], onDelete: Cascade)
+  servicingId String?
+
+  // A fuel receipt, as opposed to a picture of the airplane. It hangs off the
+  // flight or fill-up, never the FUEL_CREDIT line: that line is deleted and
+  // rewritten on every correction, and would take the photo with it.
+  receipt Boolean @default(false)
 
   createdAt DateTime @default(now())
 
@@ -927,6 +937,7 @@ model Photo {
   @@index([squawkId])
   @@index([checkoutId])
   @@index([chargeId])
+  @@index([servicingId])
   @@map("photos")
 }
 

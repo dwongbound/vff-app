@@ -26,16 +26,9 @@ import { getCapableUser } from "@/lib/auth";
 import { chargeEditData } from "@/lib/chargeEdit";
 import { isHandEntered } from "@/lib/finance";
 import { isUniqueViolation } from "@/lib/idempotency";
+import { CHARGE_INCLUDE } from "@/lib/chargeInclude";
 import { prisma } from "@/lib/prisma";
 import { serializeCharge } from "@/lib/serialize";
-
-const INCLUDE = {
-  member: { select: { id: true, name: true, email: true } },
-  // Who ticked the line off as settled — money marked paid by nobody
-  // in particular is how a statement loses an argument later.
-  paidBy: { select: { id: true, name: true, email: true } },
-  photos: { orderBy: { createdAt: "asc" as const } },
-} as const;
 
 export async function PATCH(
   req: Request,
@@ -95,7 +88,7 @@ export async function PATCH(
 
   let updated;
   try {
-    updated = await prisma.charge.update({ where: { id }, data, include: INCLUDE });
+    updated = await prisma.charge.update({ where: { id }, data, include: CHARGE_INCLUDE });
   } catch (error) {
     // Moving a derived line into a month that already holds its twin trips a
     // unique index (see the Charge model) — say so rather than 500.

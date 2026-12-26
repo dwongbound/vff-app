@@ -15,7 +15,7 @@ import {
   type ChargeKind,
   type Period,
 } from "@/lib/finance";
-import PhotoViewer from "@/components/PhotoViewer";
+import PhotoClips from "@/components/PhotoClips";
 import type { ApiCharge, ApiLedgerMonth } from "@/lib/types";
 
 /** Me, or the whole club. */
@@ -473,31 +473,9 @@ function MemberName({ charge }: { charge: ApiCharge }) {
  * a CLUB line the day the club paid it out (a record, from the pencil).
  */
 function LineState({ charge }: { charge: ApiCharge }) {
-  // Which attachment is open full screen, if any.
-  const [viewing, setViewing] = useState<number | null>(null);
-  // One paperclip per attachment, each opening it — the reader's way in; an
-  // officer adds and removes them from the pencil.
-  const clip =
-    charge.photos.length > 0 ? (
-      <span className="ml-2 inline-flex items-center gap-1 align-middle text-xs">
-        {charge.photos.map((p, i) => (
-          <button
-            type="button"
-            key={p.id}
-            onClick={(e) => {
-              e.stopPropagation();
-              setViewing(i);
-            }}
-            aria-label={`Attachment ${i + 1}`}
-            title={p.caption ?? `Attachment ${i + 1}`}
-            className="hover:opacity-70"
-          >
-            📎
-          </button>
-        ))}
-        <PhotoViewer photos={charge.photos} openAt={viewing} onClose={() => setViewing(null)} label="Attachment" />
-      </span>
-    ) : null;
+  // The reader's way in to its attachments; an officer adds and removes them
+  // from the pencil. A fuel credit shows its receipt the same way.
+  const clip = <PhotoClips photos={[...charge.photos, ...charge.receipts]} label="Attachment" />;
   if (charge.voided) {
     return (
       <>
