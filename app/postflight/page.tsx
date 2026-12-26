@@ -36,12 +36,12 @@ import { draftPredatesSession, type PostflightForm } from "@/lib/postflightDraft
 import { notifyAircraftChanged, useAircraft } from "@/components/AircraftProvider";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { fetchJsonArray } from "@/lib/api";
+import OilFields from "@/components/OilFields";
 import FuelFields from "@/components/FuelFields";
 import {
   InstructorField,
   LandingFeeField,
   NightLandings,
-  OilField,
   PaidWith,
 } from "@/components/FlightFields";
 import { EMPTY_FUEL, editFuel, fuelPayload, restoreFuel, type FuelField } from "@/lib/fuel";
@@ -878,8 +878,8 @@ export default function PostflightPage() {
         {/* Whose card. Fuel on the CLUB's card is the club buying its own fuel
             and raises no credit; fuel on the member's is a debt the club owes
             them. */}
-        <PaidWith personal={fuelPaidPersonally} onChange={setFuelPaidPersonally} />
-        <OilField value={oilAdded} onChange={setOilAdded} />
+        <PaidWith total={fuel.total} personal={fuelPaidPersonally} onChange={setFuelPaidPersonally} />
+        <OilFields added={oilAdded} onAdded={setOilAdded} />
 
         <Textarea
           label="Notes (optional)"

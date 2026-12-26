@@ -22,13 +22,14 @@ import Modal from "@/components/common/Modal";
 import Textarea from "@/components/common/Textarea";
 import { sendJson } from "@/lib/api";
 import {
-  FuelAndOilFold,
+  FuelFold,
   InstructorField,
   LandingFeeField,
   MeterFields,
   NightLandings,
   type MeterStrings,
 } from "@/components/FlightFields";
+import OilFields from "@/components/OilFields";
 import { EMPTY_FUEL, editFuel, fuelPayload } from "@/lib/fuel";
 import { toDateInputValue } from "@/lib/dates";
 import {
@@ -274,13 +275,12 @@ export default function FlightEntryModal({
           instructors={instructors}
         />
 
-        <FuelAndOilFold
+        <OilFields added={oilAddedQts} onAdded={setOilAddedQts} />
+        <FuelFold
           fuel={fuel}
           onFuel={(field, value) => setFuel((current) => editFuel(current, field, value))}
           paidPersonally={fuelPaidPersonally}
           onPaidPersonally={setFuelPaidPersonally}
-          oil={oilAddedQts}
-          onOil={setOilAddedQts}
         />
 
         <Textarea

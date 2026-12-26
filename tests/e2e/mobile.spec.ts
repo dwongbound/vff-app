@@ -211,7 +211,6 @@ test("the fuel card toggle works with a finger", async ({ page }) => {
   await page.goto("/quick-log");
   const main = page.getByRole("main");
 
-  await main.getByRole("button", { name: /^Fuel/ }).click();
   const toggle = main.getByRole("radio", { name: "Club card" });
   await expect(toggle).toBeVisible();
   await expect(toggle).not.toBeChecked();
@@ -959,26 +958,49 @@ test("the page under an open pill sheet or modal can't be scrolled or pulled", a
   await expect(scroller).toHaveCSS("overflow-y", "auto");
 });
 
-// Cold / Hot is about the reading, so it sits beside the box rather than under
-// it (Dylan, 2026-12-26), down to the narrowest iPhone.
-test("the engine's Cold / Hot is on the oil reading's own row", async ({ page }) => {
+// Cold / Hot is about the reading, so it's a tiny switch inside that box, with
+// "Oil added" to the right (Dylan, 2026-12-26), down to the narrowest iPhone.
+test("the oil reading carries its own Cold / Hot, with oil added beside it", async ({ page }) => {
   await clearCheckoutDrafts(page);
   await page.setViewportSize({ width: 375, height: 812 });
   const main = page.getByRole("main");
-  const expectSameRow = async (box: Locator) => {
-    await box.scrollIntoViewIfNeeded();
+  const expectHotInside = async (box: Locator) => {
     const reading = (await box.boundingBox())!;
-    const cold = (await main.getByRole("radio", { name: "Cold" }).boundingBox())!;
-    expect(cold.x).toBeGreaterThanOrEqual(reading.x + reading.width);
-    expect(Math.abs(cold.y + cold.height / 2 - (reading.y + reading.height / 2))).toBeLessThan(8);
+    const hot = (await main.getByText("Hot", { exact: true }).boundingBox())!;
+    expect(hot.x + hot.width).toBeLessThanOrEqual(reading.x + reading.width);
+    expect(hot.y).toBeGreaterThanOrEqual(reading.y);
+    expect(hot.y + hot.height).toBeLessThanOrEqual(reading.y + reading.height);
   };
 
   await page.goto("/quick-log");
-  await expectSameRow(main.getByLabel("Oil reading", { exact: true }));
+  // The note under Tach start lands late and pushes the oil row down a line.
+  await page.waitForLoadState("networkidle");
+  const reading = main.getByLabel("Oil reading", { exact: true });
+  const added = main.getByLabel("Oil added", { exact: true });
+  await reading.fill("5.25");
+  await added.fill("1.25");
+  await main.getByRole("radio", { name: "Hot" }).tap();
+  await expect(main.getByRole("radio", { name: "Hot" })).toBeChecked();
+  await expectHotInside(reading);
+  const left = (await reading.boundingBox())!;
+  const right = (await added.boundingBox())!;
+  expect(right.x).toBeGreaterThan(left.x + left.width);
+  expect(right.y).toBeCloseTo(left.y, 0);
+  // Neither number is cut off by what shares its box.
+  for (const box of [reading, added]) {
+    expect(
+      await box.evaluate((el: HTMLInputElement) => {
+        const style = getComputedStyle(el);
+        const pen = document.createElement("canvas").getContext("2d")!;
+        pen.font = `${style.fontSize} ${style.fontFamily}`;
+        const room = el.offsetWidth - 2 - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        return room - pen.measureText(el.value).width;
+      })
+    ).toBeGreaterThan(0);
+  }
 
   await page.goto("/preflight");
   await main.getByRole("button", { name: /Consumables.*\d+\/\d+$/ }).click();
-  // The note under the box is what used to push the switch down.
-  await expect(main.getByText(/^Last recorded [\d.]+ qts/)).toBeVisible();
-  await expectSameRow(main.getByRole("spinbutton", { name: /^Oil/ }));
+  await page.waitForLoadState("networkidle");
+  await expectHotInside(main.getByRole("spinbutton", { name: /^Oil/ }));
 });
