@@ -22,12 +22,16 @@ import Textarea from "@/components/common/Textarea";
 import { useAircraft } from "@/components/AircraftProvider";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { fetchJsonArray, sendJson } from "@/lib/api";
-import { PaidWith } from "@/components/FlightFields";
+import { useMe } from "@/components/MeProvider";
+import { useOutbox, useOutboxSent } from "@/components/OutboxProvider";
+import PhotoClips from "@/components/PhotoClips";
+import { FuelReceipt, PaidWith } from "@/components/FlightFields";
 import OilFields from "@/components/OilFields";
 import FuelFields from "@/components/FuelFields";
 import FuelSummary from "@/components/FuelSummary";
 import { formatDay, toDateInputValue } from "@/lib/dates";
 import { EMPTY_FUEL, editFuel, fuelPayload, hasFuel, type FuelField } from "@/lib/fuel";
+import { receiptJob } from "@/lib/outbox";
 import type { ApiServicing } from "@/lib/types";
 
 export default function ServicingPage() {
@@ -42,10 +46,13 @@ export default function ServicingPage() {
     setFuel((current) => editFuel(current, field, value));
   const [oilAddedQts, setOilAddedQts] = useState("");
   const [paidPersonally, setPaidPersonally] = useState(true);
+  const [receipts, setReceipts] = useState<File[]>([]);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const outbox = useOutbox();
+  const { me } = useMe();
 
   usePageLoading(fleetLoading || (selected !== null && recent === null));
 
@@ -61,12 +68,14 @@ export default function ServicingPage() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+  // A receipt that waited for signal has landed: show it on its row.
+  useOutboxSent(refresh);
 
   const numeric = (v: string) => (v.trim() === "" ? null : Number(v));
   const nothingRecorded = !hasFuel(fuel) && numeric(oilAddedQts) == null;
 
   async function file() {
-    if (!selected) return;
+    if (!selected || !me) return;
     if (nothingRecorded) {
       setError("Enter some fuel or some oil first.");
       return;
@@ -87,12 +96,26 @@ export default function ServicingPage() {
       paidPersonally,
       notes: notes.trim() || null,
     });
-    setBusy(false);
 
     if (!result.ok || !result.data) {
+      setBusy(false);
       setError(result.error ?? "Could not record that.");
       return;
     }
+    // Through the outbox, so a receipt outlives a bad signal. The fuel is
+    // already on the books by now, whatever becomes of its picture.
+    if (receipts.length > 0) {
+      await outbox.submit(
+        receiptJob({
+          owner: { userId: me.id, userName: me.name },
+          aircraft: selected,
+          subject: "servicing",
+          subjectId: result.data.id,
+          files: receipts,
+        })
+      );
+    }
+    setBusy(false);
 
     setSaved(
       paidPersonally && fuel.total.trim() !== ""
@@ -100,6 +123,7 @@ export default function ServicingPage() {
         : "Added."
     );
     setFuel(EMPTY_FUEL);
+    setReceipts([]);
     setOilAddedQts("");
     setNotes("");
     await refresh();
@@ -129,6 +153,7 @@ export default function ServicingPage() {
         {/* The club's own sheet has this column, and it decides who is owed
             money — so it's a real control rather than an assumption. */}
         <PaidWith total={fuel.total} personal={paidPersonally} onChange={setPaidPersonally} />
+        <FuelReceipt files={receipts} onChange={setReceipts} />
         <OilFields added={oilAddedQts} onAdded={setOilAddedQts} />
         <Input
           label="Date"
@@ -185,6 +210,7 @@ export default function ServicingPage() {
                     {s.paidPersonally ? "own card" : "club card"}
                   </Badge>
                 )}
+                <PhotoClips photos={s.photos} label="Receipt" />
               </li>
             ))}
           </ul>

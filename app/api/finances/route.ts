@@ -11,17 +11,10 @@ import { getSessionUser } from "@/lib/auth";
 import { currentPeriod, isPeriod, totals, type Period } from "@/lib/finance";
 import { ensureRecurringCharges } from "@/lib/ledger";
 import { can } from "@/lib/positions";
+import { CHARGE_INCLUDE } from "@/lib/chargeInclude";
 import { prisma } from "@/lib/prisma";
 import { serializeCharge, serializeUser } from "@/lib/serialize";
 import type { ApiFinances, ApiStatement } from "@/lib/types";
-
-const CHARGE_INCLUDE = {
-  member: { select: { id: true, name: true, email: true } },
-  // Who ticked the line off as settled — money marked paid by nobody
-  // in particular is how a statement loses an argument later.
-  paidBy: { select: { id: true, name: true, email: true } },
-  photos: { orderBy: { createdAt: "asc" as const } },
-} as const;
 
 export async function GET(req: Request) {
   const user = await getSessionUser();

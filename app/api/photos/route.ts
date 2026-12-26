@@ -1,9 +1,10 @@
 // Photo upload. Multipart POST with:
 //   file     — the image itself
 //   subject  — "flight" | "squawk" | "checkout" | "charge" (a finance line's
-//              attachment: a receipt, a bill)
+//              attachment: a receipt, a bill) | "servicing" (Add Fuel)
 //   subjectId— the row it documents (must already exist and be yours)
 //   caption  — optional
+//   receipt  — "1" marks the fuel receipt for a flight or a fill-up
 //   requestId— optional idempotency key (lib/idempotency.ts): a retried upload
 //              that already landed returns that photo instead of storing the
 //              bytes a second time
@@ -15,20 +16,21 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getStorage, photoKey, storageStatus } from "@/lib/storage";
+import { getStorage, photoKey, storageStatus, type PhotoFolder } from "@/lib/storage";
 import { serializePhoto } from "@/lib/serialize";
 import { MAX_PHOTO_BYTES } from "@/lib/constants";
 import { photoContentType } from "@/lib/photoTypes";
 import { isUniqueViolation, requestIdFrom } from "@/lib/idempotency";
 import { canAttachToCharge } from "@/lib/chargeAttachments";
 
-type Subject = "flight" | "squawk" | "checkout" | "charge";
+type Subject = "flight" | "squawk" | "checkout" | "charge" | "servicing";
 
-const FOLDERS: Record<Subject, "flights" | "squawks" | "checkouts" | "charges"> = {
+const FOLDERS: Record<Subject, PhotoFolder> = {
   flight: "flights",
   squawk: "squawks",
   checkout: "checkouts",
   charge: "charges",
+  servicing: "servicing",
 };
 
 export async function POST(req: Request) {
@@ -58,7 +60,14 @@ export async function POST(req: Request) {
   }
   const subject = String(form.get("subject") ?? "") as Subject;
   const subjectId = String(form.get("subjectId") ?? "");
-  const caption = form.get("caption") ? String(form.get("caption")).trim() : null;
+  // Only fuel has receipts here; a finance line's are ordinary attachments.
+  const receipt =
+    form.get("receipt") === "1" && (subject === "flight" || subject === "servicing");
+  const caption = form.get("caption")
+    ? String(form.get("caption")).trim()
+    : receipt
+      ? "Fuel receipt"
+      : null;
   const requestId = requestIdFrom(form.get("requestId"));
 
   // Checked before anything touches storage, so a retry costs a lookup rather
@@ -136,6 +145,8 @@ export async function POST(req: Request) {
         squawkId: subject === "squawk" ? subjectId : null,
         checkoutId: subject === "checkout" ? subjectId : null,
         chargeId: subject === "charge" ? subjectId : null,
+        servicingId: subject === "servicing" ? subjectId : null,
+        receipt,
         clientRequestId: requestId,
       },
     });
@@ -181,6 +192,13 @@ async function ownerOf(subject: Exclude<Subject, "charge">, id: string): Promise
       select: { reportedById: true },
     });
     return row?.reportedById ?? null;
+  }
+  if (subject === "servicing") {
+    const row = await prisma.servicing.findUnique({
+      where: { id },
+      select: { userId: true },
+    });
+    return row?.userId ?? null;
   }
   const row = await prisma.checkout.findUnique({
     where: { id },

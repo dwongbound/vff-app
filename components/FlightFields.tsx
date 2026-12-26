@@ -15,6 +15,7 @@ import Select from "@/components/common/Select";
 import Stepper from "@/components/common/Stepper";
 import SwitchRow from "@/components/common/SwitchRow";
 import FuelFields from "@/components/FuelFields";
+import PhotoUploader from "@/components/PhotoUploader";
 import type { useInstructors } from "@/components/useInstructors";
 import type { FuelEntry, FuelField } from "@/lib/fuel";
 import { fuelEntrySummary } from "@/lib/fuel";
@@ -241,23 +242,41 @@ export function PaidWith({
   );
 }
 
+/** A picture of the fuel receipt, on every form that takes fuel. Never required. */
+export function FuelReceipt({
+  files,
+  onChange,
+  hint,
+}: {
+  files: File[];
+  onChange: (files: File[]) => void;
+  hint?: string;
+}) {
+  return <PhotoUploader compact label="Receipt" files={files} onChange={onChange} hint={hint} />;
+}
+
 /** Fuel, folded away in the long forms until there's some to record. */
 export function FuelFold({
   fuel,
   onFuel,
   paidPersonally,
   onPaidPersonally,
+  receipts,
+  onReceipts,
 }: {
   fuel: FuelEntry;
   onFuel: (field: FuelField, value: string) => void;
   paidPersonally: boolean;
   onPaidPersonally: (value: boolean) => void;
+  receipts: File[];
+  onReceipts: (files: File[]) => void;
 }) {
   const summary = fuelEntrySummary(fuel);
   return (
     <FoldRow title="Fuel" summary={summary ?? "None"} defaultOpen={summary !== null}>
       <FuelFields entry={fuel} onChange={onFuel} />
       <PaidWith total={fuel.total} personal={paidPersonally} onChange={onPaidPersonally} />
+      <FuelReceipt files={receipts} onChange={onReceipts} />
     </FoldRow>
   );
 }
