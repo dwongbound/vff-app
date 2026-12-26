@@ -296,7 +296,7 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   money changing hands is its own Charge of kind `PAYMENT` (negative = the
   member paid the club, positive = the club paid them out), filed by an
   officer through `POST /api/finances/charges { payment: true, memberId,
-  amountDollars, paidOut? }` (AddMoneyModal's "Payment" mode). The club
+  amountDollars, paidOut? }` (AddMoneyModal's "A payment changed hands"). The club
   balance is club lines minus member payments (`clubBalanceCents`). Month
   headers read what that month's member charges come to ("$X owed") plus any
   payments. `/api/finances/charges/paid` and PATCH `{ paid }` are gone;
@@ -350,10 +350,13 @@ DOM. Money is added through ONE "+" ("Add transaction") — the floating
 `components/common/AddFab.tsx`, bottom-RIGHT on every device (Dylan,
 2026-12-07; Reservations' "New reservation" and the log's "Add flight" are the
 same button, as is Squawks' "Add a squawk" (Dylan, 2026-12-11), and none of these pages has a header add button any more) →
-`components/finances/AddMoneyModal.tsx`: a member gets Reimburse (their own
-claim) / Charge members (charge or split with anyone, lands at once —
-`finance:charge`, Dylan 2026-11-22); an officer gets Reimburse / Charge members / Club funds /
-Recurring & rate. Mine's headline is RED when you owe, GREEN when owed.
+`components/finances/AddMoneyModal.tsx`, which opens on a LIST, "What happened?"
+(Dylan, 2026-12-26), and each row leads to a short form with Back: a member gets
+"I paid for club stuff" (their own claim) / "Charge members" (charge or split with
+anyone, lands at once — `finance:charge`, Dylan 2026-11-22); an officer gets
+"Someone paid for club stuff" / "Charge members" / "A payment changed hands" /
+"Club money in or out" / "Monthly charges and rate" (its own window,
+`RecurringModal`). Mine's headline is RED when you owe, GREEN when owed.
 The page file holds state and layout only; what it draws is in
 `components/finances/`: `BalanceSummary`, `ChargeLines` (table/list/month
 headers), `ChargeModals` (edit, delete, set balance), `RecurringModal`) ·
@@ -385,9 +388,9 @@ today's preflight (Dylan, 2026-12-21; `pickStartReading` in lib/flightSession.ts
 names WHOSE reading each is and when, and validates through the same
 `validateMeters`. Landings are entered as a list of AIRPORTS rather than a
 count (`lib/landingAirports.ts`). Tach start, tach end and "Oil added" are
-REQUIRED (Dylan, 2026-12-09): oil sits in the main card, opens at 0 and takes
-quarters (0.25, 0.5); an empty one is named in the error line and nothing is
-filed (the API still takes an incomplete entry with `acknowledgeIncomplete`,
+REQUIRED (Dylan, 2026-12-09): oil added opens at 0 and takes
+quarters (0.25, 0.5); File is never greyed out, the box that needs something
+turns red, and nothing is filed (the API still takes an incomplete entry with `acknowledgeIncomplete`,
 but Quick Log no longer sends it). The Fuel section stays optional. It AUTOSAVES on the device
 (`lib/quickLogDraft.ts`, per member AND per airplane, swept with the other
 drafts) — only what the member brought counts as a draft, never the prefilled
@@ -803,7 +806,7 @@ owns the only splash in the app.
   (`withoutDeparture`, read by `landingsOf`; "KTOA -> KTOA" there is one).
   REQUIRED on the three filing forms (Quick Log, post-flight, Add flight —
   Dylan, 2026-12-07): `requiredLandingAirportsError` refuses an empty line,
-  the hint reads `LANDED_AT_HINT`, and the field carries a red "*" (`required`
+  a "+ KTOA" button adds one more landing at home (`addLanding`), the hint reads `LANDED_AT_HINT`, and the field carries a red "*" (`required`
   on `Input`/`DateTimeField`, aria-hidden so labels still match exactly). The
   edit modal leaves it optional for old entries; the API doesn't enforce it.
 - `landingReport.ts` — the club's landings by airport, month by month, for
@@ -962,8 +965,9 @@ owns the only splash in the app.
   gallons × price per gallon = total. Every fuel form draws them through
   `components/FuelFields.tsx` (Quick Log, post-flight, Add Fuel, both flight
   modals); all three are optional, so a member who lost the receipt can give
-  just a total, or nothing. The two most recently TYPED boxes are the inputs
-  (`editFuel`) and the third is "Worked out for you"; typing into the worked-
+  just a total, or nothing. Labelled "Gallons", "Per gallon", "Fuel total", always
+  one row. The two most recently TYPED boxes are the inputs (`editFuel`) and the
+  third is "worked out for you"; typing into the worked-
   out one drops the PRICE first, because it's the one figure nothing stores.
   Only gallons and the TOTAL reach the server (`fuelPayload` →
   `fuelAddedGal` + `fuelCostDollars`); there is no price column — it's always
@@ -1228,7 +1232,13 @@ taps on release: Vibration API on Android, a hidden switch checkbox on iOS 18+,
 nothing elsewhere), `LoadingProvider` (one shared splash), `AuthGate`,
 `MeProvider`, `AircraftProvider` (fleet + grounded state, refetches on
 sign-in), `ReservationCalendar` (desktop month grid), `ReservationList`
-(phone), `ReservationModal`, `FlightDetailModal`, `FlightEntryModal` (add a flight to
+(phone), `ReservationModal` (a booking is a Start plus "How long" chips; "Other"
+reveals the End box; flight type is chips too; a new one opens at
+`defaultBookingStart`), `FlightFields` (the groups of boxes every flight form
+shares: meters, night landings, landing fee, instructor, whose card, fuel and
+oil. ASK ONCE is the rule: Landed at gives the count and both ends, so only an
+old entry with no airports on file gets Landings / From / To),
+`FlightDetailModal`, `FlightEntryModal` (add a flight to
 the log by hand — the flight that never got filed at the time, so it asks for
 no turn-off checkout: those ticks mean "I confirmed this at the airplane" and
 there is no honest way to answer them a fortnight later), `MaintenancePanel` (Plane Status' maintenance sheet: the next-due strip, a
@@ -1346,7 +1356,7 @@ it at every state, the minimums and the reasoning are behind the disclosure / `R
 `GumpsCard`).
 Primitives in `components/common/`: `Badge Banner Button Card ChipSelect
 ConfirmModal DateTimeField Dropdown InfoTip Input Modal MoneyInput RichText
-Select SwitchRow Textarea Toggle LoadingDots LoadingScreen`. `Badge` takes an optional
+Select Stepper SwitchRow Textarea LoadingDots LoadingScreen Choice FoldRow`. `Badge` takes an optional
 `className` for LAYOUT only (the type chip's truncation). `MoneyInput` is a dollar
 box: a fixed "$", digits and one decimal point only, and the cents filled in
 on blur ("590" → "590.00") — its value is the box's string, parsed with
@@ -1354,10 +1364,13 @@ on blur ("590" → "590.00") — its value is the box's string, parsed with
 you sure" — a title, a body saying WHAT will happen to WHICH thing, and a
 confirm button whose `tone` (`success`/`danger`/`primary`/`secondary`) is the
 stakes; refusals show inside it. `Button` has a `success` (green) variant for
-"settled/confirmed" actions. `Toggle` is a switch with a label on EACH side
-("My card ( o) Club card") — for a binary choice where both sides deserve a
-name, which a checkbox can't do (it has a label and an unlabelled opposite) and
-a radio pair needs four lines and a legend for. `SwitchRow` is the other shape
+"settled/confirmed" actions. `Choice` is one answer out of a few NAMED ones, with
+real radio inputs underneath: `variant="segmented"` for two or three short ones
+("My card | Club card", "Cold | Hot"), chips for more (a booking's length and
+flight type). In e2e it's `getByRole("radio", { name }).check()`. `Stepper` is a
+small number with − and + (night landings, oil added), still typeable, rules in
+`lib/stepper.ts` ✅tested. `FoldRow` is the part most people skip as one row that
+says what's in it ("Fuel and oil · None ›"). `SwitchRow` is the other shape
 (the post-flight page's, shared now that /profile's invites switch uses it):
 one switch, one label, an on/off assertion whose opposite doesn't want a word. Prefer extending these. `RichText` is two exports:
 `RichTextEditor` (a formatting toolbar over a plain textarea — deliberately not
@@ -1375,6 +1388,16 @@ small vocabularies where the colour is half the meaning (the squawk status
 picker). Native `<select>` is still right for everything else — reach for this
 only when the options carry tones. Not built on `Dropdown`, which opens on
 hover: brushing past a control that changes a stored value shouldn't open it.
+
+## Form rules (Dylan, 2026-12-26: "make them more intuitive")
+
+- A submit button is not greyed out because something is missing: it's pressable,
+  and pressing it says what, at the box where there is one.
+- Ask for a thing once; derive the rest. Units and `$` go in the box, not a hint.
+- The same question looks the same on every form (`FlightFields`, `Choice`).
+- Members: a row is one button ("Open <name>") onto that person's window, which
+  holds the contact links and, for an admin, roles, Make/Remove admin and Remove.
+- Modals blur the page behind them.
 
 ## Gotchas
 

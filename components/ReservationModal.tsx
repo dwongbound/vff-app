@@ -7,6 +7,7 @@
 import { useEffect, useState } from "react";
 import Badge from "./common/Badge";
 import Button from "./common/Button";
+import Choice from "./common/Choice";
 import DateTimeField from "./common/DateTimeField";
 import LoadingDots from "./common/LoadingDots";
 import Modal from "./common/Modal";
@@ -20,6 +21,7 @@ import {
   PURPOSES,
   PURPOSE_LABELS,
   PURPOSE_TONES,
+  RESERVATION_HOUR_CHOICES,
   type Purpose,
 } from "@/lib/constants";
 import {
@@ -28,13 +30,21 @@ import {
   formatDay,
   formatDuration,
   formatFullDate,
+  formatTimeRange,
+  sameDay,
   splitLocalDateTime,
   toDateInputValue,
   toLocalInputValue,
 } from "@/lib/dates";
 import { bookingTitle } from "@/lib/calendarEvents";
 import { buildIcs, icsFilename } from "@/lib/ics";
-import { allDayLabel, bookedBy, validateReservation } from "@/lib/reservations";
+import {
+  allDayLabel,
+  bookedBy,
+  defaultBookingStart,
+  validateReservation,
+} from "@/lib/reservations";
+import { SHORT_LABELS } from "@/components/FlightType";
 import { useInstructors } from "@/components/useInstructors";
 import type { ApiReservation } from "@/lib/types";
 
@@ -110,6 +120,9 @@ export default function ReservationModal({
 }) {
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
+  // "Other" was picked: show the End box even while the length happens to be
+  // one of the chips.
+  const [typingEnd, setTypingEnd] = useState(false);
   const [purpose, setPurpose] = useState<Purpose>("LOCAL");
   const [notes, setNotes] = useState("");
   // The CFI this lesson is with. "" = none picked, which is legal — plenty of
@@ -133,6 +146,7 @@ export default function ReservationModal({
     if (!open) return;
     setError(null);
     setConfirmingCancel(false);
+    setTypingEnd(false);
     if (reservation) {
       setStart(toLocalInputValue(new Date(reservation.startsAt)));
       setEnd(toLocalInputValue(new Date(reservation.endsAt)));
@@ -141,15 +155,8 @@ export default function ReservationModal({
       setInstructorId(reservation.instructor?.id ?? "");
       return;
     }
-    // New booking: start at the next whole hour of the chosen day (or now),
-    // running the club's default block length.
-    const base = initialDate ? new Date(initialDate) : new Date();
-    const now = new Date();
-    if (initialDate && base.toDateString() !== now.toDateString()) {
-      base.setHours(9, 0, 0, 0); // a fresh day starts at a sensible 9am
-    } else {
-      base.setHours(now.getHours() + 1, 0, 0, 0);
-    }
+    // New booking: a sensible start, running the club's default block length.
+    const base = defaultBookingStart(new Date(), initialDate);
     setStart(toLocalInputValue(base));
     setEnd(toLocalInputValue(addMinutes(base, DEFAULT_RESERVATION_HOURS * 60)));
     setPurpose("LOCAL");
@@ -180,6 +187,25 @@ export default function ReservationModal({
   const endsAt = new Date(end);
   const timesUsable =
     !Number.isNaN(startsAt.getTime()) && !Number.isNaN(endsAt.getTime());
+
+  /** "Sat, Dec 26 · 9:00 AM – 11:00 AM", or null while the times don't work. */
+  function whenLine(): string | null {
+    if (!timesUsable || endsAt <= startsAt) return null;
+    if (sameDay(startsAt, endsAt)) {
+      return `${formatDay(startsAt)} · ${formatTimeRange(startsAt, endsAt)}`;
+    }
+    return `${formatFullDate(startsAt)} · ${formatDuration(startsAt, endsAt)}`;
+  }
+
+  // The length as a chip: one of the offered hours, or "other" with an End box.
+  const hours = timesUsable ? (endsAt.getTime() - startsAt.getTime()) / 3_600_000 : 0;
+  const length = !typingEnd && RESERVATION_HOUR_CHOICES.includes(hours) ? String(hours) : "other";
+  /** A chip sets the end from the start; Other leaves it and shows its box. */
+  function onLengthChange(value: string) {
+    setTypingEnd(value === "other");
+    if (value === "other" || Number.isNaN(startsAt.getTime())) return;
+    setEnd(toLocalInputValue(addMinutes(startsAt, Number(value) * 60)));
+  }
 
   // The club's booking rules apply to times a member PICKS. A booking that
   // came in from Google Calendar (a four-day trip, last week's lesson) keeps
@@ -320,9 +346,7 @@ export default function ReservationModal({
       onClose={onClose}
       title={reservation ? bookingTitle(reservation) : `Book ${tailNumber}`}
       subtitle={
-        timesUsable && endsAt > startsAt
-          ? `${formatFullDate(startsAt)} · ${formatDuration(startsAt, endsAt)}`
-          : tailNumber
+        whenLine() ?? tailNumber
       }
       footer={
         <>
@@ -385,28 +409,32 @@ export default function ReservationModal({
           min={toDateInputValue(new Date())}
           max={toDateInputValue(addDays(new Date(), MAX_ADVANCE_DAYS))}
         />
-        <DateTimeField
-          label="End"
-          value={end}
-          onChange={setEnd}
-          min={splitLocalDateTime(start).date || toDateInputValue(new Date())}
-          hint={
-            timesUsable && endsAt > startsAt
-              ? `You'll have the airplane for ${formatDuration(startsAt, endsAt)}.`
-              : undefined
-          }
+        <Choice
+          label="How long"
+          options={[
+            ...RESERVATION_HOUR_CHOICES.map((h) => ({ value: String(h), label: `${h} hr` })),
+            { value: "other", label: "Other" },
+          ]}
+          value={length}
+          onChange={onLengthChange}
         />
-        <Select
-          label="Purpose"
+        {length === "other" && (
+          <DateTimeField
+            label="End"
+            value={end}
+            onChange={setEnd}
+            min={splitLocalDateTime(start).date || toDateInputValue(new Date())}
+            hint={
+              timesUsable && endsAt > startsAt ? formatDuration(startsAt, endsAt) : undefined
+            }
+          />
+        )}
+        <Choice
+          label="Flight type"
+          options={PURPOSES.map((p) => ({ value: p, label: BOOKING_LABELS[p] }))}
           value={purpose}
-          onChange={(e) => setPurpose(e.target.value as Purpose)}
-        >
-          {PURPOSES.map((p) => (
-            <option key={p} value={p}>
-              {PURPOSE_LABELS[p]}
-            </option>
-          ))}
-        </Select>
+          onChange={setPurpose}
+        />
 
         {/* Only on a lesson — the field would be meaningless on a local flight,
             and the server nulls it out for every other purpose anyway. Naming
@@ -430,8 +458,8 @@ export default function ReservationModal({
                 it becomes part of the field's accessible name. */}
             <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
               {instructors && instructors.length === 0
-                ? "No CFIs on the roster yet — an admin adds the Flight Instructor role from the Members tab."
-                : "They'll sign off the flight-log entry after the lesson."}
+                ? "No CFIs yet. An admin adds the role from Members."
+                : "They sign the log entry afterwards."}
             </p>
           </div>
         )}
@@ -458,6 +486,9 @@ export default function ReservationModal({
     </Modal>
   );
 }
+
+/** The chips' words. A lesson says who's beside you, since Solo is next to it. */
+const BOOKING_LABELS: Record<Purpose, string> = { ...SHORT_LABELS, TRAINING: "With CFI" };
 
 /** "All day · Sat, Aug 8", or "4 days · Thu, Aug 27 – Sun, Aug 30". */
 function AllDayRange({ reservation }: { reservation: ApiReservation }) {

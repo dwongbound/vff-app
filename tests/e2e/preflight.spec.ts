@@ -344,21 +344,20 @@ test("a flight can be added to the log by hand", async ({ page }) => {
   await page.getByRole("button", { name: "Add flight" }).first().click();
 
   const modal = page.getByRole("dialog");
-  await expect(modal.getByText(/for a flight that was never filed/)).toBeVisible();
+  await expect(modal.getByText(/one that was never filed/)).toBeVisible();
 
   // Tach start prefills from the airplane, so only the end reading is needed.
   const tachStart = await settledTachStart(page, modal);
   expect(tachStart).not.toBe("");
   await modal.getByLabel("Tach end").fill((Number(tachStart) + 2.3).toFixed(1));
-  await modal.getByLabel("From", { exact: true }).fill("KTOA");
-  // Required now, and it's what fills Landings and To.
+  // Required, and it's where the landings and the route come from.
   await modal.getByLabel("Landed at", { exact: true }).fill("KCMA, KCMA, KCMA, KCMA");
-  await expect(modal.getByLabel("Landings", { exact: true })).toHaveValue("4");
+  await expect(modal.getByText(/^4 landings/)).toBeVisible();
 
   // The same arithmetic the log will show, before you commit to it.
-  await expect(modal.getByText("2.3 tach hours")).toBeVisible();
+  await expect(modal.getByText(/^2\.3 tach hours · \$/)).toBeVisible();
 
-  await modal.getByRole("button", { name: "Add to log" }).click();
+  await modal.getByRole("button", { name: "Add", exact: true }).click();
   await expect(modal).toBeHidden({ timeout: 60_000 });
 
   // …and it's a log line like any other, meters advanced with it.
@@ -383,7 +382,9 @@ test("a backwards tach reading is refused in the add-flight modal", async ({
   await modal.getByLabel("Tach end").fill((Number(tachStart) - 3).toFixed(1));
 
   await expect(modal.getByText(/lower than tach start/)).toBeVisible();
-  await expect(modal.getByRole("button", { name: "Add to log" })).toBeDisabled();
+  // Pressable, but it says what's wrong instead of filing.
+  await modal.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(modal.getByText("Fix the boxes marked in red first.")).toBeVisible();
 });
 
 test("the oil box says what the dipstick read last time", async ({ page }) => {
@@ -403,15 +404,15 @@ test("the oil item takes a hot or cold engine, cold by default", async ({ page }
   await gotoTab(page, "/preflight", "Preflight");
   const main = page.getByRole("main");
   await page.getByRole("button", { name: /Consumables.*\d+\/\d+$/ }).click();
-  const hot = main.getByRole("switch", { name: "Engine hot" });
-  await expect(hot).toHaveAttribute("aria-checked", "false");
+  const hot = main.getByRole("radio", { name: "Hot" });
+  await expect(hot).not.toBeChecked();
 
   // Picking one ticks nothing: it says how the reading was taken, not that
   // there was one.
   const item = main.getByRole("button", { name: /^Oil — minimum 4 quarts/ });
   const before = await item.getAttribute("aria-pressed");
-  await hot.click();
-  await expect(hot).toHaveAttribute("aria-checked", "true");
+  await hot.check();
+  await expect(hot).toBeChecked();
   expect(await item.getAttribute("aria-pressed")).toBe(before);
 
   await main.getByRole("spinbutton", { name: /^Oil/ }).fill("6");

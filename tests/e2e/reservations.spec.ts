@@ -21,8 +21,6 @@ test("booking the airplane, then cancelling it", async ({ page }) => {
   const start = new Date();
   start.setDate(start.getDate() + 3);
   start.setHours(13, 0, 0, 0);
-  const end = new Date(start);
-  end.setHours(15);
   const local = (d: Date) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
       d.getDate()
@@ -31,7 +29,8 @@ test("booking the airplane, then cancelling it", async ({ page }) => {
     ).padStart(2, "0")}`;
 
   await page.getByLabel("Start", { exact: true }).fill(local(start));
-  await page.getByLabel("End", { exact: true }).fill(local(end));
+  // Two hours is the length it opens on.
+  await expect(page.getByRole("radio", { name: "2 hr" })).toBeChecked();
   await page.getByLabel("Notes (optional)").fill("E2E booking");
   await page.getByRole("button", { name: "Book", exact: true }).click();
 
@@ -138,6 +137,8 @@ test("a double booking is rejected with a useful message", async ({ page }) => {
 
   await page.getByRole("button", { name: "New reservation" }).click();
   await page.getByLabel("Start", { exact: true }).fill(local(start));
+  // "Other" is how you type an end time of your own.
+  await page.getByRole("radio", { name: "Other" }).check();
   await page.getByLabel("End", { exact: true }).fill(local(end));
   await page.getByRole("button", { name: "Book", exact: true }).click();
 
@@ -147,11 +148,10 @@ test("a double booking is rejected with a useful message", async ({ page }) => {
 test("Training (Solo) can be booked, with no instructor to pick", async ({ page }) => {
   await page.getByRole("button", { name: "New reservation" }).click();
   const dialog = page.getByRole("dialog");
-  const purpose = dialog.getByLabel("Purpose");
-  await purpose.selectOption("TRAINING");
+  await dialog.getByRole("radio", { name: "With CFI" }).check();
   await expect(dialog.getByLabel("Instructor (optional)")).toBeVisible();
   // A solo is training with nobody beside you, so there's no CFI to name.
-  await purpose.selectOption({ label: "Training (Solo)" });
+  await dialog.getByRole("radio", { name: "Solo" }).check();
   await expect(dialog.getByLabel("Instructor (optional)")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Close dialog" }).click();
 });

@@ -1,16 +1,16 @@
 "use client";
 // The club roster: who else flies here, how to reach them, and who runs the
-// place. Admins get the controls that matter inline on each row — handing the
-// admin flag to somebody else, their offices, and Remove (a soft delete: the
+// place. A row is one tap target that opens the member: how to reach them, and
+// for an admin their roles, the admin flag and Remove (a soft delete: the
 // person's flights and statement lines stay, they stop signing in and being
-// billed — see DELETE /api/members/[id]).
+// billed — see DELETE /api/members/[id]). Those three used to be buttons on
+// every row, which left a phone no room for the names.
 //
 // Pilot paperwork (medical, flight review, total time) is deliberately absent:
 // that's the member's own business and lives on /profile.
 import { useCallback, useEffect, useState } from "react";
 import Badge from "@/components/common/Badge";
 import Button from "@/components/common/Button";
-import Card from "@/components/common/Card";
 import ConfirmModal from "@/components/common/ConfirmModal";
 import LoadingDots from "@/components/common/LoadingDots";
 import Modal from "@/components/common/Modal";
@@ -34,8 +34,9 @@ export default function MembersPage() {
   // shows a spinner.
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // The member whose offices are open for editing, if any.
-  const [editing, setEditing] = useState<ApiMember | null>(null);
+  // The member whose window is open, by id so it always shows the row as the
+  // latest load has it.
+  const [openId, setOpenId] = useState<string | null>(null);
   // The member an admin is about to remove, while the confirmation is open.
   const [removing, setRemoving] = useState<ApiMember | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
@@ -70,7 +71,7 @@ export default function MembersPage() {
       setError(result.error ?? "Could not change that member's roles.");
       return;
     }
-    setEditing(null);
+    setOpenId(null);
     // If you just changed your OWN roles, your capabilities changed with
     // them — refresh so the Finances tab appears or disappears immediately.
     if (member.me) await refreshMe();
@@ -90,6 +91,7 @@ export default function MembersPage() {
       setError(result.error ?? "Could not change that member's role.");
       return;
     }
+    setOpenId(null);
     // Refetch rather than patching in place: the sort is admins-first, so the
     // row moves.
     await load();
@@ -115,6 +117,7 @@ export default function MembersPage() {
   }
 
   if (!members) return null;
+  const opened = members.find((m) => m.id === openId) ?? null;
 
   return (
     <div className="space-y-4">
@@ -122,7 +125,8 @@ export default function MembersPage() {
         <h1 className="text-xl font-bold">Members</h1>
       </header>
 
-      {error && (
+      {/* Shown in the member's own window while that's open. */}
+      {error && !opened && (
         <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300">
           {error}
         </p>
@@ -130,7 +134,17 @@ export default function MembersPage() {
 
       <div className="space-y-2">
         {members.map((member) => (
-          <Card key={member.id} className="flex flex-wrap items-center gap-3">
+          <button
+            key={member.id}
+            type="button"
+            aria-label={`Open ${member.name}`}
+            onClick={() => {
+              setError(null);
+              setOpenId(member.id);
+            }}
+            className="flex w-full items-center gap-3 rounded-xl border border-gray-200 bg-white p-4 text-left
+              transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700/50"
+          >
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-sm font-semibold text-white">
               {member.name.charAt(0).toUpperCase()}
             </span>
@@ -161,65 +175,20 @@ export default function MembersPage() {
                 {member.email ?? "no email"}
                 {member.phone && ` · ${member.phone}`}
               </p>
-              <p className="text-xs text-gray-400 dark:text-gray-500">
-                Joined {formatFullDate(new Date(member.joinedAt))}
-              </p>
             </div>
-
-            {/* Only admins can change roles; everyone else just reads the
-                roster. The server enforces this too. */}
-            {me?.isAdmin && (
-              <Button
-                variant="secondary"
-                size="sm"
-                aria-label={`Set roles for ${member.name}`}
-                onClick={() => setEditing(member)}
-              >
-                Roles
-              </Button>
-            )}
-            {me?.isAdmin && (
-              <Button
-                variant={member.isAdmin ? "secondary" : "primary"}
-                size="sm"
-                // Every row's button would otherwise be called just "Make
-                // admin", which is ambiguous to a screen reader reading the
-                // page's controls out of context.
-                aria-label={
-                  member.isAdmin
-                    ? `Remove admin from ${member.name}`
-                    : `Make ${member.name} an admin`
-                }
-                disabled={busyId === member.id}
-                onClick={() => setAdmin(member, !member.isAdmin)}
-              >
-                {busyId === member.id ? (
-                  <LoadingDots size="sm" />
-                ) : member.isAdmin ? (
-                  "Remove admin"
-                ) : (
-                  "Make admin"
-                )}
-              </Button>
-            )}
-            {/* Not on your own row or an admin's: the server refuses both
-                (removalError), and a button that can only fail is noise. */}
-            {me?.isAdmin && !member.me && !member.isAdmin && (
-              <Button
-                variant="ghost"
-                size="sm"
-                destructive
-                className="text-red-600 dark:text-red-400"
-                aria-label={`Remove ${member.name} from the club`}
-                onClick={() => {
-                  setRemoveError(null);
-                  setRemoving(member);
-                }}
-              >
-                Remove
-              </Button>
-            )}
-          </Card>
+            <svg
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0 text-gray-400"
+            >
+              <path d="M8 6l4 4-4 4" />
+            </svg>
+          </button>
         ))}
       </div>
 
@@ -243,12 +212,21 @@ export default function MembersPage() {
         </p>
       </ConfirmModal>
 
-      {editing && (
-        <RolesModal
-          member={editing}
-          busy={busyId === editing.id}
-          onClose={() => setEditing(null)}
-          onSave={(roles) => saveRoles(editing, roles)}
+      {opened && (
+        <MemberModal
+          key={opened.id}
+          member={opened}
+          admin={Boolean(me?.isAdmin)}
+          busy={busyId === opened.id}
+          error={error}
+          onClose={() => setOpenId(null)}
+          onSave={(roles) => saveRoles(opened, roles)}
+          onAdmin={(isAdmin) => setAdmin(opened, isAdmin)}
+          onRemove={() => {
+            setRemoveError(null);
+            setOpenId(null);
+            setRemoving(opened);
+          }}
         />
       )}
     </div>
@@ -256,26 +234,35 @@ export default function MembersPage() {
 }
 
 /**
- * What a member is to the club: whether they fly here, and which offices they
- * hold. Admins only — the server re-checks.
+ * One member: how to reach them, and — for an admin, the server re-checks —
+ * whether they fly here, which offices they hold, the admin flag and Remove.
  *
- * The two live on one screen because they answer the same question from
+ * Membership and offices live on one screen because they answer the same question from
  * different sides, and because the CFI case only makes sense read together:
  * "Flight Instructor" plus "flies here" is a member who also teaches, and
  * without "flies here" it's a visiting instructor. Every office is listed with
  * what it actually lets someone do, since "Finance Officer" is the difference
  * between seeing your own charges and seeing the whole club's.
  */
-function RolesModal({
+function MemberModal({
   member,
+  admin,
   busy,
+  error,
   onClose,
   onSave,
+  onAdmin,
+  onRemove,
 }: {
   member: ApiMember;
+  /** The viewer is an admin, so the controls are theirs to use. */
+  admin: boolean;
   busy: boolean;
+  error: string | null;
   onClose: () => void;
   onSave: (roles: { positions: Position[]; clubMember: boolean }) => void;
+  onAdmin: (isAdmin: boolean) => void;
+  onRemove: () => void;
 }) {
   const [selected, setSelected] = useState<Position[]>(member.positions);
   const [clubMember, setClubMember] = useState(member.clubMember);
@@ -289,8 +276,36 @@ function RolesModal({
   }
 
   return (
-    <Modal open onClose={onClose} title={`${member.name}'s roles`}>
+    <Modal
+      open
+      onClose={onClose}
+      title={member.name}
+      subtitle={`Joined ${formatFullDate(new Date(member.joinedAt))}`}
+      footer={
+        admin ? (
+          <>
+            <Button variant="secondary" onClick={onClose} disabled={busy}>
+              Close
+            </Button>
+            <Button
+              onClick={() => onSave({ positions: selected, clubMember })}
+              disabled={busy}
+            >
+              {busy ? <LoadingDots size="sm" /> : "Save"}
+            </Button>
+          </>
+        ) : undefined
+      }
+    >
       <div className="space-y-3">
+        <ContactLinks member={member} />
+        {error && (
+          <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300">
+            {error}
+          </p>
+        )}
+        {admin && (
+          <>
         {/* Membership first: it decides whether half the app exists for this
             account, which the office list below does not. */}
         <button
@@ -323,21 +338,13 @@ function RolesModal({
             </span>
             <span className="block text-xs text-gray-500 dark:text-gray-400">
               {member.isAdmin
-                ? "Admins run the club and book its airplane, so this can't be turned off. Remove admin first."
+                ? "Always on for an admin."
                 : clubMember
                   ? "Books the airplane, files flights, gets a monthly statement."
-                  : "Reads the schedule and signs training flights, but doesn't book the airplane and isn't billed. Tick this for a CFI who also flies here as a member."}
+                  : "Teaches here only: signs lessons, doesn't book, isn't billed."}
             </span>
           </span>
         </button>
-
-        {member.isAdmin && (
-          <p className="rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-200">
-            {member.me ? "You are" : `${member.name} is`} an admin, so{" "}
-            {member.me ? "you" : "they"} can already do everything any office
-            can. These titles still show on the roster.
-          </p>
-        )}
 
         <ul className="space-y-1">
           {POSITIONS.map((position) => {
@@ -381,20 +388,61 @@ function RolesModal({
           })}
         </ul>
 
-        {/* One row, Close then Save: the confirming action on the right, as in
-            every modal footer. */}
-        <div className="flex justify-end gap-2 max-sm:gap-3 max-sm:[&>button]:min-h-11 max-sm:[&>button]:flex-1">
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
-            Close
-          </Button>
+        {/* The two that aren't a tick: they happen on the spot, apart from
+            Save, so they sit under everything Save covers. */}
+        <div className="flex items-center justify-between gap-3 border-t border-gray-200 pt-3 dark:border-gray-700">
           <Button
-            onClick={() => onSave({ positions: selected, clubMember })}
+            variant="secondary"
+            className="min-h-11"
             disabled={busy}
+            onClick={() => onAdmin(!member.isAdmin)}
           >
-            {busy ? <LoadingDots size="sm" /> : "Save"}
+            {member.isAdmin ? "Remove admin" : "Make admin"}
           </Button>
+          {/* Not on your own row or an admin's: the server refuses both
+              (removalError), and a button that can only fail is noise. */}
+          {!member.me && !member.isAdmin && (
+            <Button
+              variant="ghost"
+              destructive
+              className="min-h-11 text-red-600 dark:text-red-400"
+              disabled={busy}
+              onClick={onRemove}
+            >
+              Remove
+            </Button>
+          )}
         </div>
+          </>
+        )}
       </div>
     </Modal>
+  );
+}
+
+/** Email and phone as things to tap, which on a phone is why you looked. */
+function ContactLinks({ member }: { member: ApiMember }) {
+  const row = "flex min-h-11 items-center justify-between gap-3 text-sm";
+  const link = "truncate text-indigo-600 hover:underline dark:text-indigo-400";
+  if (!member.email && !member.phone) return null;
+  return (
+    <div className="divide-y divide-gray-200 border-y border-gray-200 dark:divide-gray-700 dark:border-gray-700">
+      {member.email && (
+        <div className={row}>
+          <span>Email</span>
+          <a href={`mailto:${member.email}`} className={link}>
+            {member.email}
+          </a>
+        </div>
+      )}
+      {member.phone && (
+        <div className={row}>
+          <span>Phone</span>
+          <a href={`tel:${member.phone}`} className={link}>
+            {member.phone}
+          </a>
+        </div>
+      )}
+    </div>
   );
 }

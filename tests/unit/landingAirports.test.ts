@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  addLanding,
   landingAirportsError,
   parseLandingAirports,
   requiredLandingAirportsError,
@@ -106,5 +107,16 @@ describe("requiredLandingAirportsError", () => {
 
   it("accepts one airport", () => {
     expect(requiredLandingAirportsError("ktoa")).toBeNull();
+  });
+});
+
+describe("addLanding", () => {
+  it("starts an empty line, and appends to one", () => {
+    expect(addLanding("", "KTOA")).toBe("KTOA");
+    expect(addLanding("KSMO", "KTOA")).toBe("KSMO, KTOA");
+  });
+
+  it("tidies a comma left hanging", () => {
+    expect(addLanding("KSMO, ", "KTOA")).toBe("KSMO, KTOA");
   });
 });

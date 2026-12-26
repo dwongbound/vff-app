@@ -4,7 +4,7 @@ import { useState } from "react";
 import ConfirmModal from "@/components/common/ConfirmModal";
 import Input from "@/components/common/Input";
 import MoneyInput from "@/components/common/MoneyInput";
-import Toggle from "@/components/common/Toggle";
+import Choice from "@/components/common/Choice";
 import PhotoUploader from "@/components/PhotoUploader";
 import { NoImageSupport, usePhotoSupport } from "@/components/PhotoSupportProvider";
 import { uploadChargeFiles } from "@/lib/chargeUploads";
@@ -135,12 +135,15 @@ export function EditLineModal({
           value={description}
           onChange={(e) => setDescription(e.target.value)}
         />
-        <Toggle
-          label="Direction"
-          checked={negative}
-          onChange={setNegative}
-          offLabel={club ? "Money in" : "Charge"}
-          onLabel={club ? "Money out" : "Credit"}
+        <Choice
+          label="Which way"
+          variant="segmented"
+          options={[
+            { value: "plus", label: club ? "Money in" : "Charge" },
+            { value: "minus", label: club ? "Money out" : "Credit" },
+          ]}
+          value={negative ? "minus" : "plus"}
+          onChange={(v) => setNegative(v === "minus")}
         />
         <div className="grid grid-cols-2 gap-3">
           <MoneyInput label="Amount" value={amount} onChange={setAmount} placeholder="0.00" />

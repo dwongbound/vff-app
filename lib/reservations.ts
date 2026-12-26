@@ -148,3 +148,28 @@ export function past<T extends Interval>(rows: T[], now: Date = new Date()): T[]
     .filter((r) => ms(r.endsAt) <= now.getTime())
     .sort((a, b) => ms(b.startsAt) - ms(a.startsAt));
 }
+
+/** The hours a member may be offered a booking start at without asking. */
+const FIRST_START_HOUR = 7;
+const LAST_START_HOUR = 20;
+
+/**
+ * Where a new booking's Start opens.
+ *
+ * The next whole hour today, or 9 AM on any other day. Outside flying hours the
+ * next whole hour is an answer nobody wants: "New" pressed at 11:55 PM offered
+ * midnight. Before 7 AM that becomes 9 the same morning, and after 8 PM it
+ * becomes 9 the next one.
+ */
+export function defaultBookingStart(now: Date, day?: Date | null): Date {
+  const start = new Date(day ?? now);
+  if (start.toDateString() !== now.toDateString()) {
+    start.setHours(9, 0, 0, 0);
+    return start;
+  }
+  const next = now.getHours() + 1;
+  if (next > LAST_START_HOUR) start.setDate(start.getDate() + 1);
+  const flyingHour = next >= FIRST_START_HOUR && next <= LAST_START_HOUR;
+  start.setHours(flyingHour ? next : 9, 0, 0, 0);
+  return start;
+}

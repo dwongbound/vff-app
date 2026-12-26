@@ -26,8 +26,8 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   required?: boolean;
   /**
    * Fixed text drawn inside the box before what's typed ("KTOA →" on the
-   * Landed at line). Not part of the value and can't be deleted; aria-hidden
-   * so it stays out of the field's accessible name.
+   * Landed at line, "$" on a price). Not part of the value and can't be
+   * deleted; aria-hidden so it stays out of the field's accessible name.
    */
   prefix?: string;
 }
@@ -89,7 +89,7 @@ export default function Input({
               error
                 ? "border-red-500 focus:border-red-500 focus:ring-red-500"
                 : "border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 dark:border-gray-600"
-            } ${prefix ? "pl-18" : ""} ${className}`}
+            } ${prefixPadding(prefix)} ${className}`}
           {...props}
         />
       </span>
@@ -100,4 +100,10 @@ export default function Input({
       ) : null}
     </div>
   );
+}
+
+/** Room for the prefix: a "$" needs a little, "KTOA →" a lot. */
+function prefixPadding(prefix: string | undefined): string {
+  if (!prefix) return "";
+  return prefix.length === 1 ? "pl-7" : "pl-18";
 }

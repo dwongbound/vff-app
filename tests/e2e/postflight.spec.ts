@@ -46,7 +46,7 @@ test("the entry survives leaving the page and coming back", async ({ page }) => 
   await openPostflightSection(page, /The flight/);
   // Landed at is the route now (there's no separate box); it sets the count.
   await page.getByLabel("Landed at").fill("KTOA, KCMA, KCMA, KTOA");
-  await expect(page.getByLabel("Landings", { exact: true })).toHaveValue("4");
+  await expect(page.getByText(/^4 landings/)).toBeVisible();
 
   // Saved on the device, and it says so rather than implying a sync it can't
   // do — this form has no server row to sync to until it's filed.
@@ -61,7 +61,7 @@ test("the entry survives leaving the page and coming back", async ({ page }) => 
   await openMeters(page);
   await expect(shutdownTach(page)).toHaveValue(end);
   await openPostflightSection(page, /The flight/);
-  await expect(page.getByLabel("Landings", { exact: true })).toHaveValue("4");
+  await expect(page.getByText(/^4 landings/)).toBeVisible();
   await expect(page.getByLabel("Landed at")).toHaveValue("KTOA, KCMA, KCMA, KTOA");
   // …and the form SAYS why it's already filled in, rather than leaving the
   // member wondering whose numbers these are.
@@ -106,7 +106,7 @@ test("the shutdown tach is the end reading, with the start and hours under it", 
 
   await openMeters(page);
   const tachStart = await postflightTachStart(page);
-  await shutdownTach(page).fill((Number(tachStart) + 2.1).toFixed(1));
+  await shutdownTach(page).fill((Number(tachStart) + 2.1).toFixed(2));
   await expect(main.getByText(/^Start [\d.]+ · .* · 2\.1 hr$/)).toBeVisible();
 
   // A reading below the start is refused before it can be filed.
