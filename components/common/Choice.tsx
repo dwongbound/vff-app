@@ -3,9 +3,10 @@
 // booking is, whose card paid. A native <select> hides the options behind a
 // tap and a wheel; two to seven short words are quicker read than opened.
 //
-// Two looks for one behaviour. `chips` wrap and suit a handful of short
+// Three looks for one behaviour. `chips` wrap and suit a handful of short
 // labels; `segmented` is Apple's control, for two or three sides of one
-// question. Both are real radio inputs laid invisibly over their label, so
+// question; `mini` is that control shrunk to sit INSIDE another field's box and
+// qualify it (the oil reading's Cold / Hot), its label only spoken. All are real radio inputs laid invisibly over their label, so
 // arrow keys, form semantics and screen readers work without any of it being
 // written here, and the whole chip is the target.
 import { useId, type ReactNode } from "react";
@@ -28,16 +29,19 @@ export default function Choice<T extends string>({
   options: ChoiceOption<T>[];
   value: T;
   onChange: (value: T) => void;
-  variant?: "chips" | "segmented";
+  variant?: "chips" | "segmented" | "mini";
   /** Muted line under the choices: what the picked one means. */
   hint?: ReactNode;
 }) {
   const name = useId();
-  const segmented = variant === "segmented";
+  const mini = variant === "mini";
+  const segmented = variant === "segmented" || mini;
 
   return (
     <fieldset className="min-w-0">
-      <legend className="mb-1 text-sm font-medium text-gray-700 dark:text-gray-300">
+      <legend
+        className={mini ? "sr-only" : "mb-1 text-sm font-medium text-gray-700 dark:text-gray-300"}
+      >
         {label}
       </legend>
       <div
@@ -50,7 +54,8 @@ export default function Choice<T extends string>({
         {options.map((option) => (
           <label
             key={option.value}
-            className={`relative flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-3 text-sm
+            className={`relative flex cursor-pointer items-center justify-center
+              ${mini ? "h-6 rounded-md px-1.5 text-xs" : "min-h-11 rounded-lg px-3 text-sm"}
               transition-colors has-focus-visible:ring-2 has-focus-visible:ring-indigo-500 ${
                 segmented ? "flex-1 text-center" : "border"
               } ${lookOf(option.value === value, segmented)}`}
@@ -64,7 +69,11 @@ export default function Choice<T extends string>({
                 hapticTap();
                 onChange(option.value);
               }}
-              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              // The mini one is drawn small but tapped at the full height of the
+              // box it sits in.
+              className={`absolute left-0 w-full cursor-pointer opacity-0 ${
+                mini ? "-top-2.5 h-11" : "top-0 h-full"
+              }`}
             />
             {option.label}
           </label>

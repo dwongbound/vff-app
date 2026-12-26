@@ -15,10 +15,9 @@ import Select from "@/components/common/Select";
 import Stepper from "@/components/common/Stepper";
 import SwitchRow from "@/components/common/SwitchRow";
 import FuelFields from "@/components/FuelFields";
-import type { ReactNode } from "react";
 import type { useInstructors } from "@/components/useInstructors";
 import type { FuelEntry, FuelField } from "@/lib/fuel";
-import { fuelAndOilSummary } from "@/lib/fuel";
+import { fuelEntrySummary } from "@/lib/fuel";
 
 export interface MeterStrings {
   tachStart: string;
@@ -158,7 +157,7 @@ export function LandingFeeField({
       placeholder="None"
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      hint={usual ? "The usual fee. Change it if you paid something else." : undefined}
+      hint={usual ? "The usual fee" : undefined}
     />
   );
 }
@@ -218,9 +217,12 @@ export function InstructorField({
 
 /** Whose card paid, which is the only thing that decides whether it's owed back. */
 export function PaidWith({
+  total,
   personal,
   onChange,
 }: {
+  /** The fuel total as typed; with none yet there's nothing to be owed. */
+  total: string;
   personal: boolean;
   onChange: (personal: boolean) => void;
 }) {
@@ -234,51 +236,28 @@ export function PaidWith({
       ]}
       value={personal ? "mine" : "club"}
       onChange={(v) => onChange(v === "mine")}
-      hint={personal ? "The club owes you the total." : "Nobody is owed anything."}
+      hint={personal && total !== "" ? "The club owes you the total." : undefined}
     />
   );
 }
 
-/** What went back into the airplane, folded away until there's something to say. */
-export function FuelAndOilFold({
+/** Fuel, folded away in the long forms until there's some to record. */
+export function FuelFold({
   fuel,
   onFuel,
   paidPersonally,
   onPaidPersonally,
-  oil,
-  onOil,
-  reading = null,
-  children,
 }: {
   fuel: FuelEntry;
   onFuel: (field: FuelField, value: string) => void;
   paidPersonally: boolean;
   onPaidPersonally: (value: boolean) => void;
-  oil: string;
-  onOil: (value: string) => void;
-  /** The dipstick reading in words, for the forms that carry one. */
-  reading?: string | null;
-  /** Anything more that belongs in the group (the dipstick boxes). */
-  children?: ReactNode;
 }) {
-  const wentIn = fuelAndOilSummary(fuel, oil);
-  const summary = wentIn ?? (reading && `Read ${reading}`);
+  const summary = fuelEntrySummary(fuel);
   return (
-    <FoldRow title="Fuel and oil" summary={summary ?? "None"} defaultOpen={summary !== null}>
+    <FoldRow title="Fuel" summary={summary ?? "None"} defaultOpen={summary !== null}>
       <FuelFields entry={fuel} onChange={onFuel} />
-      <PaidWith personal={paidPersonally} onChange={onPaidPersonally} />
-      <OilField value={oil} onChange={onOil} />
-      {children}
+      <PaidWith total={fuel.total} personal={paidPersonally} onChange={onPaidPersonally} />
     </FoldRow>
   );
-}
-
-export function OilField({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return <Stepper label="Oil added" unit="qt" step={0.5} value={value} onChange={onChange} />;
 }

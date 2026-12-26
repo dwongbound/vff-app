@@ -48,14 +48,14 @@ import { useInstructors } from "@/components/useInstructors";
 import type { ApiFlight } from "@/lib/types";
 import { FlightTypeChip, FlightTypeSelect } from "@/components/FlightType";
 import {
-  FuelAndOilFold,
+  FuelFold,
   InstructorField,
   LandingFeeField,
   MeterFields,
   NightLandings,
   TypedLandingFields,
 } from "@/components/FlightFields";
-import OilLevelFields from "@/components/OilLevelFields";
+import OilFields from "@/components/OilFields";
 import { formatOilLevel } from "@/lib/oilLevel";
 import FuelSummary from "@/components/FuelSummary";
 import { flightChargeState, type ApiFlightCharge } from "@/lib/flightCharges";
@@ -508,22 +508,22 @@ export default function FlightDetailModal({
               instructors={instructors}
             />
 
-            <FuelAndOilFold
+            <OilFields
+              reading={{
+                level: form.oilLevel,
+                hot: form.oilHot,
+                onLevel: (oilLevel) => set({ oilLevel }),
+                onHot: (oilHot) => set({ oilHot }),
+              }}
+              added={form.oilAddedQts}
+              onAdded={(oilAddedQts) => set({ oilAddedQts })}
+            />
+            <FuelFold
               fuel={form.fuel}
               onFuel={(field, value) => set({ fuel: editFuel(form.fuel, field, value) })}
               paidPersonally={form.fuelPaidPersonally}
               onPaidPersonally={(fuelPaidPersonally) => set({ fuelPaidPersonally })}
-              oil={form.oilAddedQts}
-              onOil={(oilAddedQts) => set({ oilAddedQts })}
-              reading={form.oilLevel === "" ? null : formatOilLevel(Number(form.oilLevel), form.oilHot)}
-            >
-              <OilLevelFields
-                level={form.oilLevel}
-                hot={form.oilHot}
-                onLevel={(oilLevel) => set({ oilLevel })}
-                onHot={(oilHot) => set({ oilHot })}
-              />
-            </FuelAndOilFold>
+            />
 
             <Textarea
               label="Notes"

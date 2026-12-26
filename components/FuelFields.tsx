@@ -9,7 +9,7 @@
 // third fills itself in, tinted, with a line saying which one was worked out.
 //
 // They sit on ONE row at every width, because that's the sum they are: gallons
-// times price is the total. What to do with them is said once, under the row.
+// times price is the total.
 import Input from "@/components/common/Input";
 import { derivedField, type FuelEntry, type FuelField } from "@/lib/fuel";
 
@@ -47,11 +47,11 @@ export default function FuelFields({
           />
         ))}
       </div>
-      <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-        {derived
-          ? `${LABELS[derived]} worked out for you.`
-          : "Type any two and the third fills in."}
-      </p>
+      {derived && (
+        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+          {LABELS[derived]} worked out for you.
+        </p>
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
-// A small number with a minus and a plus: night landings, quarts of oil. The
+// A small number with a minus and a plus: night landings. The
 // answer is nearly always 0, 1 or 2, so a tap beats opening the number pad;
-// the box still takes typing for the rest ("0.25", "12").
+// the box still takes typing for the rest ("12").
 //
 // The two buttons are hidden from assistive tech on purpose: a number input is
 // already a spinbutton with its own up and down, and a second pair announced
@@ -15,7 +15,6 @@ export default function Stepper({
   value,
   onChange,
   step = 1,
-  unit,
   hint,
 }: {
   label: string;
@@ -23,8 +22,6 @@ export default function Stepper({
   value: string;
   onChange: (value: string) => void;
   step?: number;
-  /** Drawn inside the box after the number ("qt"). */
-  unit?: string;
   hint?: string;
 }) {
   const id = useId();
@@ -54,8 +51,7 @@ export default function Stepper({
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {button(-1, "−")}
-        <span className="relative block">
-          <input
+        <input
             id={id}
             type="number"
             min="0"
@@ -64,20 +60,10 @@ export default function Stepper({
             value={value}
             placeholder="0"
             onChange={(e) => onChange(e.target.value)}
-            className={`h-11 w-20 rounded-lg border border-gray-300 bg-white text-sm focus:border-indigo-500
-              focus:outline-none focus:ring-1 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-800 ${
-                unit ? "pl-3 pr-8" : "px-2 text-center"
-              }`}
+            className="h-11 w-16 rounded-lg border border-gray-300 bg-white px-2 text-center text-sm
+              focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500
+              dark:border-gray-600 dark:bg-gray-800"
           />
-          {unit && (
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-gray-500 dark:text-gray-400"
-            >
-              {unit}
-            </span>
-          )}
-        </span>
         {button(1, "+")}
       </div>
     </div>
