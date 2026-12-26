@@ -31,6 +31,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -202,8 +203,12 @@ export default function LoadingProvider({
   const chromeless = pathname === "/login";
   const wholeWindow = !firstLoadDone || chromeless;
 
+  // Held steady: every page reads this context, and a fresh object per render
+  // re-rendered the whole page each time the splash came or went.
+  const controls = useMemo(() => ({ begin, report }), [begin, report]);
+
   return (
-    <LoadingContext.Provider value={{ begin, report }}>
+    <LoadingContext.Provider value={controls}>
       {children}
       {rendered && (
         <div

@@ -66,10 +66,13 @@ const OIL_MINIMUM_QTS = 4;
 /** Only used to scale the oil meter's track — twice the minimum reads sensibly. */
 const OIL_SCALE_QTS = 8;
 
+/** How many flights the utilisation chart reads. */
+const CHART_FLIGHTS = 300;
+
 function statusKeys(aircraftId: string | null) {
   return {
     preflights: `status-preflights:${aircraftId}`,
-    flights: `flights:${aircraftId}`,
+    flights: `status-flights:${aircraftId}`,
     bookings: `status-bookings:${aircraftId}`,
     squawks: `status-squawks:${aircraftId}`,
   };
@@ -107,8 +110,15 @@ export default function StatusPage() {
       // flights covers the window comfortably.
       fetchRemembered<ApiFlightSummary>(
         keys.flights,
-        `/api/flights?aircraftId=${aircraftId}&limit=300`
-      ).then(setFlights),
+        `/api/flights?aircraftId=${aircraftId}&limit=${CHART_FLIGHTS}`
+      ).then((rows) => {
+        setFlights(rows);
+        // Fewer than asked for is the whole log, so the log page can open on
+        // it. A full page isn't: its all-time totals would open short.
+        if (rows.length > 0 && rows.length < CHART_FLIGHTS) {
+          remember(`flights:${aircraftId}`, rows);
+        }
+      }),
       // Drawn from the club's own copy first — see lib/schedule.ts.
       readSchedule(
         `/api/reservations?aircraftId=${aircraftId}&from=${now.toISOString()}&to=${to}`,

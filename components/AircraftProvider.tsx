@@ -115,21 +115,20 @@ export default function AircraftProvider({ children }: { children: ReactNode }) 
     [aircraft, selectedId]
   );
 
-  return (
-    <Ctx.Provider
-      value={{
-        aircraft,
-        // A club with zero airplanes is loaded, not loading — the pages need to
-        // get past their splash to show the "seed one" message.
-        loading: aircraft === null,
-        selected,
-        selectAircraft,
-        refreshAircraft,
-      }}
-    >
-      {children}
-    </Ctx.Provider>
+  const value = useMemo(
+    () => ({
+      aircraft,
+      // A club with zero airplanes is loaded, not loading — the pages need to
+      // get past their splash to show the "seed one" message.
+      loading: aircraft === null,
+      selected,
+      selectAircraft,
+      refreshAircraft,
+    }),
+    [aircraft, selected, selectAircraft, refreshAircraft]
   );
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
 export function useAircraft(): AircraftCtx {

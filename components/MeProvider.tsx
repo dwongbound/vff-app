@@ -6,6 +6,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
@@ -31,9 +32,8 @@ export default function MeProvider({ children }: { children: ReactNode }) {
     return { status: res.status, me: data };
   }, []);
 
-  return (
-    <Ctx.Provider value={{ me, refreshMe, setMe }}>{children}</Ctx.Provider>
-  );
+  const value = useMemo(() => ({ me, refreshMe, setMe }), [me, refreshMe]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
 export function useMe(): MeCtx {

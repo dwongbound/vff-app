@@ -166,7 +166,10 @@ export async function GET(req: Request) {
   // entry. `mine=1&open=1` is the post-flight form asking whether it's here to
   // finish something rather than to start something.
   const openOnly = url.searchParams.get("open") === "1";
-  const limit = Math.min(Number(url.searchParams.get("limit") ?? 100), 500);
+  // The ceiling bounds a hostile query, not a real one: the log page asks for
+  // the whole log, because its all-time totals are only right over all of it.
+  const asked = Number(url.searchParams.get("limit") ?? 100);
+  const limit = Number.isInteger(asked) && asked > 0 ? Math.min(asked, 5000) : 100;
 
   const rows = await prisma.flight.findMany({
     where: {

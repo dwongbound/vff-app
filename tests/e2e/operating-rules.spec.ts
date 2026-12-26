@@ -5,7 +5,6 @@ import { expect, test } from "@playwright/test";
 import {
   gotoTab,
   openMeters,
-  openPostflightSection,
   signIn,
   fillLandedAt,
   postflightTachStart,

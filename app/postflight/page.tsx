@@ -47,7 +47,7 @@ import {
   type Answers,
   type Values,
 } from "@/lib/checkouts";
-import { clubDateKey, formatDay, formatTime, formatTimeRange, toDateInputValue } from "@/lib/dates";
+import { formatDay, formatTime, formatTimeRange, toDateInputValue } from "@/lib/dates";
 import { lastFiledReading, pickStartReading } from "@/lib/flightSession";
 import { useLastFiledFlight } from "@/components/useLastFiledFlight";
 import { landingFeesFor, landingFeesInputFor, type FeeTable } from "@/lib/landingFees";
@@ -62,10 +62,10 @@ import {
   tachHours,
   validateMeters,
 } from "@/lib/hours";
+import { useInstructors } from "@/components/useInstructors";
+import { useTodaysPreflight } from "@/components/useTodaysPreflight";
 import type {
-  ApiCheckout,
   ApiFlightSummary,
-  ApiMember,
   ApiReservation,
 } from "@/lib/types";
 import { FlightTypeSelect } from "@/components/FlightType";
@@ -161,9 +161,7 @@ export default function PostflightPage() {
   // `bookedInstructor` below, which is why this picker hides in that case.
   const [instructorId, setInstructorId] = useState("");
   const [purpose, setPurpose] = useState<Purpose | "">("");
-  const [instructors, setInstructors] = useState<ApiMember[] | null>(null);
-  /** Today's signed-off preflight walk, if there is one — the start meters. */
-  const [todaysPreflight, setTodaysPreflight] = useState<ApiCheckout | null>(null);
+  const instructors = useInstructors(withInstructor);
   /**
    * The flight this form is here to FINISH, if there is one.
    *
@@ -231,37 +229,7 @@ export default function PostflightPage() {
   // Today's preflight walk, for the start meters below. Only TODAY's: a reading
   // from last week is a number about a different flight, and quietly prefilling
   // it would be worse than leaving the box empty.
-  useEffect(() => {
-    if (!aircraftId) return;
-    let live = true;
-    fetchJsonArray<ApiCheckout>(
-      `/api/checkouts?aircraftId=${aircraftId}&kind=PREFLIGHT&limit=5`
-    ).then((rows) => {
-      if (!live) return;
-      const today = clubDateKey(new Date());
-      setTodaysPreflight(
-        rows.find(
-          (r) => r.completedAt != null && clubDateKey(r.completedAt) === today
-        ) ?? null
-      );
-    });
-    return () => {
-      live = false;
-    };
-  }, [aircraftId]);
-
-  // The roster, only once somebody says they flew with an instructor. Most
-  // flights aren't lessons, and this page otherwise never needs it.
-  useEffect(() => {
-    if (!withInstructor || instructors !== null) return;
-    let live = true;
-    fetchJsonArray<ApiMember>("/api/members").then((rows) => {
-      if (live) setInstructors(rows.filter((m) => m.positions.includes("INSTRUCTOR")));
-    });
-    return () => {
-      live = false;
-    };
-  }, [withInstructor, instructors]);
+  const todaysPreflight = useTodaysPreflight(aircraftId);
 
   /** The CFI the chosen booking already names, if any. */
   const bookedInstructor =

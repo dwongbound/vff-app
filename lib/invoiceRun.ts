@@ -45,46 +45,39 @@ export async function prepareInvoices(opts: {
   });
   const ids = members.map((m) => m.id);
 
-  const charges = await prisma.charge.findMany({
-    where: {
-      memberId: { in: ids },
-      deletedAt: null,
-      voided: false,
-      ...(scope === "all" ? {} : { period: scope }),
-    },
-    select: {
-      memberId: true,
-      kind: true,
-      amountCents: true,
-      description: true,
-      period: true,
-      incurredOn: true,
-      voided: true,
-    },
-  });
-  // Each member's running balance across EVERY month — the line under a
-  // month's invoice — and, for a month, what they owed before it.
+  // Four independent reads of the same members. `owed` is each one's running
+  // balance across EVERY month — the line under a month's invoice — and
+  // `before`, for a month, what they owed before it.
   const live = { memberId: { in: ids }, deletedAt: null, voided: false };
-  const owed = await prisma.charge.groupBy({
-    by: ["memberId"],
-    where: live,
-    _sum: { amountCents: true },
-  });
-  const owedBy = new Map(owed.map((o) => [o.memberId, o._sum.amountCents ?? 0]));
-  const before =
+  const [charges, owed, before, sends] = await Promise.all([
+    prisma.charge.findMany({
+      where: { ...live, ...(scope === "all" ? {} : { period: scope }) },
+      select: {
+        memberId: true,
+        kind: true,
+        amountCents: true,
+        description: true,
+        period: true,
+        incurredOn: true,
+        voided: true,
+      },
+    }),
+    prisma.charge.groupBy({ by: ["memberId"], where: live, _sum: { amountCents: true } }),
     scope === "all"
       ? []
-      : await prisma.charge.groupBy({
+      : prisma.charge.groupBy({
           by: ["memberId"],
           where: { ...live, period: { lt: scope } },
           _sum: { amountCents: true },
-        });
+        }),
+    prisma.invoiceSend.findMany({
+      where: { memberId: { in: ids }, scope },
+      orderBy: { sentAt: "desc" },
+      select: { memberId: true, sentAt: true },
+    }),
+  ]);
+  const owedBy = new Map(owed.map((o) => [o.memberId, o._sum.amountCents ?? 0]));
   const beforeBy = new Map(before.map((o) => [o.memberId, o._sum.amountCents ?? 0]));
-  const sends = await prisma.invoiceSend.findMany({
-    where: { memberId: { in: ids }, scope },
-    orderBy: { sentAt: "desc" },
-    select: { memberId: true, sentAt: true },
-  });
   const lastSent = new Map<string, Date>();
   for (const s of sends) if (!lastSent.has(s.memberId)) lastSent.set(s.memberId, s.sentAt);
 

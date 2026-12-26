@@ -76,7 +76,7 @@ import { landingFeesInputFor } from "@/lib/landingFees";
 import { EMPTY_FUEL, editFuel, fuelPayload, hasFuel, restoreFuel, type FuelField } from "@/lib/fuel";
 import { QUEUED_NOTICE } from "@/lib/offline";
 import { flightJob, hasPending } from "@/lib/outbox";
-import { clubDateKey, formatDay, toDateInputValue } from "@/lib/dates";
+import { formatDay, toDateInputValue } from "@/lib/dates";
 import {
   LANDED_AT_HINT,
   START_AIRPORT,
@@ -92,7 +92,8 @@ import {
   tachHours,
   validateMeters,
 } from "@/lib/hours";
-import type { ApiCheckout, ApiFlightSummary } from "@/lib/types";
+import { useTodaysPreflight } from "@/components/useTodaysPreflight";
+import type { ApiFlightSummary } from "@/lib/types";
 import { lastFiledReading, pickStartReading } from "@/lib/flightSession";
 import { FlightTypeSelect } from "@/components/FlightType";
 import { isPurpose, type Purpose } from "@/lib/constants";
@@ -133,7 +134,6 @@ export default function QuickLogPage() {
   // meter reading with no name and no date on it is a number you can't decide
   // whether to trust: "1509.0, Alex Rivera, Tuesday" tells you at a glance
   // whether anything has happened to the airplane since.
-  const [todaysPreflight, setTodaysPreflight] = useState<ApiCheckout | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -186,24 +186,7 @@ export default function QuickLogPage() {
 
   // Today's preflight walk, for a start reading somebody has already taken off
   // the panel. Only TODAY's — last week's is a number about a different flight.
-  useEffect(() => {
-    if (!aircraftId) return;
-    let live = true;
-    fetchJsonArray<ApiCheckout>(
-      `/api/checkouts?aircraftId=${aircraftId}&kind=PREFLIGHT&limit=5`
-    ).then((rows) => {
-      if (!live) return;
-      const today = clubDateKey(new Date());
-      setTodaysPreflight(
-        rows.find(
-          (r) => r.completedAt != null && clubDateKey(r.completedAt) === today
-        ) ?? null
-      );
-    });
-    return () => {
-      live = false;
-    };
-  }, [aircraftId]);
+  const todaysPreflight = useTodaysPreflight(aircraftId);
 
   // Each start box MIRRORS the best reading the app has until the member types
   // in that box, at which point it stops following and their number stands.
