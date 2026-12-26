@@ -118,6 +118,19 @@ describe("card order", () => {
     expect(runway.some((s) => s.id === "fiveps")).toBe(false);
   });
 
+  // Dylan, 2026-12-26: "lights camera action is just lights transponder and
+  // mixture full rich". Trim and flaps are still checked, ending the runup.
+  it("keeps Lights, Camera, Action to three items", () => {
+    const ids = (id: string) =>
+      RUNWAY_CHECKOUT.sections.find((s) => s.id === id)!.items.map((i) => i.id);
+    expect(ids("pretakeoff")).toEqual([
+      "pretakeoff.lights",
+      "pretakeoff.transponder",
+      "pretakeoff.mixture",
+    ]);
+    expect(ids("runup").slice(-2)).toEqual(["pretakeoff.trim", "pretakeoff.flaps"]);
+  });
+
   // The club's shutdown order: the meters are read with the electrics still
   // on, and the master and CO detector come off after them.
   it("reads the meters before the master goes off", () => {

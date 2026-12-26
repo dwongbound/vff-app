@@ -748,7 +748,8 @@ owns the only splash in the app.
   with a list is just another list)
   + standard briefing;
   `RUNWAY_CHECKOUT` = passengers → before start → pre-lube → start → runup →
-  pre-takeoff (the club's 5 Ps used to close it and were taken off in v4);
+  pre-takeoff, which is exactly three lines — lights, transponder, mixture full
+  rich; trim and flaps end the runup (the 5 Ps came off in v4);
   `TURNOFF_CHECKOUT` = after landing / shutdown / outside
   parking, answered on the post-flight form. Every helper takes a
   `CheckoutKind`: `parseAnswers`, `countChecked`, `isComplete`, `missingItems`,
