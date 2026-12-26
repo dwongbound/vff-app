@@ -94,21 +94,24 @@ const config: Config = {
           "0%, 100%": { transform: "translateY(0) rotate(-1.5deg)" },
           "50%": { transform: "translateY(-10px) rotate(1.5deg)" },
         },
-        // Clouds streaming past the (stationary) plane, right to left.
-        drift: {
-          "0%": { transform: "translateX(120%)", opacity: "0" },
-          "15%, 85%": { opacity: "0.9" },
-          "100%": { transform: "translateX(-160%)", opacity: "0" },
+        // Clouds crossing the WHOLE loading screen, right to left. `cqw` is the
+        // screen's own width (LoadingScreen is the container), so one keyframe
+        // serves a phone and a desktop; -100% is the cloud's own width, which
+        // takes it fully off the left edge.
+        "cloud-pass": {
+          "0%": { transform: "translateX(100cqw)" },
+          "100%": { transform: "translateX(-100%)" },
         },
-        // Soft breathing pulse for the app name on the splash.
-        "pulse-name": {
-          "0%, 100%": { opacity: "0.6", transform: "scale(0.99)" },
-          "50%": { opacity: "1", transform: "scale(1.015)" },
+        // The hills under the loading screen's sky. The strip is drawn twice
+        // side by side, so sliding it half its width loops without a seam.
+        hills: {
+          "0%": { transform: "translateX(0)" },
+          "100%": { transform: "translateX(-50%)" },
         },
-        // Radiating rings behind the splash mark (sun glare through haze).
-        radiate: {
-          "0%": { transform: "scale(0.6)", opacity: "0.6" },
-          "100%": { transform: "scale(1.8)", opacity: "0" },
+        // One flap of the loading screen's split-flap board falling over.
+        flap: {
+          "0%, 100%": { transform: "rotateX(0deg)" },
+          "50%": { transform: "rotateX(-88deg)" },
         },
         // Draws a checkmark by animating the SVG stroke into view (the path
         // sets `stroke-dasharray/-dashoffset: 24` so it starts hidden). Used
@@ -129,9 +132,9 @@ const config: Config = {
         jump: "jump 1.2s ease-in-out infinite",
         prop: "prop 0.32s linear infinite",
         fly: "fly 3.2s ease-in-out infinite",
-        drift: "drift 4s linear infinite",
-        "pulse-name": "pulse-name 1.8s ease-in-out infinite",
-        radiate: "radiate 2s ease-out infinite",
+        "cloud-pass": "cloud-pass 8s linear infinite",
+        hills: "hills 30s linear infinite",
+        flap: "flap 0.09s ease-in",
         // Ticked dozens of times a walk, so short: 250ms on the strong ease-out
         // (globals.css). The tick itself lands instantly; this is the mark.
         "check-draw": "check-draw 0.25s cubic-bezier(0.23, 1, 0.32, 1) forwards",

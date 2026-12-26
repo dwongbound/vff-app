@@ -311,10 +311,10 @@ html.dark .scrollbar-visible::-webkit-scrollbar-thumb {
   }
 
   .animate-fly,
-  .animate-drift,
+  .animate-cloud-pass,
+  .animate-hills,
+  .animate-flap,
   .animate-prop,
-  .animate-radiate,
-  .animate-pulse-name,
   .animate-jump {
     animation: none !important;
   }
