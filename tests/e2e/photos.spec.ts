@@ -11,6 +11,7 @@ import {
   fillLandedAt,
   postflightTachStart,
   shutdownTach,
+  BASE_URL,
 } from "./helpers";
 
 // A real 2×2 PNG, hand-assembled so the suite doesn't need a fixture file on
@@ -108,7 +109,7 @@ test("photo bytes are only served to signed-in members", async ({ page, browser 
 
   // …and confirm the same URL without the session cookie is turned away.
   const anonymous = await browser.newContext();
-  const res = await anonymous.request.get(`http://localhost:3100${url}`);
+  const res = await anonymous.request.get(`${BASE_URL}${url}`);
   expect(res.status()).toBe(401);
   await anonymous.close();
 });

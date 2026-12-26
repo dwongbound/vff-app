@@ -3,9 +3,9 @@
 // one loader on screen and the page never flashes through before it appears.
 //
 // Three things drive it:
-//   • begin()          — called the instant a nav tab is clicked, so the
-//                        loader appears immediately, before the next page
-//                        has even mounted.
+//   • begin()          — called the instant a nav tab is clicked, so a page
+//                        that's slow to arrive is covered before it mounts
+//                        (after NAV_GRACE_MS: most switches beat it).
 //   • usePageLoading() — each page reports its own data-loading state.
 //   • AuthGate         — reports through the same hook while it verifies the
 //                        session, instead of rendering a second splash of its
@@ -31,6 +31,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useRef,
   useState,
 } from "react";
 import { usePathname } from "next/navigation";
@@ -46,6 +47,9 @@ type Controls = {
 // `duration-300` class below and the timer that closes the initial load.
 const FADE_MS = 300;
 
+/** How long a navigation gets to finish before the splash covers it. */
+const NAV_GRACE_MS = 120;
+
 const LoadingContext = createContext<Controls>({
   begin: () => {},
   report: () => {},
@@ -55,7 +59,7 @@ const LoadingContext = createContext<Controls>({
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-/** Returns begin(): show the loader immediately on a navigation click. */
+/** Returns begin(): tell the loader a navigation has started. */
 export function useBeginNavigation() {
   return useContext(LoadingContext).begin;
 }
@@ -110,7 +114,18 @@ export default function LoadingProvider({
   // component — React re-runs it before committing.)
   if (visible && !rendered) setRendered(true);
 
-  const begin = useCallback(() => setNavigating(true), []);
+  // The click signal waits a beat. A tab whose page is already here (its code
+  // prefetched, its data remembered — lib/pageCache.ts) switches in a few
+  // milliseconds, and a splash over that is the only slow thing about it.
+  const navTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelBegin = useCallback(() => {
+    if (navTimer.current) clearTimeout(navTimer.current);
+    navTimer.current = null;
+  }, []);
+  const begin = useCallback(() => {
+    cancelBegin();
+    navTimer.current = setTimeout(() => setNavigating(true), NAV_GRACE_MS);
+  }, [cancelBegin]);
 
   // The page under the overlay is disabled for as long as the overlay is up:
   // the splash covers it to the eye, but not to a keyboard or a screen
@@ -144,8 +159,10 @@ export default function LoadingProvider({
   // reason: if the new page is still loading the overlay stays up, and if it
   // rendered instantly this is what lets the overlay fade out.
   useEffect(() => {
+    cancelBegin();
     setNavigating(false);
-  }, [pathname]);
+    return cancelBegin;
+  }, [pathname, cancelBegin]);
 
   // Close the initial-load episode. Deliberately one fade AFTER the last
   // reporter finishes, not the instant it does: the splash is still on screen

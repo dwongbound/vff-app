@@ -33,7 +33,8 @@ import { notifyAircraftChanged, useAircraft } from "@/components/AircraftProvide
 import { usePageLoading } from "@/components/LoadingProvider";
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import { useMe } from "@/components/MeProvider";
-import { fetchJsonArray, fetchJsonObject, sendJson } from "@/lib/api";
+import { fetchJsonObject, sendJson } from "@/lib/api";
+import { fetchRemembered, recall } from "@/lib/pageCache";
 import {
   SIGNATURE_LABELS,
   SIGNATURE_TONES,
@@ -86,7 +87,9 @@ function FlightLog() {
   // Where a row's status badges sit — see `statusBadges`. One place or the
   // other, never both in the DOM (the Finances table/list rule).
   const wide = useMediaQuery(SM_UP, true);
-  const [flights, setFlights] = useState<ApiFlightSummary[] | null>(null);
+  const [flights, setFlights] = useState<ApiFlightSummary[] | null>(() =>
+    recall(`flights:${aircraftId}`)
+  );
   // Opens on YOUR flying, the way Finances opens on your own statement. A
   // member coming to the log almost always came to answer a question about
   // themselves — "am I current", "what did I fly last month" — and the club
@@ -119,7 +122,8 @@ function FlightLog() {
   // and with it the second request every visit to this tab made.
   const refresh = useCallback(async () => {
     if (!aircraftId) return;
-    const rows = await fetchJsonArray<ApiFlightSummary>(
+    const rows = await fetchRemembered<ApiFlightSummary>(
+      `flights:${aircraftId}`,
       `/api/flights?aircraftId=${aircraftId}&limit=300`
     );
     setFlights(rows);

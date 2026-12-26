@@ -10,7 +10,7 @@ import { clearOpenSessions, signIn } from "./helpers";
 //
 // The browser is genuinely offline here (`context.setOffline`), so the POST
 // fails exactly as it does on a ramp, rather than a mocked route pretending
-// to. There's no service worker under `next dev` — this is the outbox alone.
+// to. The e2e build registers no service worker — this is the outbox alone.
 test.beforeEach(async ({ page }) => {
   await signIn(page);
   // A file with a session open FINISHES that entry rather than inserting one.

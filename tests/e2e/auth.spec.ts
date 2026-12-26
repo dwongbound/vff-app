@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./helpers";
+import { signInWithForm } from "./helpers";
 
 test("signed-out visitors are sent to the login page", async ({ page }) => {
   await page.goto("/reservations");
@@ -7,7 +7,7 @@ test("signed-out visitors are sent to the login page", async ({ page }) => {
 });
 
 test("a member can sign in and reach the schedule", async ({ page }) => {
-  await signIn(page);
+  await signInWithForm(page);
   await expect(page).toHaveURL(/\/reservations/);
   // The rail's top level, in flight order. The two GROUPS (Plane Status,
   // Checkouts) are collapsed here on purpose — a rail sub-list only expands

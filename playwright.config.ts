@@ -7,6 +7,9 @@
 // app on port 3100 with env/test.env automatically.
 import { defineConfig, devices } from "@playwright/test";
 
+/** One server per run. Set it (with DATABASE_URL and NEXTAUTH_URL) to run two at once. */
+const PORT = process.env.E2E_PORT ?? "3100";
+
 export default defineConfig({
   testDir: "./tests/e2e",
   globalSetup: "./tests/e2e/global-setup.ts",
@@ -18,14 +21,13 @@ export default defineConfig({
   // broken test then cost three full 90 s timeouts — the reason red runs took
   // 15–25 minutes against a 10-minute budget (Dylan, 2026-12-07).
   retries: 1,
-  // The suite runs against `next dev`, which compiles each route the first
-  // time a test visits it — in a container that can take longer than the 30s
-  // default before the page even renders. Generous per-test and per-assertion
-  // budgets keep a cold compile from being reported as a broken app.
-  timeout: 90_000,
-  expect: { timeout: 30_000 },
+  // The suite runs against a production build (scripts/e2e-server.sh), so a page
+  // answers in milliseconds and these are only ever reached by a broken test.
+  // They were 90 s / 30 s to ride out `next dev` compiling each route.
+  timeout: 60_000,
+  expect: { timeout: 15_000 },
   use: {
-    baseURL: "http://localhost:3100",
+    baseURL: `http://localhost:${PORT}`,
     trace: "retain-on-failure",
   },
   // Three projects, one per shape the app takes:
@@ -73,8 +75,9 @@ export default defineConfig({
   ],
   webServer: {
     command: "npm run e2e:server",
-    url: "http://localhost:3100/login",
+    url: `http://localhost:${PORT}/login`,
     reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    // Covers the production build it makes first (scripts/e2e-server.sh).
+    timeout: 240_000,
   },
 });

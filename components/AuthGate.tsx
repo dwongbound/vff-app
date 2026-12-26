@@ -30,6 +30,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const { status } = useSession();
   const { refreshMe } = useMe();
   const isPublic = isPublicPath(pathname);
+  const signedIn = !isPublic && status !== "unauthenticated";
   // Flips true once /api/me confirms the session's user still exists.
   const [verified, setVerified] = useState(false);
 
@@ -41,7 +42,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   usePageLoading(blocking);
 
   useEffect(() => {
-    if (isPublic || status !== "authenticated") return;
+    // Asked straight away rather than after /api/auth/session has answered:
+    // proxy.ts only serves this page to somebody holding a session, so waiting
+    // to be told so again just put one round trip in front of another.
+    if (!signedIn) return;
     let cancelled = false;
     refreshMe()
       .then(({ status: httpStatus }) => {
@@ -63,7 +67,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [status, isPublic, refreshMe]);
+  }, [signedIn, refreshMe]);
 
   // Belt-and-suspenders for the no-session case (proxy.ts handles it at the
   // edge, but if we ever get here client-side, redirect rather than render).

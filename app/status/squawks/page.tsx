@@ -26,7 +26,8 @@ import { notifyAircraftChanged, useAircraft } from "@/components/AircraftProvide
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { useMe } from "@/components/MeProvider";
-import { fetchJsonArray, sendJson } from "@/lib/api";
+import { sendJson } from "@/lib/api";
+import { fetchRemembered, recall } from "@/lib/pageCache";
 import { formatDay } from "@/lib/dates";
 import { squawkJob } from "@/lib/outbox";
 import {
@@ -47,7 +48,9 @@ export default function SquawksPage() {
   const outbox = useOutbox();
   const aircraftId = selected?.id ?? null;
 
-  const [squawks, setSquawks] = useState<ApiSquawk[] | null>(null);
+  const [squawks, setSquawks] = useState<ApiSquawk[] | null>(() =>
+    recall(`squawks:${aircraftId}`)
+  );
   const [showClosed, setShowClosed] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -74,7 +77,8 @@ export default function SquawksPage() {
     // Always fetch everything and filter in the client: the list is small, and
     // toggling "show closed" shouldn't cost a round trip or a loading flash.
     setSquawks(
-      await fetchJsonArray<ApiSquawk>(
+      await fetchRemembered<ApiSquawk>(
+        `squawks:${aircraftId}`,
         `/api/squawks?aircraftId=${aircraftId}&status=all`
       )
     );

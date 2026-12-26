@@ -2,7 +2,8 @@
 // A 401 here is how AuthGate detects a "ghost" session (valid JWT, deleted
 // user) and signs it out.
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth";
+import { getServerSession } from "next-auth";
+import { authOptions, getSessionUser } from "@/lib/auth";
 import { capabilitiesFor, type Position } from "@/lib/positions";
 import { prisma } from "@/lib/prisma";
 import { parseInviteEmail } from "@/lib/calendarInvites";
@@ -74,11 +75,15 @@ const SELECT = {
 } as const;
 
 export async function GET() {
-  const session = await getSessionUser();
-  if (!session) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
+  // One read, not two: this is the request every app open waits on, and
+  // getSessionUser() would fetch the same row a moment before we did. The
+  // `removedAt` check is its rule — a removed member's session is over.
+  const session = await getServerSession(authOptions);
+  const id = session?.user?.id;
+  if (!id) return NextResponse.json({ error: "Not signed in." }, { status: 401 });
 
-  const me = await prisma.user.findUnique({
-    where: { id: session.id },
+  const me = await prisma.user.findFirst({
+    where: { id, removedAt: null },
     select: SELECT,
   });
   if (!me) return NextResponse.json({ error: "Not signed in." }, { status: 401 });

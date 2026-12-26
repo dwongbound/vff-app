@@ -182,7 +182,13 @@ export async function ensureRecurringChargesFor(periods: Period[]) {
   const billable = periods.filter((p) => isBillablePeriod(p));
   if (billable.length === 0) return;
 
-  const rules = await prisma.recurringCharge.findMany({
+  // The rules and the roster don't depend on each other, so they're read at
+  // once; likewise the club's lines and the members' below, which are keyed by
+  // different unique indexes and never touch the same row.
+  const membersRead = prisma.user.findMany({
+    select: { id: true, createdAt: true, removedAt: true },
+  });
+  const rulesRead = prisma.recurringCharge.findMany({
     where: { active: true },
     select: {
       id: true,
@@ -196,16 +202,9 @@ export async function ensureRecurringChargesFor(periods: Period[]) {
       aircraftId: true,
     },
   });
+  const [rules, members] = await Promise.all([rulesRead, membersRead]);
   if (rules.length === 0) return;
 
-  await ensureClubRuleLines(
-    rules.filter((r) => r.club),
-    billable
-  );
-
-  const members = await prisma.user.findMany({
-    select: { id: true, createdAt: true, removedAt: true },
-  });
   // Removed members stay on this roster: the months they WERE here still
   // bill, and `membersBilledBy` stops them at the month they left.
   const roster = members.map((m) => ({
@@ -248,9 +247,16 @@ export async function ensureRecurringChargesFor(periods: Period[]) {
     }
   }
 
-  if (rows.length === 0) return;
-  // skipDuplicates is what makes the second call a no-op rather than an error.
-  await prisma.charge.createMany({ data: rows, skipDuplicates: true });
+  await Promise.all([
+    ensureClubRuleLines(
+      rules.filter((r) => r.club),
+      billable
+    ),
+    // skipDuplicates is what makes the second call a no-op rather than an error.
+    rows.length > 0
+      ? prisma.charge.createMany({ data: rows, skipDuplicates: true })
+      : null,
+  ]);
 }
 
 /**

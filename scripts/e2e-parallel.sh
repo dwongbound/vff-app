@@ -9,7 +9,7 @@
 # run and some depend on order (see CLAUDE.md — runway.spec asserts nobody has
 # walked a preflight yet today), so `workers: 1` stays. A SHARD is different:
 # it is a whole second copy of the world — its own Postgres (reset and seeded
-# by global-setup), its own `next dev`, its own browser — running a slice of
+# by global-setup), its own server, its own browser — running a slice of
 # the spec FILES in their usual order. Ordering still holds inside a shard,
 # and shards can't see each other's data at all.
 #
@@ -17,7 +17,7 @@
 # (later runs reuse it), and N shards means N dev servers and N browsers at
 # once — about 1.5 GB of memory each — and they compete for Docker's CPUs.
 # The speed-up is bounded by Docker Desktop's allowance (Settings → Resources),
-# not the Mac's: at 4 CPUs, three shards each compiling with `next dev` barely
+# not the Mac's: at 4 CPUs, three shards each making a build at once barely
 # beat one. Give Docker ~2 CPUs per shard.
 set -uo pipefail
 
