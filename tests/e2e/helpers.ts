@@ -406,7 +406,14 @@ export async function widerThanTheScreen(page: Page): Promise<string[]> {
       }
       return false;
     };
+    // The splash's clouds and hills cross its box on purpose and are clipped
+    // by it, and the splash is still in the DOM while it fades out — so what
+    // is INSIDE it is scenery, not layout. The splash's own box is still held
+    // to the screen.
+    const inSplash = (el: Element) =>
+      el.parentElement?.closest('[role="status"][aria-label="Loading"]') != null;
     const out = [...document.querySelectorAll("body *")].filter((el) => {
+      if (inSplash(el)) return false;
       const box = el.getBoundingClientRect();
       if (box.width <= 1 || box.height <= 1) return false;
       return (box.right > vw + 0.5 || box.left < -0.5) && !inSideScroller(el);
