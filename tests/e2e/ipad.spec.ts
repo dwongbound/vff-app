@@ -105,7 +105,7 @@ test("Finances keeps its table on a tablet, with a floating + in the corner", as
   expect(view.height - (box.y + box.height)).toBeLessThan(40);
   await fab.click();
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByRole("group", { name: "What kind of money" })).toBeVisible();
+  await expect(sheet.getByText("What happened?")).toBeVisible();
   await sheet.getByRole("button", { name: "Close dialog" }).click();
   await expect(sheet).toBeHidden();
   const overflow = await page.evaluate(() => {

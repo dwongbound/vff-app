@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import Badge from "@/components/common/Badge";
 import Button from "@/components/common/Button";
+import Choice from "@/components/common/Choice";
+import FoldRow from "@/components/common/FoldRow";
 import Input from "@/components/common/Input";
 import MoneyInput from "@/components/common/MoneyInput";
 import LoadingDots from "@/components/common/LoadingDots";
@@ -22,6 +24,13 @@ function recurringAppliesTo(rule: ApiRecurringCharge): string {
   if (rule.member) return rule.member.name;
   return "Every member";
 }
+
+/** What each direction does, under the chips. */
+const DIRECTION_HINTS = {
+  charge: "Bills every member each month, or just one.",
+  payback: "The club owes one member this much each month.",
+  club: "Comes out of the club's account on each month's last day. Bills nobody.",
+};
 
 /** The rules table's amount cell: which way, how much, and per what. */
 function recurringAmount(rule: ApiRecurringCharge): string {
@@ -110,7 +119,27 @@ export default function RecurringModal({
     loadRules();
   }, [loadRules]);
 
+  /** What stops the new rule being added, or null. */
+  function ruleProblem(): string | null {
+    if (!label.trim()) return "Give it a name.";
+    if (amount === "") return "Enter an amount.";
+    if (!startMonth) return "Pick the month it starts.";
+    if (payback && !clubCost && !ruleMemberId) return "Pick who gets paid.";
+    return null;
+  }
+
+  /** Which of the three directions is picked, as the chips hold it. */
+  function direction(): "charge" | "payback" | "club" {
+    if (clubCost) return "club";
+    return payback ? "payback" : "charge";
+  }
+
   async function addRule() {
+    const problem = ruleProblem();
+    if (problem) {
+      setError(problem);
+      return;
+    }
     setError(null);
     setBusy(true);
     const result = await sendJson("/api/finances/recurring", "POST", {
@@ -168,14 +197,18 @@ export default function RecurringModal({
   }
 
   return (
-    <Modal open onClose={onClose} title="Recurring charges & rate" size="lg">
+    <Modal open onClose={onClose} title="Monthly charges and rate"
+      footer={
+        <Button variant="secondary" onClick={onClose}>
+          Close
+        </Button>
+      }
+    >
       <div className="space-y-5">
         <section className="space-y-3">
           <h3 className="text-sm font-semibold">Hourly rate</h3>
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            Charged per tach hour on every filed flight. Changing it prices
-            future flights — statements already issued keep the rate they were
-            billed at.
+            Prices flights filed from now on. Past statements don&rsquo;t change.
           </p>
           {fleet.length === 0 ? (
             <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -198,9 +231,6 @@ export default function RecurringModal({
               ))}
             </Select>
           )}
-          {/* Field on its own line, action beneath it. Sitting a Button next
-              to an Input in an items-end flex looks aligned until one of them
-              grows a hint or an error, at which point the labels stagger. */}
           <MoneyInput
             label={
               tailNumber ? `Dollars per tach hour — ${tailNumber}` : "Dollars per tach hour"
@@ -210,7 +240,6 @@ export default function RecurringModal({
           />
           <div className="flex justify-end">
             <Button
-              size="sm"
               variant="secondary"
               onClick={saveRate}
               disabled={busy || !aircraftId || rate === ""}
@@ -221,126 +250,78 @@ export default function RecurringModal({
         </section>
 
         <section className="space-y-2">
-          <h3 className="text-sm font-semibold">Monthly charges &amp; paybacks</h3>
+          <h3 className="text-sm font-semibold">Every month</h3>
           {rules === null ? (
             <LoadingDots size="sm" />
           ) : rules.length === 0 ? (
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              None yet — add one below. A charge bills every member each month;
-              a payback credits one member each month.
+              None yet.
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-sm">
-                <thead>
-                  <tr className="border-b border-gray-200 text-xs uppercase tracking-wide text-gray-500 dark:border-gray-700 dark:text-gray-400">
-                    <th scope="col" className="py-1.5 pr-3 text-left font-medium">
-                      Charge
-                    </th>
-                    <th scope="col" className="py-1.5 pr-3 text-left font-medium">
-                      Billed to
-                    </th>
-                    <th scope="col" className="py-1.5 pr-3 text-right font-medium">
-                      Amount
-                    </th>
-                    <th scope="col" className="py-1.5 text-right font-medium">
-                      <span className="sr-only">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
-                  {rules.map((rule) => (
-                    <tr key={rule.id} className={rule.active ? "" : "opacity-60"}>
-                      <td className="py-2 pr-3">
-                        {rule.label}
-                        {/* A payback is chipped rather than left to be read off
-                            a minus sign in the amount column. Which direction
-                            the money goes is the most important thing about
-                            the row, and a leading "−" is one glyph. */}
-                        {rule.club ? (
-                          <span className="ml-2 align-middle">
-                            <Badge tone="amber">Club pays</Badge>
-                          </span>
-                        ) : (
-                          isPayback(rule) && (
-                            <span className="ml-2 align-middle">
-                              <Badge tone="green">Payback</Badge>
-                            </span>
-                          )
-                        )}
-                        {!rule.active && (
-                          <span className="ml-2 text-xs uppercase tracking-wide text-gray-400">
-                            stopped
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2 pr-3 text-gray-500 dark:text-gray-400">
-                        {recurringAppliesTo(rule)}
-                      </td>
-                      <td
-                        className={`tabular whitespace-nowrap py-2 pr-3 text-right font-medium ${
-                          isPayback(rule) && !rule.club ? "text-green-700 dark:text-green-400" : ""
-                        }`}
-                      >
-                        {recurringAmount(rule)}
-                      </td>
-                      <td className="py-2 text-right">
-                        <button
-                          onClick={() => toggleRule(rule)}
-                          disabled={busy}
-                          className="text-xs font-medium text-gray-500 hover:underline disabled:opacity-50 dark:text-gray-400"
-                        >
-                          {rule.active ? "Stop" : "Restart"}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            // A list, not a table: four columns ran off a phone's edge and took
+            // the Stop button with them.
+            <ul className="divide-y divide-gray-200 border-t border-gray-200 text-sm dark:divide-gray-700 dark:border-gray-700">
+              {rules.map((rule) => (
+                <li key={rule.id} className="flex min-h-14 items-center gap-3 py-2">
+                  <div className={`min-w-0 flex-1 ${rule.active ? "" : "opacity-60"}`}>
+                    <p>
+                      {rule.label}
+                      {/* Chipped rather than left to be read off a minus sign:
+                          which way the money goes is the row's main fact. */}
+                      {rule.club && (
+                        <span className="ml-2 align-middle">
+                          <Badge tone="amber">Club pays</Badge>
+                        </span>
+                      )}
+                      {!rule.club && isPayback(rule) && (
+                        <span className="ml-2 align-middle">
+                          <Badge tone="green">Payback</Badge>
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                      {recurringAppliesTo(rule)}
+                      {!rule.active && " · stopped"}
+                    </p>
+                  </div>
+                  <span
+                    className={`tabular whitespace-nowrap font-medium ${
+                      isPayback(rule) && !rule.club ? "text-green-700 dark:text-green-400" : ""
+                    } ${rule.active ? "" : "opacity-60"}`}
+                  >
+                    {recurringAmount(rule)}
+                  </span>
+                  <Button
+                    variant="secondary"
+                    className="min-h-11"
+                    onClick={() => toggleRule(rule)}
+                    disabled={busy}
+                  >
+                    {rule.active ? "Stop" : "Restart"}
+                  </Button>
+                </li>
+              ))}
+            </ul>
           )}
 
-          {/* Both fields the same shape, on a grid, with the action on its own
-              row — the old side-by-side row staggered because only one of them
-              carried a hint. */}
-          <div className="space-y-3 border-t border-gray-100 pt-3 dark:border-gray-700">
-            {/* Direction first, because it changes what every other field in
-                this form means — and because getting it wrong bills somebody
-                instead of paying them. Two buttons rather than a checkbox
-                labelled "payback": a checkbox has an unlabelled state, and the
-                unlabelled state here is "money leaves the club". */}
-            <div className="flex flex-wrap gap-2">
-              {[
-                { payback: false, club: false, label: "Charge members" },
-                { payback: true, club: false, label: "Pay a member" },
-                { payback: false, club: true, label: "Club pays" },
-              ].map((option) => (
-                <button
-                  key={option.label}
-                  type="button"
-                  onClick={() => {
-                    setPayback(option.payback);
-                    setClubCost(option.club);
-                  }}
-                  aria-pressed={payback === option.payback && clubCost === option.club}
-                  className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-                    payback === option.payback && clubCost === option.club
-                      ? "bg-indigo-600 text-white shadow-sm"
-                      : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
-                  }`}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              {clubCost
-                ? "A cost the club pays out of its own account — the aircraft lease, the engine reserve. It bills nobody: on the last day of each month, one line goes on the club's books (per tach hour: that month's filed tach hours × the rate)."
-                : payback
-                ? "A monthly payback credits one member's statement, starting this month — the club paying somebody to run the website, mow the tiedown or keep the books. Stopping it later leaves the months it already paid alone."
-                : "A monthly charge bills every member, starting this month — or one member, if you name them below."}
-            </p>
+          <FoldRow title="New monthly charge" summary="Add">
+            {/* Direction first, because it changes what every other field here
+                means, and getting it wrong bills somebody instead of paying
+                them. Named choices, never a minus sign. */}
+            <Choice
+              label="Which way"
+              options={[
+                { value: "charge", label: "Charge members" },
+                { value: "payback", label: "Pay a member" },
+                { value: "club", label: "Club pays" },
+              ]}
+              value={direction()}
+              onChange={(v) => {
+                setPayback(v === "payback");
+                setClubCost(v === "club");
+              }}
+              hint={DIRECTION_HINTS[direction()]}
+            />
 
             <div className="grid gap-3 sm:grid-cols-2">
               <Input
@@ -362,11 +343,6 @@ export default function RecurringModal({
                 value={amount}
                 onChange={setAmount}
                 placeholder={clubCost ? "1400.00" : payback ? "50.00" : "250.00"}
-                hint={
-                  payback || clubCost
-                    ? "Enter it as a positive amount — the direction is the toggle above."
-                    : undefined
-                }
               />
             </div>
 
@@ -417,22 +393,11 @@ export default function RecurringModal({
             />
 
             <div className="flex justify-end">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={addRule}
-                disabled={
-                  busy ||
-                  !label.trim() ||
-                  amount === "" ||
-                  !startMonth ||
-                  (payback && !clubCost && !ruleMemberId)
-                }
-              >
-                {payback && !clubCost ? "Add payback" : "Add"}
+              <Button onClick={addRule} disabled={busy}>
+                Add
               </Button>
             </div>
-          </div>
+          </FoldRow>
         </section>
 
         {error && (
@@ -441,11 +406,6 @@ export default function RecurringModal({
           </p>
         )}
 
-        <div className="flex justify-end">
-          <Button variant="secondary" onClick={onClose}>
-            Done
-          </Button>
-        </div>
       </div>
     </Modal>
   );

@@ -125,9 +125,9 @@ test("the card toggle is visible up front and decides the reimbursement", async 
 
   // Any two of the three fuel boxes fill in the third: gallons and the pump
   // price give the total, which is the figure the club stores and credits.
-  await main.getByLabel("Fuel added", { exact: true }).fill("20");
-  await main.getByLabel("Price per gallon", { exact: true }).fill("6");
-  await expect(main.getByLabel("Fuel total cost", { exact: true })).toHaveValue("120.00");
+  await main.getByLabel("Gallons", { exact: true }).fill("20");
+  await main.getByLabel("Per gallon", { exact: true }).fill("6");
+  await expect(main.getByLabel("Fuel total", { exact: true })).toHaveValue("120.00");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "true");
 

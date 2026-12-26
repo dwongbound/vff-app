@@ -46,7 +46,7 @@ test("the entry survives leaving the page and coming back", async ({ page }) => 
   await openPostflightSection(page, /The flight/);
   // Landed at is the route now (there's no separate box); it sets the count.
   await page.getByLabel("Landed at").fill("KTOA, KCMA, KCMA, KTOA");
-  await expect(page.getByLabel("Landings", { exact: true })).toHaveValue("4");
+  await expect(page.getByText(/^4 landings/)).toBeVisible();
 
   // Saved on the device, and it says so rather than implying a sync it can't
   // do — this form has no server row to sync to until it's filed.
@@ -61,7 +61,7 @@ test("the entry survives leaving the page and coming back", async ({ page }) => 
   await openMeters(page);
   await expect(shutdownTach(page)).toHaveValue(end);
   await openPostflightSection(page, /The flight/);
-  await expect(page.getByLabel("Landings", { exact: true })).toHaveValue("4");
+  await expect(page.getByText(/^4 landings/)).toBeVisible();
   await expect(page.getByLabel("Landed at")).toHaveValue("KTOA, KCMA, KCMA, KTOA");
   // …and the form SAYS why it's already filled in, rather than leaving the
   // member wondering whose numbers these are.

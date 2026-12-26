@@ -165,3 +165,14 @@ export function fuelSummary(f: FuelRecord): {
     total: total != null ? formatMoney(total) : null,
   };
 }
+
+/** "18.4 gal · $131.19 · 1 qt oil" for a folded-away form section; null when it's all empty. */
+export function fuelAndOilSummary(entry: FuelEntry, oilQts: string): string | null {
+  const total = parse(entry.total);
+  const oil = parse(oilQts);
+  const parts: string[] = [];
+  if (parse(entry.gallons)) parts.push(`${entry.gallons} gal`);
+  if (total) parts.push(`$${moneyText(total)}`);
+  if (oil) parts.push(`${oil} qt oil`);
+  return parts.length > 0 ? parts.join(" · ") : null;
+}

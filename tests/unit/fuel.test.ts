@@ -3,6 +3,7 @@ import {
   EMPTY_FUEL,
   derivedField,
   editFuel,
+  fuelAndOilSummary,
   fuelEntryFor,
   fuelPayload,
   fuelSummary,
@@ -129,5 +130,19 @@ describe("fuelSummary", () => {
   it("gives no price when there are no gallons to divide by", () => {
     expect(fuelSummary({ fuelAddedGal: 0, fuelCostCents: 15448 }).price).toBeNull();
     expect(fuelSummary({ fuelAddedGal: null, fuelCostCents: 15448 }).price).toBeNull();
+  });
+});
+
+describe("fuelAndOilSummary", () => {
+  it("is null when nothing went in", () => {
+    expect(fuelAndOilSummary(EMPTY_FUEL, "")).toBeNull();
+    expect(fuelAndOilSummary(EMPTY_FUEL, "0")).toBeNull();
+  });
+
+  it("names only what was typed, part quarts included", () => {
+    expect(fuelAndOilSummary({ ...EMPTY_FUEL, gallons: "18.4", total: "131.19" }, "1.5")).toBe(
+      "18.4 gal · $131.19 · 1.5 qt oil"
+    );
+    expect(fuelAndOilSummary(EMPTY_FUEL, "0.5")).toBe("0.5 qt oil");
   });
 });

@@ -26,7 +26,6 @@ import InfoTip from "./common/InfoTip";
 import Input from "./common/Input";
 import LoadingDots from "./common/LoadingDots";
 import Modal from "./common/Modal";
-import Select from "./common/Select";
 import Textarea from "./common/Textarea";
 import {
   NoImageSupport,
@@ -48,7 +47,14 @@ import RichTextEditor, { RichTextView } from "./common/RichText";
 import { useInstructors } from "@/components/useInstructors";
 import type { ApiFlight } from "@/lib/types";
 import { FlightTypeChip, FlightTypeSelect } from "@/components/FlightType";
-import FuelFields from "@/components/FuelFields";
+import {
+  FuelAndOilFold,
+  InstructorField,
+  LandingFeeField,
+  MeterFields,
+  NightLandings,
+  TypedLandingFields,
+} from "@/components/FlightFields";
 import FuelSummary from "@/components/FuelSummary";
 import { flightChargeState, type ApiFlightCharge } from "@/lib/flightCharges";
 import { CHARGE_KIND_LABELS, formatMoney } from "@/lib/finance";
@@ -76,6 +82,8 @@ interface EditForm {
   /** Gallons, price and total — any two give the third (lib/fuel.ts). */
   fuel: FuelEntry;
   landingFeeDollars: string;
+  /** Whose card the fuel went on; true = the pilot's, so it's owed back. */
+  fuelPaidPersonally: boolean;
   oilAddedQts: string;
   withInstructor: boolean;
   instructorId: string;
@@ -105,6 +113,7 @@ function formFor(flight: ApiFlight): EditForm {
     departure: flight.departure ?? "",
     arrival: flight.arrival ?? "",
     fuel: fuelEntryFor(flight),
+    fuelPaidPersonally: flight.fuelPaidPersonally,
     landingFeeDollars: money(flight.landingFeeCents),
     oilAddedQts: text(flight.oilAddedQts),
     withInstructor: flight.withInstructor,
@@ -258,6 +267,7 @@ export default function FlightDetailModal({
       // Gallons and the total — the two columns stored; the price is only a
       // way of arriving at the total.
       ...fuelPayload(form.fuel),
+      fuelPaidPersonally: form.fuelPaidPersonally,
       landingFeeCents: dollars(form.landingFeeDollars),
       oilAddedQts: numeric(form.oilAddedQts),
       withInstructor: form.withInstructor,
@@ -398,23 +408,26 @@ export default function FlightDetailModal({
 
         {editing && form ? (
           <>
-            <p className="rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-200">
-              Correcting this entry. Saving stamps it as edited — and if an
-              instructor has already signed it, the log will say the signature
-              covers the earlier version.
-            </p>
+            {/* Only worth a warning when there IS a signature to outdate. */}
+            {flight.signedAt && (
+              <p className="rounded-lg bg-indigo-50 px-3 py-2 text-sm text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-200">
+                An instructor signed this entry. After a change, the log says
+                their signature covers the earlier version.
+              </p>
+            )}
 
-            <Input
-              label="Date flown"
-              type="date"
-              value={form.flownOn}
-              onChange={(e) => set({ flownOn: e.target.value })}
-            />
-
-            <FlightTypeSelect
-              value={form.purpose}
-              onChange={(purpose) => set({ purpose })}
-            />
+            <div className="grid grid-cols-2 gap-3">
+              <Input
+                label="Date flown"
+                type="date"
+                value={form.flownOn}
+                onChange={(e) => set({ flownOn: e.target.value })}
+              />
+              <FlightTypeSelect
+                value={form.purpose}
+                onChange={(purpose) => set({ purpose })}
+              />
+            </div>
 
             {/* Out and in. Recorded by the cards' own time fields when they
                 were walked, and typed here for a flight that wasn't — or when
@@ -434,70 +447,7 @@ export default function FlightDetailModal({
               />
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Input
-                label="Tach start"
-                type="number"
-                step="0.01"
-                value={form.tachStart}
-                onChange={(e) => set({ tachStart: e.target.value })}
-                hint="Leave empty if it was never read"
-              />
-              <Input
-                label="Tach end"
-                type="number"
-                step="0.01"
-                value={form.tachEnd}
-                onChange={(e) => set({ tachEnd: e.target.value })}
-              />
-              <Input
-                label="Hobbs start"
-                type="number"
-                step="0.1"
-                value={form.hobbsStart}
-                onChange={(e) => set({ hobbsStart: e.target.value })}
-              />
-              <Input
-                label="Hobbs end"
-                type="number"
-                step="0.1"
-                value={form.hobbsEnd}
-                onChange={(e) => set({ hobbsEnd: e.target.value })}
-              />
-              <Input
-                label="Landings"
-                type="number"
-                inputMode="numeric"
-                min="0"
-                step="1"
-                value={form.landings}
-                onChange={(e) => set({ landings: e.target.value })}
-                // Counted off the airports list while there is one.
-                readOnly={landedAtCodes(form.landedAt).length > 0}
-              />
-              <Input
-                label="Night landings"
-                type="number"
-                inputMode="numeric"
-                min="0"
-                step="1"
-                value={form.nightLandings}
-                onChange={(e) => set({ nightLandings: e.target.value })}
-                hint="to a full stop — that's what counts for currency"
-              />
-              <Input
-                label="From"
-                value={form.departure}
-                onChange={(e) => set({ departure: e.target.value })}
-                className="uppercase"
-              />
-              <Input
-                label="To"
-                value={form.arrival}
-                onChange={(e) => set({ arrival: e.target.value })}
-                className="uppercase"
-              />
-            </div>
+            <MeterFields meters={form} onChange={set} />
 
             <LandedAtInput
               value={form.landedAt}
@@ -514,77 +464,55 @@ export default function FlightDetailModal({
               }}
               hint={
                 flight.landingAirports.length === 0 && flight.landings > 0
-                  ? `${flight.landings} ${flight.landings === 1 ? "landing" : "landings"} on file, airports not listed — add them for the landings report`
+                  ? `${flight.landings} ${flight.landings === 1 ? "landing" : "landings"} on file, airports not listed. Add them if you know them.`
                   : undefined
               }
             />
 
-            <FuelFields
-              entry={form.fuel}
-              onChange={(field, value) => set({ fuel: editFuel(form.fuel, field, value) })}
+            {/* An entry from before airports were recorded: its count and ends
+                were typed, so they stay typeable until airports are listed. */}
+            {landedAtCodes(form.landedAt).length === 0 && (
+              <TypedLandingFields
+                landings={form.landings}
+                departure={form.departure}
+                arrival={form.arrival}
+                onChange={set}
+              />
+            )}
+            <NightLandings
+              value={form.nightLandings}
+              onChange={(nightLandings) => set({ nightLandings })}
             />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Input
-                label="Landing fee"
-                type="number"
-                step="0.01"
-                min="0"
-                value={form.landingFeeDollars}
-                onChange={(e) => set({ landingFeeDollars: e.target.value })}
-                hint="Dollars, billed to the pilot"
-              />
-              <Input
-                label="Oil added"
-                type="number"
-                step="0.5"
-                min="0"
-                value={form.oilAddedQts}
-                onChange={(e) => set({ oilAddedQts: e.target.value })}
-                hint="Quarts"
-              />
-            </div>
+            <LandingFeeField
+              value={form.landingFeeDollars}
+              onChange={(landingFeeDollars) => set({ landingFeeDollars })}
+            />
 
-            {/* The endorsement side. Naming a CFI on an entry that never had
-                one is the whole reason to offer this here: a lesson filed as a
-                solo has no other way to reach the instructor's list to sign. */}
-            <div className="space-y-2">
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={form.withInstructor}
-                  onChange={(e) => set({ withInstructor: e.target.checked })}
-                  className="h-4 w-4 rounded border-gray-300 text-indigo-600"
-                />
-                Flown with an approved flight instructor
-              </label>
-              {form.withInstructor && (
-                <>
-                  <Select
-                    label="Instructor"
-                    value={form.instructorId}
-                    onChange={(e) => set({ instructorId: e.target.value })}
-                  >
-                    <option value="">Not recorded</option>
-                    {(instructors ?? []).map((cfi) => (
-                      <option key={cfi.id} value={cfi.id}>
-                        {cfi.name}
-                      </option>
-                    ))}
-                  </Select>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">
-                    {instructors && instructors.length === 0
-                      ? "No CFIs on the roster yet — an admin adds the Flight Instructor role from the Members tab."
-                      : "They can sign this entry off afterwards. Only they can — not another CFI, not an admin."}
-                  </p>
-                </>
-              )}
-            </div>
+            {/* Naming a CFI on an entry that never had one is the whole reason
+                to offer this here: a lesson filed as a solo has no other way to
+                reach the instructor's list to sign. */}
+            <InstructorField
+              withInstructor={form.withInstructor}
+              onWithInstructor={(withInstructor) => set({ withInstructor })}
+              instructorId={form.instructorId}
+              onInstructorId={(instructorId) => set({ instructorId })}
+              instructors={instructors}
+            />
+
+            <FuelAndOilFold
+              fuel={form.fuel}
+              onFuel={(field, value) => set({ fuel: editFuel(form.fuel, field, value) })}
+              paidPersonally={form.fuelPaidPersonally}
+              onPaidPersonally={(fuelPaidPersonally) => set({ fuelPaidPersonally })}
+              oil={form.oilAddedQts}
+              onOil={(oilAddedQts) => set({ oilAddedQts })}
+            />
 
             <Textarea
               label="Notes"
               value={form.notes}
               onChange={(e) => set({ notes: e.target.value })}
-              hint="The one-line remark — “left tank slow to fill”. The write-up below is for the flight itself."
+              placeholder="Left tank slow to fill"
             />
 
             {/* The write-up. Author-only, which is why it disappears rather
@@ -597,7 +525,7 @@ export default function FlightDetailModal({
                 value={form.logEntry}
                 onChange={(logEntry) => set({ logEntry })}
                 placeholder={"How the flight went.\n\n- Use the buttons above, or type **bold**, *italic*\n- Dashes make a list"}
-                hint="Yours, and yours alone — an admin correcting this entry can't touch it. Editable any time."
+                hint="Only you can edit this."
               />
             )}
           </>

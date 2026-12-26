@@ -114,7 +114,7 @@ export default function Modal({
       {/* backdrop */}
       <div
         ref={backdrop}
-        className="modal-backdrop absolute inset-0 bg-black/50"
+        className="modal-backdrop absolute inset-0 bg-black/40 backdrop-blur-sm"
         data-closing={closing || undefined}
         onClick={onClose}
         aria-hidden

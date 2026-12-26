@@ -772,7 +772,7 @@ export default function QuickLogPage() {
 
         {showFuel ? (
           <div className="space-y-3 border-t border-gray-100 pt-3 dark:border-gray-700">
-            <FuelFields entry={fuel} onChange={setFuelField} className="grid gap-3 sm:grid-cols-3" />
+            <FuelFields entry={fuel} onChange={setFuelField} />
             {/* Whose card — the one fact that decides whether a credit is
                 written. Always here rather than revealed once a cost is typed:
                 it was gated on the cost box and people couldn't find it, which

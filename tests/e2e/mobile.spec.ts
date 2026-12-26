@@ -132,11 +132,11 @@ test("the landing fee prefills on a phone, and can be typed over", async ({
   const fee = main.getByLabel("Landing fee");
   await expect(fee).toHaveValue("", { timeout: 60_000 });
 
-  await main.getByLabel("To", { exact: true }).fill("KTOA");
+  await main.getByLabel("Landed at", { exact: true }).fill("KTOA");
   await expect(fee).toHaveValue("6.00");
 
   await fee.fill("9.00");
-  await main.getByLabel("To", { exact: true }).fill("KTOA");
+  await main.getByLabel("Landed at", { exact: true }).fill("KTOA");
   await expect(fee).toHaveValue("9.00");
 });
 
@@ -313,7 +313,7 @@ test("Finances on a phone is a list, not a table, and nothing scrolls sideways",
   await expect(main.getByRole("button", { name: "Add transaction", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Add transaction", exact: true }).click();
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByRole("group", { name: "What kind of money" })).toBeVisible();
+  await expect(sheet.getByText("What happened?")).toBeVisible();
   await sheet.getByRole("button", { name: "Close dialog" }).click();
   await expect(sheet).toBeHidden();
 });

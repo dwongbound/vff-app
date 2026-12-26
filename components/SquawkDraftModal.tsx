@@ -44,7 +44,7 @@ export default function SquawkDraftModal({
 
   function add() {
     if (!title.trim()) {
-      setError("Give it a short title — that's what shows on the airplane's list.");
+      setError("Say what's wrong in a few words.");
       return;
     }
     onAdd({ title: title.trim(), description: description.trim(), photos });
@@ -55,8 +55,7 @@ export default function SquawkDraftModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Report"
-      subtitle="Anything the next pilot needs to know about"
+      title="Report a squawk"
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -69,6 +68,7 @@ export default function SquawkDraftModal({
       <div className="space-y-4">
         <Input
           label="What's wrong?"
+          required
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Left brake feels soft"
@@ -78,22 +78,19 @@ export default function SquawkDraftModal({
           label="Details (optional)"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          placeholder="Noticed during taxi; pedal goes most of the way down before it bites."
+          placeholder="When you noticed it, and how bad it is"
         />
-        {/* No severity picker any more: what a squawk MEANS for dispatch is
-            the Safety Officer's call, not the reporter's. This files as "New"
-            and shows up on Status › Squawks for triage. Describe what you saw
-            as plainly as you can — that description is what they'll rule on. */}
-        <p className="rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-600 dark:bg-gray-700/50 dark:text-gray-300">
-          This files as <span className="font-medium">New</span>. The Safety
-          Officer reviews it and decides whether the airplane still flies.
-        </p>
+        {/* No severity picker: what a squawk MEANS for dispatch is the Safety
+            Officer's call, not the reporter's. It files as "New". */}
         <PhotoUploader
           files={photos}
           onChange={setPhotos}
-          label="Photos"
-          hint="A picture of the problem saves the next person a phone call."
+          label="Photos (optional)"
         />
+        <p className="text-xs text-gray-500 dark:text-gray-400">
+          The Safety Officer reviews it and decides whether the airplane still
+          flies.
+        </p>
       </div>
     </Modal>
   );
