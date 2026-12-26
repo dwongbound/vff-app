@@ -31,13 +31,13 @@ test("a photo attached to a flight comes back on the log entry", async ({ page }
 
   await openMeters(page);
   const tachStart = await postflightTachStart(page);
-  await shutdownTach(page).fill((Number(tachStart) + 1.2).toFixed(1));
+  await shutdownTach(page).fill((Number(tachStart) + 1.2).toFixed(2));
 
   // The uploader lives in Servicing, which is its own collapsed section now.
   await openPostflightSection(page, /Servicing/);
   // The uploader holds the file locally and only sends it once the flight row
   // exists — see components/PhotoUploader.tsx.
-  await page.locator('input[type="file"]').setInputFiles({
+  await page.getByLabel("Photo", { exact: true }).setInputFiles({
     name: "hobbs.png",
     mimeType: "image/png",
     buffer: PNG,
@@ -65,6 +65,65 @@ test("a photo attached to a flight comes back on the log entry", async ({ page }
     .toBeGreaterThan(0);
 });
 
+// Dylan, 2026-12-26: anywhere you add fuel, you can add a picture of the
+// receipt. It shows on the entry and on the credit it earned in Finances.
+test("a fuel receipt shows on the fill-up and on its credit in Finances", async ({ page }) => {
+  await gotoTab(page, "/servicing", "Add Fuel");
+  await page.getByLabel("Gallons", { exact: true }).fill("10.3");
+  await page.getByLabel("Fuel total").fill("77.77");
+  await page
+    .getByLabel("Receipt", { exact: true })
+    .setInputFiles({ name: "pump.png", mimeType: "image/png", buffer: PNG });
+  await expect(page.getByRole("img", { name: "pump.png" })).toBeVisible();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByText(/credited back to you/)).toBeVisible();
+
+  const row = page.getByRole("listitem").filter({ hasText: "$77.77" });
+  await row.getByRole("button", { name: "Receipt 1" }).click();
+  const shown = page.getByTestId("photo-viewer").getByRole("img", { name: "Fuel receipt" });
+  await expect
+    .poll(() => shown.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+
+  await gotoTab(page, "/finances", "Finances");
+  const credit = page.getByRole("row").filter({ hasText: "77.77" });
+  await expect(credit.getByRole("button", { name: "Attachment 1" })).toBeVisible();
+});
+
+test("Quick Log and a correction each put a receipt on the flight", async ({ page }) => {
+  await gotoTab(page, "/quick-log", "Quick Log");
+  const start = page.getByLabel("Tach start");
+  await expect(start).not.toHaveValue("");
+  // The start follows the last reading to arrive, so let them all land first.
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Tach end").fill((Number(await start.inputValue()) + 0.7).toFixed(2));
+  await page.getByLabel("Landed at", { exact: true }).fill("KTOA");
+  await page.getByLabel("Gallons", { exact: true }).fill("5");
+  await page
+    .getByLabel("Receipt", { exact: true })
+    .setInputFiles({ name: "pump.png", mimeType: "image/png", buffer: PNG });
+  await expect(page.getByRole("img", { name: "pump.png" })).toBeVisible();
+  const posted = page.waitForResponse(
+    (r) => r.url().endsWith("/api/flights") && r.request().method() === "POST"
+  );
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  const { id } = await (await posted).json();
+  await expect(page.getByText(/^Filed 0.7 hours/)).toBeVisible();
+
+  await page.goto(`/log?open=${id}`);
+  await expect(page.getByRole("img", { name: "Fuel receipt" })).toHaveCount(1);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page
+    .getByLabel("Receipt", { exact: true })
+    .setInputFiles({ name: "second.png", mimeType: "image/png", buffer: PNG });
+  await expect(page.getByRole("img", { name: "second.png" })).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.goto(`/log?open=${id}`);
+  await expect(page.getByRole("img", { name: "Fuel receipt" })).toHaveCount(2);
+});
+
 // The picker and the upload route share one rule (lib/photoTypes.ts). Before,
 // the picker let any image/* through and the SERVER refused the GIF — after
 // the outbox had sent it, long after the member left the airplane.
@@ -73,7 +132,7 @@ test("a file the club can't take is refused when it's picked, not when it's sent
 }) => {
   await gotoTab(page, "/postflight", "Post-flight");
   await openPostflightSection(page, /Servicing/);
-  const input = page.locator('input[type="file"]');
+  const input = page.getByLabel("Photo", { exact: true });
 
   await input.setInputFiles({ name: "anim.gif", mimeType: "image/gif", buffer: PNG });
   await expect(page.getByText(/anim\.gif isn't a photo the club can take/)).toBeVisible();

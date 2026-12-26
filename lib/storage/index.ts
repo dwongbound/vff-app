@@ -102,13 +102,16 @@ export function getStorage(): StorageDriver {
   return cached;
 }
 
+/** The bucket's top-level folders, one per kind of thing a photo documents. */
+export type PhotoFolder = "flights" | "squawks" | "checkouts" | "charges" | "servicing";
+
 /**
  * Object key for a new photo: `<subject>/<subjectId>/<random>.<ext>`.
  * Grouping by subject makes the bucket browsable and lets a whole flight's
  * photos be deleted with one prefix listing if it ever comes to that.
  */
 export function photoKey(
-  subject: "flights" | "squawks" | "checkouts" | "charges",
+  subject: PhotoFolder,
   subjectId: string,
   contentType: string
 ): string {

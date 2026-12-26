@@ -45,6 +45,9 @@ import { canEditLogEntry, isOpenSession } from "@/lib/flightSession";
 import { hasContent } from "@/lib/markdown";
 import RichTextEditor, { RichTextView } from "./common/RichText";
 import { useInstructors } from "@/components/useInstructors";
+import { useMe } from "@/components/MeProvider";
+import { useOutbox } from "@/components/OutboxProvider";
+import { receiptJob } from "@/lib/outbox";
 import type { ApiFlight } from "@/lib/types";
 import { FlightTypeChip, FlightTypeSelect } from "@/components/FlightType";
 import {
@@ -165,6 +168,10 @@ export default function FlightDetailModal({
 
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<EditForm | null>(null);
+  // Receipts picked while editing; they go up once Save has gone through.
+  const [receipts, setReceipts] = useState<File[]>([]);
+  const outbox = useOutbox();
+  const { me } = useMe();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   // Naming a CFI here is what puts the entry in their Teaching list to sign,
@@ -189,6 +196,7 @@ export default function FlightDetailModal({
   useEffect(() => {
     setEditing(false);
     setForm(null);
+    setReceipts([]);
     setSaveError(null);
   }, [flightId]);
 
@@ -291,12 +299,25 @@ export default function FlightDetailModal({
       // a tach reading into a 403. See lib/flightSession.ts `canEditLogEntry`.
       ...(canWriteLog ? { logEntry: form.logEntry.trim() || null } : {}),
     });
-    setSaving(false);
 
     if (!result.ok || !result.data) {
+      setSaving(false);
       setSaveError(result.error ?? "Could not save that correction.");
       return;
     }
+    if (me && receipts.length > 0) {
+      await outbox.submit(
+        receiptJob({
+          owner: { userId: me.id, userName: me.name },
+          aircraft: flight.aircraft,
+          subject: "flight",
+          subjectId: flight.id,
+          files: receipts,
+        })
+      );
+      setReceipts([]);
+    }
+    setSaving(false);
     setEditing(false);
     setForm(null);
     onSaved?.(result.data);
@@ -383,6 +404,7 @@ export default function FlightDetailModal({
                 onClick={() => {
                   setEditing(false);
                   setForm(null);
+                  setReceipts([]);
                   setSaveError(null);
                 }}
               >
@@ -523,6 +545,8 @@ export default function FlightDetailModal({
               onFuel={(field, value) => set({ fuel: editFuel(form.fuel, field, value) })}
               paidPersonally={form.fuelPaidPersonally}
               onPaidPersonally={(fuelPaidPersonally) => set({ fuelPaidPersonally })}
+              receipts={receipts}
+              onReceipts={setReceipts}
             />
 
             <Textarea

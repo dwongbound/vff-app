@@ -36,16 +36,9 @@ import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { parseDollars, pastMonthError, periodOf } from "@/lib/finance";
 import { can } from "@/lib/positions";
+import { CHARGE_INCLUDE } from "@/lib/chargeInclude";
 import { prisma } from "@/lib/prisma";
 import { serializeCharge } from "@/lib/serialize";
-
-const INCLUDE = {
-  member: { select: { id: true, name: true, email: true } },
-  // Who ticked the line off as settled — money marked paid by nobody
-  // in particular is how a statement loses an argument later.
-  paidBy: { select: { id: true, name: true, email: true } },
-  photos: { orderBy: { createdAt: "asc" as const } },
-} as const;
 
 export async function POST(req: Request) {
   const user = await getSessionUser();
@@ -169,7 +162,7 @@ export async function POST(req: Request) {
       incurredOn,
       createdById: user.id,
     },
-    include: INCLUDE,
+    include: CHARGE_INCLUDE,
   });
 
   return NextResponse.json(serializeCharge(created, user.id), { status: 201 });
@@ -214,7 +207,7 @@ async function addPayment(body: Record<string, unknown>, userId: string, officer
       incurredOn,
       createdById: userId,
     },
-    include: INCLUDE,
+    include: CHARGE_INCLUDE,
   });
   return NextResponse.json(serializeCharge(created, userId), { status: 201 });
 }

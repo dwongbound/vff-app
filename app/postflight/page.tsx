@@ -42,6 +42,7 @@ import {
   InstructorField,
   LandingFeeField,
   NightLandings,
+  FuelReceipt,
   PaidWith,
 } from "@/components/FlightFields";
 import { EMPTY_FUEL, editFuel, fuelPayload, restoreFuel, type FuelField } from "@/lib/fuel";
@@ -155,6 +156,7 @@ export default function PostflightPage() {
   const toggleFormSection = (id: string) =>
     setOpenSection((current) => (current === id ? "" : id));
   const [photos, setPhotos] = useState<File[]>([]);
+  const [receipts, setReceipts] = useState<File[]>([]);
   const [squawkDrafts, setSquawkDrafts] = useState<SquawkDraft[]>([]);
   const [squawkModalOpen, setSquawkModalOpen] = useState(false);
 
@@ -374,7 +376,7 @@ export default function PostflightPage() {
         description: d.description,
         hadPhotos: d.photos.length > 0,
       })),
-      hadPhotos: photos.length > 0,
+      hadPhotos: photos.length > 0 || receipts.length > 0,
     }),
     [
       reservationId,
@@ -397,6 +399,7 @@ export default function PostflightPage() {
       edited,
       squawkDrafts,
       photos,
+      receipts,
     ]
   );
 
@@ -472,6 +475,7 @@ export default function PostflightPage() {
     setTurnoffValues({});
     setNotes("");
     setPhotos([]);
+    setReceipts([]);
     setSquawkDrafts([]);
     setError(null);
     setSaved(null);
@@ -635,6 +639,7 @@ export default function PostflightPage() {
         aircraftId: selected.id,
         body,
         photos,
+        receipts,
         squawks: squawkDrafts,
       })
     );
@@ -696,6 +701,7 @@ export default function PostflightPage() {
     setTurnoffValues({});
     setNotes("");
     setPhotos([]);
+    setReceipts([]);
     setSquawkDrafts([]);
     // The entry is the club's record now rather than a draft, so the device
     // copy goes — otherwise the next visit offers to restore a filed flight.
@@ -879,6 +885,7 @@ export default function PostflightPage() {
             and raises no credit; fuel on the member's is a debt the club owes
             them. */}
         <PaidWith total={fuel.total} personal={fuelPaidPersonally} onChange={setFuelPaidPersonally} />
+        <FuelReceipt files={receipts} onChange={setReceipts} />
         <OilFields added={oilAdded} onAdded={setOilAdded} />
 
         <Textarea

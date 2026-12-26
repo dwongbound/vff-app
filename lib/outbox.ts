@@ -53,10 +53,12 @@ export interface JsonStep {
 export interface PhotoStep {
   id: string;
   type: "photo";
-  subject: "flight" | "squawk" | "checkout";
+  subject: "flight" | "squawk" | "checkout" | "servicing";
   subjectId: string | OutboxRef;
   file: Blob;
   fileName: string;
+  /** The fuel receipt, rather than a picture of the airplane. */
+  receipt?: boolean;
   requestId: string;
 }
 
@@ -353,7 +355,8 @@ function photoSteps(
   prefix: string,
   subject: PhotoStep["subject"],
   subjectId: string | OutboxRef,
-  files: File[]
+  files: File[],
+  receipt = false
 ): PhotoStep[] {
   return files.map((file, i) => ({
     id: `${prefix}photo-${i}`,
@@ -362,6 +365,7 @@ function photoSteps(
     subjectId,
     file,
     fileName: file.name || `photo-${i}.jpg`,
+    ...(receipt ? { receipt } : {}),
     requestId: newRequestId(),
   }));
 }
@@ -467,6 +471,7 @@ export function flightJob(args: {
   aircraftId: string;
   body: Record<string, unknown>;
   photos?: File[];
+  receipts?: File[];
   squawks?: QueuedSquawk[];
 }): OutboxJob {
   const ref = { $ref: PRIMARY_STEP, path: "id" };
@@ -479,6 +484,7 @@ export function flightJob(args: {
       body: args.body,
       requestId: newRequestId(),
     },
+    ...photoSteps("receipt-", "flight", ref, args.receipts ?? [], true),
     ...photoSteps("", "flight", ref, args.photos ?? []),
     ...squawkSteps(args.aircraftId, { flightId: ref }, args.squawks ?? []),
   ]);
@@ -511,6 +517,25 @@ export function attachmentsJob(args: {
     args.label,
     { type: args.squawks?.length ? "squawk" : "attachments", aircraftId: args.aircraftId },
     steps
+  );
+}
+
+/**
+ * Fuel receipts for an entry the club already has: Add Fuel, and the log's two
+ * windows, which file the entry themselves and send its receipts after.
+ */
+export function receiptJob(args: {
+  owner: { userId: string; userName: string };
+  aircraft: { id: string; tailNumber: string };
+  subject: "flight" | "servicing";
+  subjectId: string;
+  files: File[];
+}): OutboxJob {
+  return job(
+    args.owner,
+    `Fuel receipt — ${args.aircraft.tailNumber}`,
+    { type: "attachments", aircraftId: args.aircraft.id },
+    photoSteps("receipt-", args.subject, args.subjectId, args.files, true)
   );
 }
 
