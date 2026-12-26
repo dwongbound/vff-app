@@ -936,7 +936,7 @@ const RUNWAY_SECTIONS: CheckoutSection[] = [
       {
         id: "starting.flaps",
         label: "Flaps — UP",
-        why: "Up for taxi keeps them out of the gravel and the prop blast, and puts them where the pre-takeoff flow expects to find them.",
+        why: "Up for taxi keeps them out of the gravel and the prop blast, and puts them where the end of the runup expects to find them.",
       },
       {
         id: "starting.warm-idle",
@@ -1028,6 +1028,19 @@ const RUNWAY_SECTIONS: CheckoutSection[] = [
         label: "Fuel selector — proper tank",
         why: "Confirm it where you can still do something about it. The selector is the single item most often found wrong after a fuel-starvation event.",
       },
+      // Trim and flaps close the runup rather than sitting in the hold-short
+      // section, which the club keeps to exactly Lights, Camera, Action. They
+      // keep their `pretakeoff.` ids: same checks, and runs store the ids.
+      {
+        id: "pretakeoff.trim",
+        label: "Elevator trim — takeoff",
+        why: "Set wrong, the airplane either fights you off the ground or leaps off it before you're ready. Takeoff setting, every time.",
+      },
+      {
+        id: "pretakeoff.flaps",
+        label: "Flaps — as required",
+        why: "Decide it here and set it here. A flap setting changed on the roll is a distraction you chose to give yourself.",
+      },
     ],
   },
   {
@@ -1037,11 +1050,11 @@ const RUNWAY_SECTIONS: CheckoutSection[] = [
     // than making them map "Pre-takeoff" onto it.
     title: "Pre-takeoff (Lights, Camera, Action)",
     subtitle: "Holding short",
-    // Item order IS the mnemonic, and each line says which word it answers.
+    // Item order IS the mnemonic: one line per word, three words, three lines.
     // Lights, then Camera (the transponder — what makes you visible to the
-    // people who can't see you out of a window), then the three Action items
-    // that configure the airplane, ending on mixture rich: the last thing
-    // touched before the power comes in.
+    // people who can't see you out of a window), then Action (mixture full
+    // rich, the last thing touched before the power comes in). Anything else
+    // that configures the airplane belongs in the runup above.
     items: [
       {
         id: "pretakeoff.lights",
@@ -1054,19 +1067,9 @@ const RUNWAY_SECTIONS: CheckoutSection[] = [
         why: "The code you were given, and out of standby. Nobody chases you for it until it's the reason a controller couldn't see you.",
       },
       {
-        id: "pretakeoff.trim",
-        label: "Elevator trim — takeoff (Action)",
-        why: "Set wrong, the airplane either fights you off the ground or leaps off it before you're ready. Takeoff setting, every time.",
-      },
-      {
-        id: "pretakeoff.flaps",
-        label: "Flaps — as required (Action)",
-        why: "Decide it here and set it here. A flap setting changed on the roll is a distraction you chose to give yourself.",
-      },
-      {
         id: "pretakeoff.mixture",
-        label: "Mixture — rich (Action)",
-        why: "Confirmed once more with the runway in front of you, because a lean mixture on a full-power climb is a very short flight. Last of the Action items, and the last thing you touch before the throttle.",
+        label: "Mixture — full rich (Action)",
+        why: "Confirmed once more with the runway in front of you, because a lean mixture on a full-power climb is a very short flight. The last thing you touch before the throttle.",
       },
     ],
   },
@@ -1308,6 +1311,10 @@ export const RUNWAY_CHECKOUT: Checkout = {
   // v4 retires the club's 5 Ps section (`fiveps.*`) from the end of the card,
   // at the club's request. The mnemonic itself still lives in
   // lib/operatingRules.ts; it's just no longer a set of boxes to tick.
+  //
+  // Still v4 after `pretakeoff.trim` and `pretakeoff.flaps` moved up into the
+  // runup: a move changes no ids and no checks, and a bump would throw away
+  // every half-walked card.
   version: 4,
   sections: RUNWAY_SECTIONS,
 };
