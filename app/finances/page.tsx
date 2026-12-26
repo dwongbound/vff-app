@@ -59,6 +59,7 @@ import { usePageLoading } from "@/components/LoadingProvider";
 import { usePullToRefresh } from "@/components/PullToRefresh";
 import { useMe } from "@/components/MeProvider";
 import { fetchJsonArray, fetchJsonObject, sendJson } from "@/lib/api";
+import { recall, remember } from "@/lib/pageCache";
 import { getAppScroller } from "@/lib/appScroll";
 import { formatDay } from "@/lib/dates";
 import { jumpTarget, monthsToReach } from "@/lib/ledgerView";
@@ -155,6 +156,9 @@ function useIsWide(): boolean {
   return useMediaQuery(SM_UP, true);
 }
 
+/** Where your own statement is remembered between visits (lib/pageCache.ts). */
+const MINE_KEY = "ledger:mine";
+
 export default function FinancesPage() {
   const { me } = useMe();
   const { aircraft: fleet, selected } = useAircraft();
@@ -175,7 +179,7 @@ export default function FinancesPage() {
   const [memberFilter, setMemberFilter] = useState<string | null>(null);
   const filter = club ? memberFilter : null;
 
-  const [ledger, setLedger] = useState<Ledger | null>(null);
+  const [ledger, setLedger] = useState<Ledger | null>(() => recall(MINE_KEY));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   // Bumped by every fresh load, so a page that arrives after the view has
@@ -230,7 +234,7 @@ export default function FinancesPage() {
         return;
       }
       setLoadError(null);
-      setLedger({
+      const next: Ledger = {
         club: page.clubWide,
         months: page.months,
         nextBefore: page.nextBefore,
@@ -239,7 +243,11 @@ export default function FinancesPage() {
         member: filter,
         newestPeriod: page.newestPeriod as Period,
         oldestPeriod: page.oldestPeriod as Period,
-      });
+      };
+      setLedger(next);
+      // The page always opens on your own statement, so that's the one worth
+      // having to hand for next time.
+      if (!next.club) remember(MINE_KEY, next);
     },
     [club, filter]
   );

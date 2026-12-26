@@ -16,7 +16,8 @@ import LoadingDots from "@/components/common/LoadingDots";
 import Modal from "@/components/common/Modal";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { useMe } from "@/components/MeProvider";
-import { fetchJsonArray, sendJson } from "@/lib/api";
+import { sendJson } from "@/lib/api";
+import { fetchRemembered, recall } from "@/lib/pageCache";
 import { formatFullDate } from "@/lib/dates";
 import {
   POSITION_BLURBS,
@@ -28,7 +29,7 @@ import type { ApiMember } from "@/lib/types";
 
 export default function MembersPage() {
   const { me, refreshMe } = useMe();
-  const [members, setMembers] = useState<ApiMember[] | null>(null);
+  const [members, setMembers] = useState<ApiMember[] | null>(() => recall("members"));
   // Id of the member whose role is mid-flight, so only that row's button
   // shows a spinner.
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -43,7 +44,7 @@ export default function MembersPage() {
   usePageLoading(members === null);
 
   const load = useCallback(async () => {
-    setMembers(await fetchJsonArray<ApiMember>("/api/members"));
+    setMembers(await fetchRemembered<ApiMember>("members", "/api/members"));
   }, []);
 
   useEffect(() => {

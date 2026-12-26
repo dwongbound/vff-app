@@ -6,6 +6,8 @@
 // caches, and why each kind of request is treated the way it is, is written up
 // at the top of public/sw.js.
 
+import { forgetPages } from "./pageCache";
+
 /** Cache names the worker uses for API reads — must match API_CACHE in public/sw.js. */
 const API_CACHE_PREFIX = "vff-api-";
 
@@ -15,9 +17,8 @@ const LAST_USER_KEY = "vff:offline-user";
 /**
  * Register the worker — production builds only.
  *
- * Never under `next dev`: a worker serving cached chunks fights hot reload, and
- * the e2e suite runs against `next dev`, which is also what keeps it from ever
- * caching a test page. A worker left over from a production build on the same
+ * Never under `next dev`: a worker serving cached chunks fights hot reload. Never
+ * in the e2e build either, or it would answer one test with another's page. A worker left over from a production build on the same
  * origin is unregistered instead, or it would keep serving that build's HTML.
  *
  * The version rides in the script URL. Changing the URL is what makes the
@@ -27,7 +28,7 @@ const LAST_USER_KEY = "vff:offline-user";
 export async function registerServiceWorker(): Promise<void> {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
   try {
-    if (process.env.NODE_ENV !== "production") {
+    if (process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_E2E) {
       const registrations = await navigator.serviceWorker.getRegistrations();
       await Promise.all(registrations.map((r) => r.unregister()));
       return;
@@ -50,6 +51,8 @@ export async function registerServiceWorker(): Promise<void> {
 
 /** Throw away every cached API read. Pages and static assets are kept. */
 async function clearOfflineData(): Promise<void> {
+  // The in-memory copies go with them: same reads, same owner.
+  forgetPages();
   try {
     if (typeof caches === "undefined") return;
     const names = await caches.keys();

@@ -22,16 +22,26 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   One project: `npx playwright test --project=ipad`.
   Faster locally: `npm run test:e2e:parallel` (or `scripts/e2e-parallel.sh 4`)
   runs N SHARDS at once, each its own compose project (`vff-e2e-N`) with its own
-  Postgres and `next dev` — `workers` stays 1 because specs share a database
+  Postgres and server — `workers` stays 1 because specs share a database
   and depend on order WITHIN a run, but separate shards share nothing. Logs in
   `test-results/shards/`, traces in `test-results/shard-N/`. The speed-up is
   capped by Docker Desktop's CPU allowance, not the Mac's: at Docker's default
-  4 CPUs three shards (three `next dev`s compiling at once) were SLOWER than
+  4 CPUs three shards (three builds at once) were SLOWER than
   one — give Docker ~2 CPUs per shard. CI splits the desktop leg into three
   shards on separate runners, where there's no such contention.
   They are NOT all the same browser engine: desktop is Chromium, but the iPad
   and iPhone presets are Safari device profiles and run on **webkit**. CI runs
   the three as parallel matrix jobs, each installing only its own engine.
+  The suite runs against a PRODUCTION BUILD (`scripts/e2e-server.sh`, Dylan
+  2026-12-26), not `next dev`: far faster, and it tests
+  the code members are served. `npm run e2e:server:dev` in another terminal gets
+  hot reload back while you work on a spec (Playwright reuses the port). CI
+  builds once (`build` job) and hands `.next` to every leg. `E2E_PORT`,
+  `DATABASE_URL` and `NEXTAUTH_URL` together make a second isolated run;
+  `E2E_FRESH_DB=1` skips the reset for a database made for the run; `TZ` must be
+  `America/Los_Angeles` or "walked today" disagrees with the seed.
+  `signIn` posts the credentials callback directly and marks the tour seen;
+  `signInWithForm` (auth.spec) is the one that drives the login page.
 - Everything in containers: `docker compose --profile test up --abort-on-container-exit`
 - `npm run typecheck` · `db:push` · `db:seed` · `db:studio` ·
   `db:migrate -- --name <change>` (writes `prisma/migrations/`, which is what
@@ -994,7 +1004,7 @@ owns the only splash in the app.
   row. `checkoutReplay.ts` is the checkout lookup, in lib/ because two routes
   share it. ✅tested
 - `serviceWorker.ts` — registers `public/sw.js?v=<commit>` (PRODUCTION ONLY;
-  `next dev` unregisters any worker, which keeps e2e away from it) and empties
+  `next dev` and the e2e build unregister any worker) and empties
   the API cache on sign-out and whenever the signed-in member changes
   (`forgetOfflineDataIfUserChanged`) — cached reads are one member's flights and
   statement.
@@ -1108,6 +1118,15 @@ owns the only splash in the app.
   `STORAGE_DRIVER=none` switches it off. `getStorage()` is built on it, which
   is what stops the UI's "(no image support)" and the upload route's refusal
   from ever disagreeing. ✅tested
+- `pageCache.ts` — what each DISPLAY page last showed, in memory for 5 minutes,
+  so returning to a tab is instant: `useState(() => recall(key))` plus
+  `fetchRemembered(key, url)`, which re-reads on every visit. Emptied with the
+  offline data on sign-out / change of member. Never use it for a form that
+  prefills meters or sessions. `LoadingProvider.begin` waits `NAV_GRACE_MS`
+  (120) so such a switch shows no splash. ✅tested
+- `schedule.ts` — `readSchedule`: asks `/api/reservations` twice at once, with
+  `&sync=0` (the mirror, no Google) and without; the copy fills an empty page,
+  the synced answer has the last word. ✅tested
 - `api.ts` — `fetchJson`/`fetchJsonArray`/`sendJson` client helpers. The two
   readers also note the worker's `x-vff-cached-at` header (`staleDataSince` /
   `onStaleDataChange`), which is how the outbox strip knows to say "showing
@@ -1342,6 +1361,13 @@ hover: brushing past a control that changes a stored value shouldn't open it.
 
 ## Gotchas
 
+- **The functions run in `pdx1` because the database is in us-west-2**
+  (`regions` in vercel.json). They sat in Vercel's default, Virginia, so every
+  query crossed the country and a page's queries queued up one trip each. If the
+  Neon project ever moves, move this with it. Same reason to `Promise.all`
+  independent queries in a route, and why `AuthGate` / `AircraftProvider` ask
+  for `/api/me` and the fleet without waiting for `/api/auth/session`.
+
 - **A Google-linked airplane's schedule is Google's, not the database's.**
   Reservation rows with a `googleEventId` are rewritten by every sync, so an
   edit made only to the row is overwritten — every write path goes to Google
@@ -1391,8 +1417,8 @@ hover: brushing past a control that changes a stored value shouldn't open it.
   This is what stops a push to `dev` (and every PR preview) from building.
   It is deliberately the same `main | staging` gate `scripts/vercel-build.sh`
   already applies to migrations — those two branches are the only ones that own
-  a database, and now the only ones that deploy. The file sets ONLY `git`:
-  adding a `buildCommand` here would override package.json and silently stop
+  a database, and now the only ones that deploy. The file sets ONLY `git`
+  and `regions`: adding a `buildCommand` here would override package.json and silently stop
   `vercel-build` running, which is the migration bug described below.
 
 - **`output: "standalone"` is for Docker only and must stay OFF on Vercel.**
@@ -1487,7 +1513,7 @@ hover: brushing past a control that changes a stored value shouldn't open it.
   old "hide on any scroll" closed the bubble the instant it opened whenever
   opening it had itself caused a scroll — a tap on a half-off-screen (i), and
   every Playwright `click()`, which scrolls into view first.
-- The e2e suite runs against `next dev`, whose dev overlay renders a floating
+- `next dev`'s overlay (only if you run e2e against `e2e:server:dev`) renders a floating
   `<nextjs-portal>` indicator that eats pointer events over its corner of the
   viewport — right on top of the phone bottom tab bar, so every mobile tab tap
   fails with "`<nextjs-portal>` … intercepts pointer events". `next.config.js`

@@ -22,7 +22,9 @@
     "test:unit:watch": "vitest",
     "test:e2e": "dotenv -e env/test.env -- playwright test",
     "test:e2e:parallel": "scripts/e2e-parallel.sh",
-    "e2e:server": "E2E=1 dotenv -e env/test.env -- next dev -p 3100"
+    "e2e:build": "E2E=1 dotenv -e env/test.env -- next build",
+    "e2e:server": "E2E=1 dotenv -e env/test.env -- scripts/e2e-server.sh",
+    "e2e:server:dev": "E2E=1 dotenv -e env/test.env -- next dev -p 3100"
   },
   "overrides": {
     "postcss": "^8.5.25",

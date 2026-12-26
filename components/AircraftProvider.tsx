@@ -8,6 +8,7 @@
 //
 // It also carries the grounded state: any squawk at REVIEWED_GROUNDED
 // puts a red banner across the app (see Navbar).
+import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
   createContext,
@@ -56,7 +57,13 @@ export default function AircraftProvider({ children }: { children: ReactNode }) 
   // including on /login, where the fetch would 401 — so it keys off the session
   // status and (re)loads the moment sign-in completes. Without this the fleet
   // stays empty after logging in until a full page reload.
+  //
+  // On any other page the session is still being confirmed as this mounts, but
+  // proxy.ts has already checked it to serve the page at all — so the fleet is
+  // asked for at once instead of queueing behind that second answer.
   const { status } = useSession();
+  const onLogin = usePathname() === "/login";
+  const signedIn = status === "authenticated" || (status === "loading" && !onLogin);
 
   const refreshAircraft = useCallback(async () => {
     const fetched = await fetchJsonList<ApiAircraft>("/api/aircraft");
@@ -82,17 +89,17 @@ export default function AircraftProvider({ children }: { children: ReactNode }) 
   }, []);
 
   useEffect(() => {
-    if (status !== "authenticated") {
+    if (!signedIn) {
       // Signed out: drop the fleet so a different member never sees the
       // previous one's selection.
-      if (status === "unauthenticated") setAircraft(null);
+      setAircraft(null);
       return;
     }
     refreshAircraft();
     const onChanged = () => refreshAircraft();
     window.addEventListener(AIRCRAFT_CHANGED_EVENT, onChanged);
     return () => window.removeEventListener(AIRCRAFT_CHANGED_EVENT, onChanged);
-  }, [status, refreshAircraft]);
+  }, [signedIn, refreshAircraft]);
 
   const selectAircraft = useCallback((id: string) => {
     setSelectedId(id);
