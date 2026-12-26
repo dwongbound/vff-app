@@ -30,6 +30,7 @@ import {
 import { CHARGE_KIND_LABELS, formatPeriod, type Period } from "./finance";
 import { tachHours } from "./hours";
 import { markdownToText } from "./markdown";
+import { engineWord } from "./oilLevel";
 import type { LandingMonth } from "./landingReport";
 import type { Sheet } from "./xlsx";
 import type {
@@ -119,6 +120,8 @@ const FLIGHT_HEADERS = [
   "Out",
   "In",
   "Log",
+  "Oil Reading [qt]",
+  "Engine at Oil Check",
 ];
 
 export interface FlightLogExport {
@@ -230,6 +233,8 @@ export function flightLogSheet({
       flight.startedAt ? sheetTime(flight.startedAt) : null,
       flight.endedAt ? sheetTime(flight.endedAt) : null,
       markdownToText(flight.logEntry) || null,
+      flight.oilQuarts,
+      engineWord(flight.oilHot),
     ]);
   }
 

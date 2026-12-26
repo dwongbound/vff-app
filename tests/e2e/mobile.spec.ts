@@ -212,12 +212,12 @@ test("the fuel card toggle works with a finger", async ({ page }) => {
   const main = page.getByRole("main");
 
   await main.getByRole("button", { name: /^Fuel/ }).click();
-  const toggle = main.getByRole("switch", { name: /club's card/i });
+  const toggle = main.getByRole("radio", { name: "Club card" });
   await expect(toggle).toBeVisible();
-  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await expect(toggle).not.toBeChecked();
 
   await toggle.tap();
-  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await expect(toggle).toBeChecked();
 });
 
 // A vertical scroll that drifts sideways used to drag the whole page off to one

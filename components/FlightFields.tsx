@@ -15,6 +15,7 @@ import Select from "@/components/common/Select";
 import Stepper from "@/components/common/Stepper";
 import SwitchRow from "@/components/common/SwitchRow";
 import FuelFields from "@/components/FuelFields";
+import type { ReactNode } from "react";
 import type { useInstructors } from "@/components/useInstructors";
 import type { FuelEntry, FuelField } from "@/lib/fuel";
 import { fuelAndOilSummary } from "@/lib/fuel";
@@ -31,6 +32,7 @@ export function MeterFields({
   meters,
   onChange,
   tachStartHint,
+  hobbsStartHint,
   tachStartError,
   tachEndError,
   required = false,
@@ -38,6 +40,7 @@ export function MeterFields({
   meters: MeterStrings;
   onChange: (patch: Partial<MeterStrings>) => void;
   tachStartHint?: string;
+  hobbsStartHint?: string;
   tachStartError?: string | null;
   tachEndError?: string | null;
   required?: boolean;
@@ -70,6 +73,7 @@ export function MeterFields({
         placeholder="Optional"
         value={meters.hobbsStart}
         onChange={(e) => onChange({ hobbsStart: e.target.value })}
+        hint={hobbsStartHint}
       />
       <Input
         label="Hobbs end"
@@ -243,6 +247,8 @@ export function FuelAndOilFold({
   onPaidPersonally,
   oil,
   onOil,
+  reading = null,
+  children,
 }: {
   fuel: FuelEntry;
   onFuel: (field: FuelField, value: string) => void;
@@ -250,13 +256,19 @@ export function FuelAndOilFold({
   onPaidPersonally: (value: boolean) => void;
   oil: string;
   onOil: (value: string) => void;
+  /** The dipstick reading in words, for the forms that carry one. */
+  reading?: string | null;
+  /** Anything more that belongs in the group (the dipstick boxes). */
+  children?: ReactNode;
 }) {
-  const summary = fuelAndOilSummary(fuel, oil);
+  const wentIn = fuelAndOilSummary(fuel, oil);
+  const summary = wentIn ?? (reading && `Read ${reading}`);
   return (
     <FoldRow title="Fuel and oil" summary={summary ?? "None"} defaultOpen={summary !== null}>
       <FuelFields entry={fuel} onChange={onFuel} />
       <PaidWith personal={paidPersonally} onChange={onPaidPersonally} />
       <OilField value={oil} onChange={onOil} />
+      {children}
     </FoldRow>
   );
 }

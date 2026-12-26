@@ -20,6 +20,7 @@
 //     does NOT untick — undoing is a deliberate act, and silently dropping a
 //     tick someone earned is worse than a stale one they can see.
 import type { ReactNode } from "react";
+import Choice from "@/components/common/Choice";
 import { outOfRange, type CheckoutField, type Values } from "@/lib/checkouts";
 
 export default function CheckoutFields({
@@ -46,16 +47,31 @@ export default function CheckoutFields({
     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
       {fields.map((field) => {
         const raw = values[field.id];
+        if (field.kind === "choice" && field.options) {
+          // Nothing picked yet reads as the first option, which is what's stored.
+          const [first] = field.options;
+          return (
+            <div key={field.id} className="min-w-40">
+              <Choice
+                label={field.label}
+                variant="segmented"
+                options={field.options}
+                value={String(raw ?? first.value)}
+                onChange={(value) => onChange(field.id, value)}
+              />
+            </div>
+          );
+        }
         const warning = outOfRange(field, raw);
         const noteId = warning ? `${field.id}-note` : undefined;
 
         return (
           <div key={field.id} className="min-w-0">
             <label htmlFor={field.id} className="block">
-              <span className="block text-xs text-gray-500 dark:text-gray-400">
+              <span className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
                 {field.label}
                 {field.unit && (
-                  <span className="ml-1 text-gray-400 dark:text-gray-500">
+                  <span className="ml-1 font-normal text-gray-500 dark:text-gray-400">
                     ({field.unit})
                   </span>
                 )}
@@ -86,7 +102,7 @@ export default function CheckoutFields({
               onClick={(e) => e.stopPropagation()}
               // A clock reading ("10:30 AM") is wider than a meter reading, and at
               // w-28 the browser clipped its last characters inside the box.
-              className={`mt-0.5 ${field.kind === "time" ? "w-36" : "w-28"} rounded-lg border bg-white px-2 py-1 text-sm tabular dark:bg-gray-800 ${
+              className={`h-11 ${field.kind === "time" ? "w-36" : "w-28"} rounded-lg border bg-white px-3 text-sm tabular dark:bg-gray-800 ${
                 warning
                   ? "border-amber-500 dark:border-amber-500"
                   : "border-gray-300 dark:border-gray-600"

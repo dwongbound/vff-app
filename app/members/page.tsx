@@ -91,6 +91,7 @@ export default function MembersPage() {
       setError(result.error ?? "Could not change that member's role.");
       return;
     }
+    setOpenId(null);
     // Refetch rather than patching in place: the sort is admins-first, so the
     // row moves.
     await load();

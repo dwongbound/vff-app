@@ -55,6 +55,8 @@ import {
   NightLandings,
   TypedLandingFields,
 } from "@/components/FlightFields";
+import OilLevelFields from "@/components/OilLevelFields";
+import { formatOilLevel } from "@/lib/oilLevel";
 import FuelSummary from "@/components/FuelSummary";
 import { flightChargeState, type ApiFlightCharge } from "@/lib/flightCharges";
 import { CHARGE_KIND_LABELS, formatMoney } from "@/lib/finance";
@@ -85,6 +87,9 @@ interface EditForm {
   /** Whose card the fuel went on; true = the pilot's, so it's owed back. */
   fuelPaidPersonally: boolean;
   oilAddedQts: string;
+  /** The dipstick level and engine temperature (lib/oilLevel.ts). */
+  oilLevel: string;
+  oilHot: boolean;
   withInstructor: boolean;
   instructorId: string;
   purpose: Purpose | "";
@@ -116,6 +121,8 @@ function formFor(flight: ApiFlight): EditForm {
     fuelPaidPersonally: flight.fuelPaidPersonally,
     landingFeeDollars: money(flight.landingFeeCents),
     oilAddedQts: text(flight.oilAddedQts),
+    oilLevel: text(flight.oilQuarts),
+    oilHot: flight.oilHot ?? false,
     withInstructor: flight.withInstructor,
     instructorId: flight.instructor?.id ?? "",
     purpose: flight.purpose ?? "",
@@ -270,6 +277,8 @@ export default function FlightDetailModal({
       fuelPaidPersonally: form.fuelPaidPersonally,
       landingFeeCents: dollars(form.landingFeeDollars),
       oilAddedQts: numeric(form.oilAddedQts),
+      oilQuarts: numeric(form.oilLevel),
+      oilHot: form.oilHot,
       withInstructor: form.withInstructor,
       // Only alongside the assertion it belongs to: unticking the box must not
       // leave a CFI's name on a flight they weren't on.
@@ -506,7 +515,15 @@ export default function FlightDetailModal({
               onPaidPersonally={(fuelPaidPersonally) => set({ fuelPaidPersonally })}
               oil={form.oilAddedQts}
               onOil={(oilAddedQts) => set({ oilAddedQts })}
-            />
+              reading={form.oilLevel === "" ? null : formatOilLevel(Number(form.oilLevel), form.oilHot)}
+            >
+              <OilLevelFields
+                level={form.oilLevel}
+                hot={form.oilHot}
+                onLevel={(oilLevel) => set({ oilLevel })}
+                onHot={(oilHot) => set({ oilHot })}
+              />
+            </FuelAndOilFold>
 
             <Textarea
               label="Notes"
@@ -619,6 +636,9 @@ export default function FlightDetailModal({
                   Oil added:{" "}
                   {flight.oilAddedQts != null ? `${flight.oilAddedQts} qt` : "none"}
                 </li>
+                {flight.oilQuarts != null && (
+                  <li>Oil reading: {formatOilLevel(flight.oilQuarts, flight.oilHot)}</li>
+                )}
                 {flight.landingFeeCents != null && (
                   <li>
                     Landing fee: {formatCents(flight.landingFeeCents)}

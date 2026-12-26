@@ -148,7 +148,7 @@ test("the member's squawk form has no severity picker", async ({ page }) => {
   await page.getByRole("button", { name: "Report" }).click();
 
   await expect(page.getByLabel("Severity")).toHaveCount(0);
-  await expect(page.getByText(/files as/)).toBeVisible();
+  await expect(page.getByText(/The Safety Officer reviews it/)).toBeVisible();
 });
 
 test("Overview and Squawks are rail children of Plane Status", async ({ page }) => {

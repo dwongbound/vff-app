@@ -48,13 +48,11 @@
 // error line under the form rather than filed as a gap.
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Badge from "@/components/common/Badge";
 import Banner from "@/components/common/Banner";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
 import Input from "@/components/common/Input";
-import InfoTip from "@/components/common/InfoTip";
-import Toggle from "@/components/common/Toggle";
+import FoldRow from "@/components/common/FoldRow";
 import { notifyAircraftChanged, useAircraft } from "@/components/AircraftProvider";
 import { usePageLoading } from "@/components/LoadingProvider";
 import { useMe } from "@/components/MeProvider";
@@ -70,17 +68,17 @@ import {
 } from "@/lib/quickLogDraft";
 import { fetchJsonArray } from "@/lib/api";
 import { useLastFiledFlight } from "@/components/useLastFiledFlight";
+import OilLevelFields from "@/components/OilLevelFields";
 import FuelFields from "@/components/FuelFields";
+import LandedAtInput from "@/components/LandedAtInput";
+import { MeterFields, OilField, PaidWith, type MeterStrings } from "@/components/FlightFields";
 import { useLandingFees } from "@/components/useLandingFees";
 import { landingFeesInputFor } from "@/lib/landingFees";
-import { EMPTY_FUEL, editFuel, fuelPayload, hasFuel, restoreFuel, type FuelField } from "@/lib/fuel";
+import { EMPTY_FUEL, editFuel, fuelAndOilSummary, fuelPayload, restoreFuel, type FuelField } from "@/lib/fuel";
 import { QUEUED_NOTICE } from "@/lib/offline";
 import { flightJob, hasPending } from "@/lib/outbox";
 import { formatDay, toDateInputValue } from "@/lib/dates";
 import {
-  LANDED_AT_HINT,
-  START_AIRPORT,
-  landingAirportsError,
   parseLandingAirports,
   requiredLandingAirportsError,
 } from "@/lib/landingAirports";
@@ -88,7 +86,6 @@ import {
   flightCostCents,
   formatCents,
   formatHours,
-  hobbsHours,
   tachHours,
   validateMeters,
 } from "@/lib/hours";
@@ -118,6 +115,10 @@ export default function QuickLogPage() {
     setFuel((current) => editFuel(current, field, value));
   // Required, so it opens at 0 rather than blank (Dylan, 2026-12-09).
   const [oilAdded, setOilAdded] = useState("0");
+  // What the dipstick read, and whether the engine was hot (lib/oilLevel.ts).
+  // Optional, and cold unless the member says otherwise (Dylan, 2026-12-26).
+  const [oilLevel, setOilLevel] = useState("");
+  const [oilHot, setOilHot] = useState(false);
   // Whose card the fuel went on. Defaults to the member's own, which is the
   // case that needs paying back — the safer default is the one that can't
   // quietly swallow money somebody is owed. Same default, and the same
@@ -127,7 +128,9 @@ export default function QuickLogPage() {
   // The fuel half is folded away until it's wanted: most flights put nothing
   // in, and three empty boxes on a page whose whole promise is "four numbers"
   // would undo the promise.
-  const [showFuel, setShowFuel] = useState(false);
+  // Counts the times the form was refilled (a draft restored, a flight filed),
+  // so the fold starts over as open or shut to match what's now in it.
+  const [fuelFoldKey, setFuelFoldKey] = useState(0);
 
   const [session, setSession] = useState<ApiFlightSummary | null>(null);
   // The last flight anybody FILED on this airplane, for the prefill hints. A
@@ -136,6 +139,8 @@ export default function QuickLogPage() {
   // whether anything has happened to the airplane since.
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Set by the first press of File: from then on the boxes say what they need.
+  const [tried, setTried] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   /** Filed into the outbox with no signal — see lib/offline. */
   const [queued, setQueued] = useState(false);
@@ -210,12 +215,14 @@ export default function QuickLogPage() {
     setTachEnd("");
     setHobbsEnd("");
     setAirports("");
-    setOilAdded("0");
     setFuel(EMPTY_FUEL);
     setOilAdded("0");
+    setOilLevel("");
+    setOilHot(false);
     setPaidPersonally(true);
     setPurpose("");
-    setShowFuel(false);
+    setFuelFoldKey((n) => n + 1);
+    setTried(false);
     setEdited({ tachStart: false, hobbsStart: false });
   }
 
@@ -236,10 +243,12 @@ export default function QuickLogPage() {
         restoreFuel({ gallons: draft.fuelAdded, price: draft.fuelPrice, total: draft.fuelCost })
       );
       setOilAdded(draft.oilAdded || "0");
+      setOilLevel(draft.oilLevel ?? "");
+      setOilHot(draft.oilHot ?? false);
       setPaidPersonally(draft.paidPersonally);
       setPurpose(isPurpose(draft.purpose) ? draft.purpose : "");
       setEdited(draft.edited);
-      setShowFuel(Boolean(draft.fuelAdded || draft.fuelPrice || draft.fuelCost));
+      setFuelFoldKey((n) => n + 1);
       setDraftSavedAt(draft.savedAt);
     } else if (restoredFor !== null) {
       // Switched airplane, and this one has no draft: start clean.
@@ -266,6 +275,8 @@ export default function QuickLogPage() {
       fuelPrice: fuel.price,
       fuelCost: fuel.total,
       oilAdded,
+      oilLevel,
+      oilHot,
       paidPersonally,
       purpose,
       edited,
@@ -292,6 +303,8 @@ export default function QuickLogPage() {
     airports,
     fuel,
     oilAdded,
+    oilLevel,
+    oilHot,
     paidPersonally,
     purpose,
     edited,
@@ -373,53 +386,78 @@ export default function QuickLogPage() {
   // box, so it bills the usual fee for each landing; a different figure is
   // corrected from the log entry.
   const feeTable = useLandingFees();
-  const airportsError = useMemo(() => landingAirportsError(airports), [airports]);
   const tach = meterError ? null : tachHours(meters);
-  const hobbs = meterError ? null : hobbsHours(meters);
   const cost =
     tach != null ? flightCostCents(meters, selected?.hourlyRateCents) : null;
 
-  /**
-   * The line under the airports box: what you've typed so far, counted back.
-   *
-   * Written out rather than nested in the JSX. It is three separate cases and
-   * a reader should be able to see all three at once — the version that lived
-   * inline was a ternary inside a ternary inside a template string.
-   */
-  function airportsHintText(): string | undefined {
-    // The error takes the slot instead; two messages under one box is noise.
-    if (airportsError) return undefined;
-    if (landed.landings === 0) {
-      return LANDED_AT_HINT;
-    }
-    const plural = landed.landings === 1 ? "landing" : "landings";
-    return `${landed.landings} ${plural} · ends at ${landed.arrival}`;
+  /** What an empty tach box says once File has been pressed. */
+  const missing = (box: string) => (tried && box === "" ? "Needed to file the flight." : null);
+
+  /** Meter boxes: which ones the member has now taken over from the prefill. */
+  function changeMeters(patch: Partial<MeterStrings>) {
+    // Typing the END means the member has read the start against the panel and
+    // is working from it, so the start stops following exactly as if they'd
+    // typed it. Otherwise a reading arriving late (today's preflight, on a slow
+    // ramp connection) would swap the start under them and file a span they
+    // never saw. Accepting a prefilled start fires no change event on it, so
+    // this is the only signal.
+    if (patch.tachStart !== undefined) setTachStart(patch.tachStart);
+    if (patch.tachEnd !== undefined) setTachEnd(patch.tachEnd);
+    if (patch.hobbsStart !== undefined) setHobbsStart(patch.hobbsStart);
+    if (patch.hobbsEnd !== undefined) setHobbsEnd(patch.hobbsEnd);
+    const tachTouched = patch.tachStart !== undefined || patch.tachEnd !== undefined;
+    const hobbsTouched = patch.hobbsStart !== undefined || patch.hobbsEnd !== undefined;
+    setEdited((p) => ({
+      tachStart: p.tachStart || tachTouched,
+      hobbsStart: p.hobbsStart || hobbsTouched,
+    }));
   }
-  const airportsHint = airportsHintText();
+
+  /** "1.2 tach hours · $168.00 with the landing fee", once the hours are known. */
+  function costLine(): string | null {
+    if (tach == null) return null;
+    const hours = `${formatHours(tach)} tach hours`;
+    if (cost == null) return hours;
+    const fee = Math.round(Number(landingFeesInputFor(landed.codes, feeTable) || 0) * 100);
+    const total = formatCents(cost + fee);
+    return fee > 0 ? `${hours} · ${total} with the landing fee` : `${hours} · ${total}`;
+  }
+
+  /** The Fuel row while it's shut. */
+  function fuelSummary(): string {
+    const summary = fuelAndOilSummary(fuel, "");
+    if (!summary) return "None";
+    return `${summary} · ${paidPersonally ? "my card" : "club card"}`;
+  }
 
   /**
-   * Why the required boxes can't be filed yet, or null: both tach readings
-   * and the oil added (0 is an answer, blank isn't).
+   * Why this can't be filed yet, or null. The meters and Landed at say what's
+   * wrong at their own boxes, so the line by the button only points up at them.
    */
-  function requiredBoxesError(): string | null {
-    if (tachStart === "" || tachEnd === "") return "Enter the tach start and end.";
+  function filingProblem(): string | null {
+    const marked =
+      meterError ||
+      tachStart === "" ||
+      tachEnd === "" ||
+      requiredLandingAirportsError(airports);
+    if (marked) return "Fix the boxes marked in red first.";
+    // 0 is an answer, blank isn't.
     const oil = Number(oilAdded);
     if (oilAdded.trim() === "" || !Number.isFinite(oil) || oil < 0) {
       return "Enter the oil added in quarts (0 if none).";
     }
+    // Optional, but a wrong one is still wrong.
+    if (Number(oilLevel) < 0) return "The oil reading can't be below 0.";
     return null;
   }
 
   /** The File button: refuses a meter error or an empty required box, else files. */
   function requestFile() {
     setError(null);
-    if (meterError) {
-      setError(meterError);
-      return;
-    }
-    const missing = requiredLandingAirportsError(airports) ?? requiredBoxesError();
-    if (missing) {
-      setError(missing);
+    setTried(true);
+    const problem = filingProblem();
+    if (problem) {
+      setError(problem);
       return;
     }
     void submit();
@@ -430,12 +468,6 @@ export default function QuickLogPage() {
     setError(null);
     setSaved(null);
     setQueued(false);
-
-    const problem = meterError ?? requiredLandingAirportsError(airports) ?? requiredBoxesError();
-    if (problem) {
-      setError(problem);
-      return;
-    }
 
     setBusy(true);
     const body = {
@@ -470,6 +502,8 @@ export default function QuickLogPage() {
       // Not set = let the server take the open session's type, if it has one.
       ...(purpose ? { purpose } : {}),
       oilAddedQts: Number(oilAdded),
+      oilQuarts: oilLevel === "" ? null : Number(oilLevel),
+      oilHot,
       // No turn-off answers, and that's the honest thing: those ticks mean "I
       // confirmed this at the airplane", and there is no way to answer them
       // from a form that never asked. The API's own fallback applies.
@@ -514,9 +548,12 @@ export default function QuickLogPage() {
     setAirports("");
     setFuel(EMPTY_FUEL);
     setOilAdded("0");
+    setOilLevel("");
+    setOilHot(false);
     setPaidPersonally(true);
     setPurpose("");
-    setShowFuel(false);
+    setFuelFoldKey((n) => n + 1);
+    setTried(false);
 
     // Queued means the club has nothing new yet, so there's nothing to re-ask —
     // and with no signal the questions would only fail. The outbox fires
@@ -575,9 +612,53 @@ export default function QuickLogPage() {
         </Banner>
       ) : null}
 
-      {/* Green isn't a Banner tone — the app's banners are for things that
-          need attention, and a confirmation doesn't. Same treatment the
-          post-flight form gives its own "filed" line. */}
+      <Card className="space-y-4">
+        <MeterFields
+          required
+          meters={{ tachStart, tachEnd, hobbsStart, hobbsEnd }}
+          onChange={changeMeters}
+          tachStartHint={startHint("tachStart")}
+          hobbsStartHint={startHint("hobbsStart")}
+          tachStartError={missing(tachStart)}
+          tachEndError={meterError ?? missing(tachEnd)}
+        />
+
+        {/* WHERE you landed, not how many times: a pilot at shutdown knows they
+            went Santa Monica, Torrance, and the count falls out of that. */}
+        <LandedAtInput
+          required
+          value={airports}
+          onChange={(next) => setAirports(next)}
+          error={tried ? requiredLandingAirportsError(airports) : null}
+        />
+
+        <div className="grid grid-cols-2 gap-3">
+          <Input
+            label="Date flown"
+            required
+            type="date"
+            value={flownOn}
+            onChange={(e) => setFlownOn(e.target.value)}
+          />
+          <FlightTypeSelect value={purpose} onChange={setPurpose} />
+        </div>
+      </Card>
+
+      {/* What the airplane has in it, and what you put in. */}
+      <Card className="space-y-4">
+        <OilLevelFields level={oilLevel} hot={oilHot} onLevel={setOilLevel} onHot={setOilHot} />
+        {/* Required, opening at 0 (Dylan, 2026-12-09). */}
+        <OilField value={oilAdded} onChange={setOilAdded} />
+        {/* Folded away: most flights put none in. Fuel on a member's own card
+            is what the club pays back, so it's filed with the flight. */}
+        <FoldRow key={fuelFoldKey} title="Fuel" summary={fuelSummary()} defaultOpen={fuelSummary() !== "None"}>
+          <FuelFields entry={fuel} onChange={setFuelField} />
+          <PaidWith personal={paidPersonally} onChange={setPaidPersonally} />
+        </FoldRow>
+      </Card>
+
+      {/* Everything pressing File can answer with sits beside File: at the top
+          of the page it landed off screen, above the boxes just filled in. */}
       {saved ? (
         <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700 dark:bg-green-900/30 dark:text-green-300">
           {saved}
@@ -590,235 +671,20 @@ export default function QuickLogPage() {
       ) : null}
       {error ? <Banner tone="red">{error}</Banner> : null}
 
-      <Card className="space-y-4">
-        <div className="flex items-start justify-between gap-2">
-          <h2 className="text-sm font-semibold">Meter readings</h2>
-          {tach != null ? (
-            <Badge tone="indigo">{formatHours(tach)} hrs tach</Badge>
-          ) : null}
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Input
-            label="Tach start"
-            required
-            type="number"
-            step="0.1"
-            min="0"
-            value={tachStart}
-            onChange={(e) => {
-              setEdited((p) => ({ ...p, tachStart: true }));
-              setTachStart(e.target.value);
-            }}
-            hint={startHint("tachStart")}
-          />
-          <Input
-            label="Tach end"
-            required
-            type="number"
-            step="0.1"
-            min="0"
-            value={tachEnd}
-            onChange={(e) => {
-              // Typing the END means the member has read the start against the
-              // panel and is working from it — so it stops following, exactly
-              // as if they'd typed it. Otherwise a reading arriving late (today's
-              // preflight, on a slow ramp connection) would swap the start under
-              // them and file a span they never saw. Accepting a prefilled
-              // start fires no change event on it, so this is the only signal.
-              setEdited((p) => ({ ...p, tachStart: true }));
-              setTachEnd(e.target.value);
-            }}
-            hint="Off the panel at shutdown"
-          />
-          <Input
-            label="Hobbs start"
-            type="number"
-            step="0.1"
-            min="0"
-            value={hobbsStart}
-            onChange={(e) => {
-              setEdited((p) => ({ ...p, hobbsStart: true }));
-              setHobbsStart(e.target.value);
-            }}
-            hint={startHint("hobbsStart")}
-          />
-          <Input
-            label="Hobbs end"
-            type="number"
-            step="0.1"
-            min="0"
-            value={hobbsEnd}
-            onChange={(e) => {
-              // Same rule as the tach end, for the same reason.
-              setEdited((p) => ({ ...p, hobbsStart: true }));
-              setHobbsEnd(e.target.value);
-            }}
-            hint="Optional — leave both Hobbs boxes empty if you don't use it"
-          />
-        </div>
-
-        {/* WHERE you landed, not how many times.
-            A count is what the currency rules read, but it isn't what a pilot
-            knows at shutdown — they know they went Torrance, Santa Monica,
-            Torrance, and the count falls out of that. Asking for the number
-            instead throws the route away and then asks them to do arithmetic
-            about their own flight. Repeats are counted every time: six
-            circuits at the home field is KTOA six times. */}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Input
-            label="Landed at"
-            required
-            value={airports}
-            onChange={(e) => setAirports(e.target.value)}
-            // Every flight starts at KTOA, shown fixed so the line is landings
-            // only (Dylan, 2026-12-07) — see LandedAtInput.
-            prefix={`${START_AIRPORT} →`}
-            placeholder="KLGB, KTOA"
-            error={airportsError ?? undefined}
-            hint={airportsHint}
-          />
-          <Input
-            label="Date flown"
-            required
-            type="date"
-            value={flownOn}
-            onChange={(e) => setFlownOn(e.target.value)}
-          />
-        </div>
-
-        <FlightTypeSelect value={purpose} onChange={setPurpose} />
-
-        {/* Required, opening at 0, in quarters (Dylan, 2026-12-09). */}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Input
-            label="Oil added"
-            required
-            type="number"
-            step="0.25"
-            min="0"
-            value={oilAdded}
-            onChange={(e) => setOilAdded(e.target.value)}
-            hint="Quarts. 0 if none; 0.25 or 0.5 for part of one"
-          />
-        </div>
-
-        {meterError ? (
-          <p className="text-sm text-red-600 dark:text-red-400">{meterError}</p>
-        ) : null}
-
-        {/* What it comes to, before you commit to it. Same arithmetic and the
-            same rounding as the flight log's own estimate. */}
-        {tach != null ? (
-          <dl className="flex flex-wrap gap-x-6 gap-y-1 rounded-lg bg-gray-50 px-3 py-2 text-sm dark:bg-gray-900/40">
-            <Summary label="Tach">{formatHours(tach)} hrs</Summary>
-            {hobbs != null ? (
-              <Summary label="Hobbs">{formatHours(hobbs)} hrs</Summary>
-            ) : null}
-            {cost != null ? (
-              <Summary label="Est. cost">
-                <span className="inline-flex items-center gap-1">
-                  {formatCents(cost)}
-                  <InfoTip label="Why: estimated cost">
-                    {formatHours(tach)} tach hours at the club&rsquo;s hourly
-                    rate for {selected?.tailNumber}. It is an estimate until the
-                    flight is filed and the charge is written; a landing fee, if
-                    there was one, is added from the post-flight form or the
-                    flight log rather than here.
-                  </InfoTip>
-                </span>
-              </Summary>
-            ) : null}
-          </dl>
-        ) : null}
-      </Card>
-
-      {/* ── Optional: what went into the airplane ──────────────────────────
-          Folded away by default. Fuel bought on a member's own card is what
-          raises their FUEL_CREDIT, so it belongs on the same form as the
-          flight rather than being a second errand on the Servicing page. */}
-      <Card className="space-y-3">
-        <button
-          type="button"
-          onClick={() => setShowFuel((v) => !v)}
-          aria-expanded={showFuel}
-          className="flex w-full items-center gap-3 text-left"
-        >
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold">
-              Fuel <span className="font-normal text-gray-400">— optional</span>
-            </span>
-            <span className="block text-xs text-gray-500 dark:text-gray-400">
-              {hasFuel(fuel)
-                ? `${fuel.gallons || "—"} gal${fuel.total ? ` · $${fuel.total}` : ""}${
-                    fuel.total ? (paidPersonally ? " · own card" : " · club card") : ""
-                  }`
-                : "Anything you put in after this flight"}
-            </span>
-          </span>
-          <svg
-            viewBox="0 0 20 20"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            aria-hidden="true"
-            className={`h-4 w-4 shrink-0 text-gray-400 transition-transform ${
-              showFuel ? "rotate-180" : ""
-            }`}
-          >
-            <path d="M5 7.5 10 12.5 15 7.5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
-
-        {showFuel ? (
-          <div className="space-y-3 border-t border-gray-100 pt-3 dark:border-gray-700">
-            <FuelFields entry={fuel} onChange={setFuelField} />
-            {/* Whose card — the one fact that decides whether a credit is
-                written. Always here rather than revealed once a cost is typed:
-                it was gated on the cost box and people couldn't find it, which
-                is the worst outcome for a control that decides whether
-                somebody gets paid back. */}
-            <Toggle
-              checked={!paidPersonally}
-              onChange={(clubCard) => setPaidPersonally(!clubCard)}
-              offLabel="My card"
-              onLabel="Club card"
-              label="Fuel paid with the club's card"
-            />
-
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              Fuel with no flight goes on{" "}
-              <Link
-                href="/servicing"
-                className="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
-              >
-                Add Fuel
-              </Link>{" "}
-              instead.
-            </p>
-          </div>
-        ) : null}
-      </Card>
-
-      {/* The button isn't disabled by an empty required box: pressing it says
-          which one, in the error line. A meter ERROR does disable it. */}
       {/* Phone and tablet: File runs the full width, the easy target for a
           thumb at the tail, with its note beneath. A computer (`lg` up): the
           button sits at the RIGHT, where a form's submit is expected, and the
           note takes the left. `flex-row-reverse` keeps the button first in
-          the DOM, so it's still the first thing tabbed to after the form. */}
+          the DOM, so it's still the first thing tabbed to after the form.
+          It's never greyed out by the boxes: pressing it says what's wrong. */}
       <div className="flex flex-col gap-2 lg:flex-row-reverse lg:items-center lg:justify-between lg:gap-4">
-        <Button
-          size="lg"
-          className="w-full lg:w-auto"
-          onClick={requestFile}
-          disabled={busy || Boolean(meterError)}
-        >
+        <Button size="lg" className="w-full lg:w-auto" onClick={requestFile} disabled={busy}>
           {busy ? "Filing…" : "File"}
         </Button>
-        <p className="text-xs text-gray-500 dark:text-gray-400">
+        <div className="space-y-1 text-sm text-gray-600 dark:text-gray-300">
+          {costLine() && <p className="font-medium">{costLine()}</p>}
           {draftSavedAt ? (
-            <>
+            <p>
               Saved on this device ·{" "}
               <button
                 type="button"
@@ -827,33 +693,21 @@ export default function QuickLogPage() {
               >
                 Discard
               </button>
-            </>
+            </p>
           ) : (
-            <>
-              Goes straight to the{" "}
+            <p>
+              Fuel with no flight goes on{" "}
               <Link
-                href="/log"
+                href="/servicing"
                 className="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
               >
-                flight log
+                Add Fuel
               </Link>
-              , where it can be corrected or have a write-up added.
-            </>
+              .
+            </p>
           )}
-        </p>
+        </div>
       </div>
-
-    </div>
-  );
-}
-
-function Summary({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="text-[11px] uppercase tracking-wider text-gray-400 dark:text-gray-500">
-        {label}
-      </dt>
-      <dd className="font-mono font-medium">{children}</dd>
     </div>
   );
 }
