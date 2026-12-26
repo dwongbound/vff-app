@@ -973,6 +973,8 @@ test("the oil reading carries its own Cold / Hot, with oil added beside it", asy
   };
 
   await page.goto("/quick-log");
+  // The note under Tach start lands late and pushes the oil row down a line.
+  await page.waitForLoadState("networkidle");
   const reading = main.getByLabel("Oil reading", { exact: true });
   const added = main.getByLabel("Oil added", { exact: true });
   await reading.fill("5.25");
@@ -999,5 +1001,6 @@ test("the oil reading carries its own Cold / Hot, with oil added beside it", asy
 
   await page.goto("/preflight");
   await main.getByRole("button", { name: /Consumables.*\d+\/\d+$/ }).click();
+  await page.waitForLoadState("networkidle");
   await expectHotInside(main.getByRole("spinbutton", { name: /^Oil/ }));
 });
