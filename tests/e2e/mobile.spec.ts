@@ -2,7 +2,7 @@
 // replaces the top strip, the reservation list replaces the month grid, and
 // the "+" FAB is how you book. Runs on real device presets (see
 // playwright.config.ts projects) rather than a narrow desktop window.
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import {
   clearCheckoutDrafts,
   clearOpenSessions,
@@ -957,4 +957,28 @@ test("the page under an open pill sheet or modal can't be scrolled or pulled", a
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(scroller).toHaveCSS("overflow-y", "auto");
+});
+
+// Cold / Hot is about the reading, so it sits beside the box rather than under
+// it (Dylan, 2026-12-26), down to the narrowest iPhone.
+test("the engine's Cold / Hot is on the oil reading's own row", async ({ page }) => {
+  await clearCheckoutDrafts(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  const main = page.getByRole("main");
+  const expectSameRow = async (box: Locator) => {
+    await box.scrollIntoViewIfNeeded();
+    const reading = (await box.boundingBox())!;
+    const cold = (await main.getByRole("radio", { name: "Cold" }).boundingBox())!;
+    expect(cold.x).toBeGreaterThanOrEqual(reading.x + reading.width);
+    expect(Math.abs(cold.y + cold.height / 2 - (reading.y + reading.height / 2))).toBeLessThan(8);
+  };
+
+  await page.goto("/quick-log");
+  await expectSameRow(main.getByLabel("Oil reading", { exact: true }));
+
+  await page.goto("/preflight");
+  await main.getByRole("button", { name: /Consumables.*\d+\/\d+$/ }).click();
+  // The note under the box is what used to push the switch down.
+  await expect(main.getByText(/^Last recorded [\d.]+ qts/)).toBeVisible();
+  await expectSameRow(main.getByRole("spinbutton", { name: /^Oil/ }));
 });

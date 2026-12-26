@@ -43,15 +43,20 @@ export default function CheckoutFields({
   hints?: Record<string, ReactNode>;
   onChange: (fieldId: string, value: number | string | null) => void;
 }) {
+  // A choice describes the reading beside it (the oil, off a cold or hot
+  // engine), so the two share a row at any width; the note under the box wraps
+  // instead of pushing the choice down (Dylan, 2026-12-26).
+  const pairedWithChoice = fields.some((field) => field.kind === "choice");
+
   return (
-    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+    <div className={`mt-2 flex gap-x-4 gap-y-2 ${pairedWithChoice ? "" : "flex-wrap"}`}>
       {fields.map((field) => {
         const raw = values[field.id];
         if (field.kind === "choice" && field.options) {
           // Nothing picked yet reads as the first option, which is what's stored.
           const [first] = field.options;
           return (
-            <div key={field.id} className="min-w-40">
+            <div key={field.id} className="w-36 shrink-0">
               <Choice
                 label={field.label}
                 variant="segmented"
