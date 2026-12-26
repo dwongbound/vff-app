@@ -17,7 +17,7 @@
 // own: a squawk is something you read about a flight, and the grounded banner
 // in the navbar already links here.
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, memo, useCallback, useEffect, useMemo, useState } from "react";
 import Badge from "@/components/common/Badge";
 import AddFab, { AddFabSpacer } from "@/components/common/AddFab";
 import Card from "@/components/common/Card";
@@ -35,6 +35,7 @@ import { usePullToRefresh } from "@/components/PullToRefresh";
 import { useMe } from "@/components/MeProvider";
 import { fetchJsonObject, sendJson } from "@/lib/api";
 import { fetchRemembered, recall } from "@/lib/pageCache";
+import { getAppScroller } from "@/lib/appScroll";
 import {
   SIGNATURE_LABELS,
   SIGNATURE_TONES,
@@ -67,6 +68,9 @@ import type { ApiFlight, ApiFlightSummary } from "@/lib/types";
 import { SM_UP, useMediaQuery } from "@/components/useMediaQuery";
 
 type Filter = "all" | "mine";
+
+/** How many entries are drawn at first, and added each time you near the end. */
+const ROWS_PER_BATCH = 40;
 
 // The Suspense boundary is what `useSearchParams` needs: `?open=<flightId>`
 // opens one entry on arrival — where the app-wide banner sends a member to
@@ -124,7 +128,9 @@ function FlightLog() {
     if (!aircraftId) return;
     const rows = await fetchRemembered<ApiFlightSummary>(
       `flights:${aircraftId}`,
-      `/api/flights?aircraftId=${aircraftId}&limit=300`
+      // The whole log, not a page of it: the all-time totals are summed here,
+      // and a cap would quietly leave the oldest flights out of them.
+      `/api/flights?aircraftId=${aircraftId}&limit=5000`
     );
     setFlights(rows);
     fetchJsonObject<{ months: OilMonth[] }>(`/api/reports/oil?aircraftId=${aircraftId}`).then(
@@ -144,7 +150,7 @@ function FlightLog() {
   }, [refresh]);
   usePullToRefresh(refresh);
 
-  const all = flights ?? [];
+  const all = useMemo(() => flights ?? [], [flights]);
 
   /**
    * Is this member reading the log as an INSTRUCTOR?
@@ -182,6 +188,23 @@ function FlightLog() {
       ),
     [all, filter, asInstructor, me?.id, order]
   );
+
+  // Only the entries near the screen are drawn; the totals above always count
+  // them all. Drawing the club's whole log on every tap of Club/Mine froze a
+  // phone for a moment, and the log only gets longer.
+  const [drawn, setDrawn] = useState(ROWS_PER_BATCH);
+  useEffect(() => setDrawn(ROWS_PER_BATCH), [filter, order, aircraftId]);
+  const watchEnd = useCallback((end: HTMLDivElement | null) => {
+    if (!end) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) setDrawn((n) => n + ROWS_PER_BATCH);
+      },
+      { root: getAppScroller(), rootMargin: "0px 0px 1200px 0px" }
+    );
+    observer.observe(end);
+    return () => observer.disconnect();
+  }, []);
 
   // What this instructor still owes the club a signature on.
   const awaiting = useMemo(
@@ -239,14 +262,14 @@ function FlightLog() {
    * who taps a row should see it open, not a spinner, and everything above the
    * photos is already known.
    */
-  async function openEntry(summary: ApiFlightSummary) {
+  const openEntry = useCallback(async (summary: ApiFlightSummary) => {
     setOpenFlight({ ...summary, photos: [], squawks: [] });
     const detail = await fetchJsonObject<ApiFlight>(`/api/flights/${summary.id}`);
     // Ignore a response that lost the race to a different row being opened.
     if (detail) {
       setOpenFlight((current) => (current?.id === detail.id ? detail : current));
     }
-  }
+  }, []);
 
   // `?open=<id>` (the close-out banner): open that entry once the log has
   // loaded, then drop the param so a refresh or Back doesn't reopen it. Read
@@ -488,131 +511,21 @@ function FlightLog() {
         </div>
       ) : (
         <ul className="space-y-2">
-          {visible.map((flight, i) => {
-            // Month headings, computed as we go rather than in a second pass.
-            const flownOn = new Date(flight.flownOn);
-            const previous = i > 0 ? new Date(visible[i - 1].flownOn) : null;
-            const newMonth =
-              !previous ||
-              previous.getMonth() !== flownOn.getMonth() ||
-              previous.getFullYear() !== flownOn.getFullYear();
-
-            // What's waiting on someone about this entry. Beside the numbers
-            // from `sm` up; on a phone they join the type chip on the second
-            // line, which wraps — a row with a name, a route, the type AND a
-            // "Signed, then edited" has no room left on one line, and the
-            // badges used to squeeze the name to two letters.
-            const statusBadges = (
-              <>
-                {/* Only on lessons — see the detail modal for why a solo
-                    flight shows nothing rather than "no instructor". */}
-                {flight.instructor && (
-                  <Badge tone={SIGNATURE_TONES[signatureState(flight)]}>
-                    {SIGNATURE_LABELS[signatureState(flight)]}
-                  </Badge>
-                )}
-                {/* The airplane is still out. Amber rather than red — an
-                    unclosed entry is somebody's flight in progress, not a
-                    fault — and it earns a badge because it's the one row in
-                    the log that is waiting on a person. */}
-                {isOpenSession(flight) && <Badge tone="amber">In progress</Badge>}
-                {/* Filed, but missing a meter reading — a record with a gap,
-                    which is a different thing from a flight still out and is
-                    badged separately for that reason. It earns a badge
-                    because an entry nobody can FIND is one nobody fixes, and
-                    an unfixed gap bills nothing forever: `flightCharge`
-                    returns null on an unmeasurable span, and filling the
-                    number in from this row re-bills the flight. Amber, not
-                    red — an honest gap is not a fault. */}
-                {isIncompleteEntry(flight) && (
-                  <Badge tone="amber">
-                    Needs {missingMeters(flight).join(" & ")}
-                  </Badge>
-                )}
-                {flight.openSquawkCount > 0 && <Badge tone="red">Squawk</Badge>}
-              </>
-            );
-
-            return (
-              <li key={flight.id}>
-                {newMonth && (
-                  <h2 className="px-1 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-gray-500 first:pt-0 dark:text-gray-400">
-                    {flownOn.toLocaleDateString(undefined, {
-                      month: "long",
-                      year: "numeric",
-                    })}
-                  </h2>
-                )}
-                {/* The row reads left to right the way you look a flight up:
-                    WHEN first, then who and where, then how much. The date led
-                    with the hours before, which is backwards — you scan a
-                    logbook for a day, not for a duration, and the month heading
-                    above only narrows it to thirty of them.
-
-                    The glow on hover is the affordance: the whole row opens the
-                    entry, and a card that does something when you press it
-                    should say so before you press it. */}
-                <button
-                  onClick={() => openEntry(flight)}
-                  className="group flex w-full items-center gap-4 rounded-xl border border-gray-200 bg-white px-4 py-3 text-left shadow-sm transition duration-150 hover:-translate-y-px hover:border-indigo-400 hover:shadow-md hover:shadow-indigo-500/10 focus-visible:border-indigo-400 active:translate-y-0 active:scale-[0.99] dark:border-gray-700 dark:bg-gray-800 dark:hover:border-indigo-500 dark:hover:shadow-indigo-400/10"
-                >
-                  {/* AUG 11 — the day, big enough to scan a column of. */}
-                  <div className="w-14 shrink-0 text-center">
-                    <div className="text-[0.65rem] font-semibold uppercase tracking-wide text-gray-500 transition group-hover:text-indigo-500 dark:text-gray-400 dark:group-hover:text-indigo-400">
-                      {flownOn.toLocaleDateString(undefined, { month: "short" })}
-                    </div>
-                    <div className="text-xl font-semibold leading-tight tabular">
-                      {flownOn.getDate()}
-                    </div>
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium">
-                      {flight.mine ? "You" : flight.pilot.name}
-                      {(flight.departure || flight.arrival) && (
-                        <span className="ml-2 font-normal text-gray-500 dark:text-gray-400">
-                          {[flight.departure, flight.arrival].filter(Boolean).join(" → ")}
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-                      {/* What kind of flight, as the booking calls it. */}
-                      <FlightTypeChip purpose={flight.purpose} short />
-                      {!wide && statusBadges}
-                      {/* The weekday still earns its place — "was that the
-                          Saturday one?" — but the date itself is now read off
-                          the left, so it isn't repeated here. */}
-                      <span className="min-w-0 truncate">
-                        {flownOn.toLocaleDateString(undefined, { weekday: "long" })}
-                        {` · ${flight.landings} landing${flight.landings === 1 ? "" : "s"}`}
-                        {flight.fuelAddedGal != null && ` · ${flight.fuelAddedGal} gal`}
-                      </span>
-                    </div>
-                  </div>
-
-                  {wide && statusBadges}
-                  {flight.photoCount > 0 && (
-                    <span className="text-xs text-gray-400">
-                      {flight.photoCount} 📷
-                    </span>
-                  )}
-
-                  {/* The numbers, right-aligned so a column of them lines up on
-                      the decimal — which is the whole reason to move them here.
-                      BOTH meters, Hobbs first (Dylan, 2026-11-13): Hobbs is the
-                      elapsed time a pilot logs, tach is what the club bills on,
-                      and seeing them side by side is how a mis-read meter gets
-                      noticed. Landings moved
-                      down into the subline to make room. */}
-                  <div className="shrink-0 text-right">
-                    <MeterHours label="Hobbs" hours={hobbsHours(flight)} strong />
-                    <MeterHours label="tach" hours={tachHours(flight)} />
-                  </div>
-                </button>
-              </li>
-            );
-          })}
+          {visible.slice(0, drawn).map((flight, i) => (
+            <FlightRow
+              key={flight.id}
+              flight={flight}
+              newMonth={i === 0 || !sameMonth(visible[i - 1].flownOn, flight.flownOn)}
+              wide={wide}
+              onOpen={openEntry}
+            />
+          ))}
         </ul>
+      )}
+      {/* Keyed on the count, so a batch too short to push this out of view is
+          watched afresh and brings in the next one. */}
+      {drawn < visible.length && (
+        <div key={drawn} ref={watchEnd} aria-hidden className="h-px" />
       )}
 
       {/* The airplane's open defects USED to be listed here, under the club
@@ -677,6 +590,147 @@ function FlightLog() {
     </div>
   );
 }
+
+/** Do two entries sit under the same month heading? */
+function sameMonth(a: string, b: string): boolean {
+  const [x, y] = [new Date(a), new Date(b)];
+  return x.getMonth() === y.getMonth() && x.getFullYear() === y.getFullYear();
+}
+
+/**
+ * One entry in the list, under its month's heading when it's the first of it.
+ *
+ * Memoised, so opening an entry or a tile's pop-up doesn't redraw the log.
+ */
+const FlightRow = memo(function FlightRow({
+  flight,
+  newMonth,
+  wide,
+  onOpen,
+}: {
+  flight: ApiFlightSummary;
+  newMonth: boolean;
+  /** Where the status badges sit: beside the numbers, or on the second line. */
+  wide: boolean;
+  onOpen: (flight: ApiFlightSummary) => void;
+}) {
+  const flownOn = new Date(flight.flownOn);
+
+  // What's waiting on someone about this entry. Beside the numbers
+  // from `sm` up; on a phone they join the type chip on the second
+  // line, which wraps — a row with a name, a route, the type AND a
+  // "Signed, then edited" has no room left on one line, and the
+  // badges used to squeeze the name to two letters.
+  const statusBadges = (
+    <>
+      {/* Only on lessons — see the detail modal for why a solo
+          flight shows nothing rather than "no instructor". */}
+      {flight.instructor && (
+        <Badge tone={SIGNATURE_TONES[signatureState(flight)]}>
+          {SIGNATURE_LABELS[signatureState(flight)]}
+        </Badge>
+      )}
+      {/* The airplane is still out. Amber rather than red — an
+          unclosed entry is somebody's flight in progress, not a
+          fault — and it earns a badge because it's the one row in
+          the log that is waiting on a person. */}
+      {isOpenSession(flight) && <Badge tone="amber">In progress</Badge>}
+      {/* Filed, but missing a meter reading — a record with a gap,
+          which is a different thing from a flight still out and is
+          badged separately for that reason. It earns a badge
+          because an entry nobody can FIND is one nobody fixes, and
+          an unfixed gap bills nothing forever: `flightCharge`
+          returns null on an unmeasurable span, and filling the
+          number in from this row re-bills the flight. Amber, not
+          red — an honest gap is not a fault. */}
+      {isIncompleteEntry(flight) && (
+        <Badge tone="amber">
+          Needs {missingMeters(flight).join(" & ")}
+        </Badge>
+      )}
+      {flight.openSquawkCount > 0 && <Badge tone="red">Squawk</Badge>}
+    </>
+  );
+
+  return (
+    <li>
+      {newMonth && (
+        <h2 className="px-1 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-gray-500 first:pt-0 dark:text-gray-400">
+          {flownOn.toLocaleDateString(undefined, {
+            month: "long",
+            year: "numeric",
+          })}
+        </h2>
+      )}
+      {/* The row reads left to right the way you look a flight up:
+          WHEN first, then who and where, then how much. The date led
+          with the hours before, which is backwards — you scan a
+          logbook for a day, not for a duration, and the month heading
+          above only narrows it to thirty of them.
+
+          The glow on hover is the affordance: the whole row opens the
+          entry, and a card that does something when you press it
+          should say so before you press it. */}
+      <button
+        onClick={() => onOpen(flight)}
+        className="group flex w-full items-center gap-4 rounded-xl border border-gray-200 bg-white px-4 py-3 text-left shadow-sm transition duration-150 hover:-translate-y-px hover:border-indigo-400 hover:shadow-md hover:shadow-indigo-500/10 focus-visible:border-indigo-400 active:translate-y-0 active:scale-[0.99] dark:border-gray-700 dark:bg-gray-800 dark:hover:border-indigo-500 dark:hover:shadow-indigo-400/10"
+      >
+        {/* AUG 11 — the day, big enough to scan a column of. */}
+        <div className="w-14 shrink-0 text-center">
+          <div className="text-[0.65rem] font-semibold uppercase tracking-wide text-gray-500 transition group-hover:text-indigo-500 dark:text-gray-400 dark:group-hover:text-indigo-400">
+            {flownOn.toLocaleDateString(undefined, { month: "short" })}
+          </div>
+          <div className="text-xl font-semibold leading-tight tabular">
+            {flownOn.getDate()}
+          </div>
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-medium">
+            {flight.mine ? "You" : flight.pilot.name}
+            {(flight.departure || flight.arrival) && (
+              <span className="ml-2 font-normal text-gray-500 dark:text-gray-400">
+                {[flight.departure, flight.arrival].filter(Boolean).join(" → ")}
+              </span>
+            )}
+          </div>
+          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+            {/* What kind of flight, as the booking calls it. */}
+            <FlightTypeChip purpose={flight.purpose} short />
+            {!wide && statusBadges}
+            {/* The weekday still earns its place — "was that the
+                Saturday one?" — but the date itself is now read off
+                the left, so it isn't repeated here. */}
+            <span className="min-w-0 truncate">
+              {flownOn.toLocaleDateString(undefined, { weekday: "long" })}
+              {` · ${flight.landings} landing${flight.landings === 1 ? "" : "s"}`}
+              {flight.fuelAddedGal != null && ` · ${flight.fuelAddedGal} gal`}
+            </span>
+          </div>
+        </div>
+
+        {wide && statusBadges}
+        {flight.photoCount > 0 && (
+          <span className="text-xs text-gray-400">
+            {flight.photoCount} 📷
+          </span>
+        )}
+
+        {/* The numbers, right-aligned so a column of them lines up on
+            the decimal — which is the whole reason to move them here.
+            BOTH meters, Hobbs first (Dylan, 2026-11-13): Hobbs is the
+            elapsed time a pilot logs, tach is what the club bills on,
+            and seeing them side by side is how a mis-read meter gets
+            noticed. Landings moved
+            down into the subline to make room. */}
+        <div className="shrink-0 text-right">
+          <MeterHours label="Hobbs" hours={hobbsHours(flight)} strong />
+          <MeterHours label="tach" hours={tachHours(flight)} />
+        </div>
+      </button>
+    </li>
+  );
+});
 
 /**
  * One figure in the row of three: a short label, a big number. With `onClick`

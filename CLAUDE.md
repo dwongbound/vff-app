@@ -345,7 +345,10 @@ same button, as is Squawks' "Add a squawk" (Dylan, 2026-12-11), and none of thes
 `components/finances/AddMoneyModal.tsx`: a member gets Reimburse (their own
 claim) / Charge members (charge or split with anyone, lands at once —
 `finance:charge`, Dylan 2026-11-22); an officer gets Reimburse / Charge members / Club funds /
-Recurring & rate. Mine's headline is RED when you owe, GREEN when owed) ·
+Recurring & rate. Mine's headline is RED when you owe, GREEN when owed.
+The page file holds state and layout only; what it draws is in
+`components/finances/`: `BalanceSummary`, `ChargeLines` (table/list/month
+headers), `ChargeModals` (edit, delete, set balance), `RecurringModal`) ·
 `profile` (AUTOSAVES — no Save button: `lib/autosave.ts` queues edits into one
 PATCH a moment after typing stops, one request in flight at a time, and the
 `AutosaveStatus` line says "Saved" only once nothing is pending; the form is
@@ -974,7 +977,10 @@ owns the only splash in the app.
   lines on every file/correct (skipping any an officer has voided);
   `ensureRecurringCharges` materialises a month's dues AND paybacks, idempotent
   via the unique index, never for a future month — the kind of each line comes
-  from `recurringKind`, i.e. from the sign of the rule.
+  from `recurringKind`, i.e. from the sign of the rule. It READS which lines
+  exist and writes only the missing ones (nearly always none); the index still
+  settles a race. A flight's or fill-up's lines are swapped in one transaction
+  (`replaceDerivedLines`).
 - `aircraft.ts` — `normalizeTailNumber` (upper-case, space-free),
   `tailNumberError`, `modelError`. ✅tested
 - `outbox.ts` — submissions kept on the device until the club has them. A JOB
@@ -1361,6 +1367,11 @@ hover: brushing past a control that changes a stored value shouldn't open it.
 
 ## Gotchas
 
+- **The log page loads the WHOLE log and draws it in batches** (`limit=5000`,
+  `ROWS_PER_BATCH`): its all-time totals are summed in the browser, so a capped
+  read silently drops the oldest flights from them. Plane Status reads 300 for
+  its chart and only shares them with the log when that was all of them. In e2e
+  a row past the first batch needs a scroll before it exists.
 - **The functions run in `pdx1` because the database is in us-west-2**
   (`regions` in vercel.json). They sat in Vercel's default, Virginia, so every
   query crossed the country and a page's queries queued up one trip each. If the

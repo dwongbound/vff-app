@@ -26,7 +26,6 @@ import FuelFields from "@/components/FuelFields";
 import FuelSummary from "@/components/FuelSummary";
 import { formatDay, toDateInputValue } from "@/lib/dates";
 import { EMPTY_FUEL, editFuel, fuelPayload, hasFuel, type FuelField } from "@/lib/fuel";
-import { formatCents } from "@/lib/hours";
 import type { ApiServicing } from "@/lib/types";
 
 export default function ServicingPage() {

@@ -386,15 +386,6 @@ export const IM_SAFE: MnemonicItem[] = [
   { letter: "E", label: "Emotions", detail: "Anger, grief, or a fight before you left — all of it comes with you into the cockpit." },
 ];
 
-/** Before leaving the runup. */
-export const FIVE_PS: MnemonicItem[] = [
-  { letter: "P", label: "Pilot", detail: "Did you complete I'M SAFE, and are you ready to go?" },
-  { letter: "P", label: "Plane", detail: "Preflight and runup complete? Anything weird?" },
-  { letter: "P", label: "Passengers", detail: "Briefed? Anxious? Can they help if you need them to?" },
-  { letter: "P", label: "Plan", detail: "Can you describe the flight out loud — initial heading after departure, and the runway you expect at the destination?" },
-  { letter: "P", label: "Programming", detail: "GPS, radios and ForeFlight set before you roll. Don't fiddle with them on takeoff." },
-];
-
 /** Before crossing a runway threshold or turning base. */
 export const GUMPS: MnemonicItem[] = [
   { letter: "G", label: "Gas", detail: "Fuel selector on BOTH." },
