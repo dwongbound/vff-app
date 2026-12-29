@@ -46,6 +46,7 @@ import {
   allHeadroom,
   computeWeightBalance,
   describeBlocker,
+  describeForwardLimit,
   describeProblem,
   formatMoment,
   formatQuantity,
@@ -686,9 +687,8 @@ function BasisCard({
         <Row label="Gross weight">
           {profile.maxGrossLbs.toLocaleString("en-US")} lb (normal category)
         </Row>
-        <Row label="CG limits">
-          {profile.forwardCgIn} to {profile.aftCgIn} in aft of datum
-        </Row>
+        <Row label="Forward CG limit">{describeForwardLimit(profile)}</Row>
+        <Row label="Aft CG limit">{profile.aftCgIn} in</Row>
         <Row label="Weighed">
           {weighedOn ? (
             formatFullDate(weighedOn)

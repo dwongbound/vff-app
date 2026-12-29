@@ -5,6 +5,7 @@ import {
   computeWeightBalance,
   cgLimitsAt,
   describeBlocker,
+  describeForwardLimit,
   describeProblem,
   envelopePolygon,
   profileFor,
@@ -41,8 +42,11 @@ const EMPTY: Loading = {
 describe("profileFor", () => {
   it("finds the club's 1958 172", () => {
     expect(profile.maxGrossLbs).toBe(2200);
-    expect(profile.forwardCgIn).toBe(35);
-    expect(profile.aftCgIn).toBe(45.5);
+    expect(profile.forwardLimit).toEqual([
+      { weightLbs: 1733, cgIn: 36.4 },
+      { weightLbs: 2200, cgIn: 40.8 },
+    ]);
+    expect(profile.aftCgIn).toBe(46.4);
   });
 
   // The one failure this file exists to prevent: another type's seats.
@@ -164,12 +168,37 @@ describe("computeWeightBalance", () => {
     expect(result.cgIn!).toBeGreaterThan(profile.aftCgIn);
     expect(result.problems).toHaveLength(1);
     expect(result.problems[0].kind).toBe("AFT_OF_LIMIT");
-    expect(describeProblem(result.problems[0])).toMatch(/aft of the 45.5 in limit/);
+    expect(describeProblem(result.problems[0])).toMatch(/aft of the 46.4 in limit/);
   });
 
-  it("catches a nose-heavy load", () => {
-    // Unreachable on N8318B, whose empty CG is already 38.7 — so it's checked
-    // against a hypothetical airframe rather than pretended away.
+  // Two big people up front, full tanks, nobody behind: 195 lb under gross and
+  // forward of the POH's limit. A flat 35 in limit passed this.
+  it("catches N8318B nose-heavy with a heavy front row and full tanks", () => {
+    const result = computeWeightBalance(profile, N8318B, {
+      ...EMPTY,
+      pilot: 215,
+      frontPassenger: 215,
+      fuel: 37,
+    });
+    expect(result.remainingLbs).toBeGreaterThan(190);
+    expect(result.cgIn).toBeCloseTo(39.16, 2);
+    expect(result.problems).toEqual([
+      { kind: "FORWARD_OF_LIMIT", cgIn: 39.16, limitIn: 39.22 },
+    ]);
+  });
+
+  it("passes the POH's own worked example", () => {
+    // p.38: licensed empty weight 1290 lb / 49,260 lb-in, loaded to gross.
+    const result = computeWeightBalance(
+      profile,
+      { emptyWeightLbs: 1290, emptyMomentLbIn: 49260 },
+      { ...EMPTY, oil: 8, pilot: 340, rearLeft: 290, fuel: 37, baggage: 43 }
+    );
+    expect(result.totalWeightLbs).toBe(2200);
+    expect(result.withinLimits).toBe(true);
+  });
+
+  it("catches a light nose-heavy airframe", () => {
     const noseHeavy: WeightBalanceBasis = {
       emptyWeightLbs: 1300,
       emptyMomentLbIn: 1300 * 33,
@@ -178,7 +207,7 @@ describe("computeWeightBalance", () => {
     expect(result.problems[0]).toEqual({
       kind: "FORWARD_OF_LIMIT",
       cgIn: 33,
-      limitIn: 35,
+      limitIn: 36.4,
     });
     expect(describeProblem(result.problems[0])).toMatch(/Move weight aft/);
   });
@@ -244,10 +273,35 @@ describe("stationHeadroom", () => {
     expect(describeBlocker(room.blockedBy)).toBe("the station's own limit");
   });
 
-  it("stops at gross weight for a front seat", () => {
-    // The front seats are at 36 in, inside both limits, so nothing but gross
-    // can ever stop them.
+  it("stops at the forward CG limit for a front seat", () => {
     const room = stationHeadroom(profile, N8318B, twoUp, "frontPassenger")!;
+    expect(room.blockedBy).toBe("forward-cg");
+    expect(room.maxAdditional).toBeCloseTo(140.8, 1);
+
+    const withExtra = (lbs: number) =>
+      computeWeightBalance(profile, N8318B, {
+        ...twoUp,
+        frontPassenger: twoUp.frontPassenger + lbs,
+      });
+    expect(withExtra(room.maxAdditional).withinLimits).toBe(true);
+    expect(withExtra(room.maxAdditional + 0.2).problems[0].kind).toBe("FORWARD_OF_LIMIT");
+  });
+
+  // Starts below the 1733 lb corner and ends above it.
+  it("finds the forward limit across the corner", () => {
+    const solo: Loading = { ...EMPTY, pilot: 170, fuel: 10 };
+    const room = stationHeadroom(profile, N8318B, solo, "frontPassenger")!;
+    const at = (lbs: number) =>
+      computeWeightBalance(profile, N8318B, { ...solo, frontPassenger: lbs });
+    expect(at(0).totalWeightLbs).toBeLessThan(1733);
+    expect(at(room.maxAdditional).totalWeightLbs).toBeGreaterThan(1733);
+    expect(room.blockedBy).toBe("forward-cg");
+    expect(at(room.maxAdditional).withinLimits).toBe(true);
+    expect(at(room.maxAdditional + 0.2).withinLimits).toBe(false);
+  });
+
+  it("stops at gross weight for a back seat", () => {
+    const room = stationHeadroom(profile, N8318B, twoUp, "rearLeft")!;
     expect(room.maxAdditional).toBeCloseTo(284.5, 1);
     expect(room.blockedBy).toBe("gross");
   });
@@ -297,19 +351,44 @@ describe("stationHeadroom", () => {
   });
 });
 
-describe("envelopePolygon", () => {
-  it("is the closed limit box the chart draws", () => {
-    const points = envelopePolygon(profile);
-    expect(points).toHaveLength(4);
-    expect(Math.min(...points.map((p) => p.cgIn))).toBe(profile.forwardCgIn);
-    expect(Math.max(...points.map((p) => p.cgIn))).toBe(profile.aftCgIn);
-    expect(Math.max(...points.map((p) => p.weightLbs))).toBe(profile.maxGrossLbs);
+describe("the CG envelope", () => {
+  // Moments read off the graph on p.37, in thousand lb-in, on the printed line.
+  it.each([
+    [1500, 54.9, 69.6],
+    [1733, 63.1, 80.4],
+    [2200, 89.6, 101.8],
+  ])("matches the POH graph at %i lb", (weight, forward, aft) => {
+    const limits = cgLimitsAt(profile, weight);
+    expect(Math.abs((limits.forwardIn * weight) / 1000 - forward)).toBeLessThan(0.4);
+    expect(Math.abs((limits.aftIn * weight) / 1000 - aft)).toBeLessThan(0.4);
   });
 
-  // The forward limit is held at its strictest (gross-weight) value all the
-  // way down, so the tool can only ever be conservative about a light,
-  // nose-heavy load — never permissive.
-  it("uses the same limits at every weight", () => {
-    expect(cgLimitsAt(profile, 2200)).toEqual(cgLimitsAt(profile, 1500));
+  it("runs straight in moment between the corners, not in inches", () => {
+    const mid = (1733 + 2200) / 2;
+    const midMoment = (1733 * 36.4 + 2200 * 40.8) / 2;
+    expect(cgLimitsAt(profile, mid).forwardIn * mid).toBeCloseTo(midMoment, 5);
+    expect(cgLimitsAt(profile, mid).forwardIn).toBeGreaterThan((36.4 + 40.8) / 2);
+  });
+
+  it("holds the corner values outside the sloping part", () => {
+    expect(cgLimitsAt(profile, 1400).forwardIn).toBe(36.4);
+    expect(cgLimitsAt(profile, 1733).forwardIn).toBe(36.4);
+    expect(cgLimitsAt(profile, 2200).forwardIn).toBe(40.8);
+    expect(cgLimitsAt(profile, 2400).forwardIn).toBe(40.8);
+  });
+
+  it("is what the chart draws", () => {
+    const points = envelopePolygon(profile);
+    expect(points[0]).toEqual({ cgIn: 36.4, weightLbs: 1500 });
+    expect(points).toContainEqual({ cgIn: 36.4, weightLbs: 1733 });
+    expect(points).toContainEqual({ cgIn: 40.8, weightLbs: 2200 });
+    expect(points).toContainEqual({ cgIn: 46.4, weightLbs: 2200 });
+    expect(points.at(-1)).toEqual({ cgIn: 46.4, weightLbs: 1500 });
+  });
+
+  it("reads in words", () => {
+    expect(describeForwardLimit(profile)).toBe(
+      "36.4 in up to 1,733 lb, rising to 40.8 in at 2,200 lb"
+    );
   });
 });

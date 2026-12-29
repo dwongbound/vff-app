@@ -4,7 +4,7 @@
 // Two departures from the graph printed in the POH, both deliberate:
 //
 //   • The horizontal axis is CG in INCHES, not moment. The limits are quoted
-//     in inches (35.0 to 45.5), so an inches axis can be checked against the
+//     in inches (see forwardLimit), so an inches axis can be checked against the
 //     printed numbers by eye. The POH plots moment because it saves the reader
 //     a division — which is not a saving a computer needs to make.
 //
@@ -17,6 +17,7 @@
 // point clamped to the frame would quietly understate how far out of limits a
 // bad load is, which is the one moment this chart has a job to do.
 import {
+  describeForwardLimit,
   envelopePolygon,
   type WeightBalanceProfile,
   type WeightBalanceResult,
@@ -44,7 +45,7 @@ export default function WeightBalanceChart({
   // Domain wide enough for the envelope AND wherever the load actually landed.
   const cgs = points.map((p) => p.cgIn!);
   const weights = points.map((p) => p.totalWeightLbs);
-  const xMin = Math.min(profile.forwardCgIn - 2.5, ...cgs.map((c) => c - 1));
+  const xMin = Math.min(profile.forwardLimit[0].cgIn - 2.5, ...cgs.map((c) => c - 1));
   const xMax = Math.max(profile.aftCgIn + 2.5, ...cgs.map((c) => c + 1));
   const yMin = Math.min(profile.envelopeFloorLbs - 100, ...weights.map((w) => w - 60));
   const yMax = Math.max(profile.maxGrossLbs + 120, ...weights.map((w) => w + 60));
@@ -197,7 +198,7 @@ export default function WeightBalanceChart({
           Landing (fuel burned off)
         </span>
         <span>
-          Envelope {profile.forwardCgIn}–{profile.aftCgIn} in
+          Forward limit {describeForwardLimit(profile)}. Aft limit {profile.aftCgIn} in.
         </span>
       </figcaption>
     </figure>
