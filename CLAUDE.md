@@ -853,9 +853,10 @@ owns the only splash in the app.
   limit / the station's placard — the question people ask after "am I legal"),
   `withStationEmptied` for the landing check (tanks at 48 in are aft of the
   loaded CG, so every flight drifts FORWARD as it burns), `envelopePolygon`.
-  The forward CG limit is modelled as its strictest, gross-weight value at all
-  weights, so the tool can only ever be conservative about a light nose-heavy
-  load. Oil defaults to 0 because a modern basic empty weight already includes
+  The envelope is the POH's (p.37) with exact corners from FAA type certificate
+  3A12: forward 36.4 in up to 1733 lb, then a line straight in MOMENT (not
+  inches) to 40.8 in at 2200 lb; aft 46.4 in throughout. So a heavy front row
+  with full tanks can be nose-heavy well under gross. Oil defaults to 0 because a modern basic empty weight already includes
   it and re-entering it double-counts 15 lb at the nose. ✅tested
 - `maintenance.ts` — the club's maintenance sheet as arithmetic. `dueAtTach`,
   `dueOn` (calendar months to the END of the month, reusing `calendarMonthsFrom`

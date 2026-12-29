@@ -63,8 +63,14 @@ export interface WeightBalanceProfile {
   source: string;
   /** Normal-category gross weight. */
   maxGrossLbs: number;
-  /** Forward and aft CG limits, in inches aft of datum. See cgLimitsAt(). */
-  forwardCgIn: number;
+  /**
+   * Corners of the forward CG limit, lightest first, ending at gross. Constant
+   * CG below the first; between corners the line is straight in MOMENT, as the
+   * POH draws it. Must get steeper as it gets heavier: stationHeadroom() relies
+   * on that. See forwardLines().
+   */
+  forwardLimit: { weightLbs: number; cgIn: number }[];
+  /** Aft CG limit, inches aft of datum, the same at every weight. */
   aftCgIn: number;
   /** The lightest weight the POH's envelope is drawn for — the chart's floor. */
   envelopeFloorLbs: number;
@@ -76,23 +82,28 @@ export interface WeightBalanceProfile {
 const C172_1958: WeightBalanceProfile = {
   id: "c172-1958",
   label: "Cessna 172 (1958, Continental O-300-A)",
-  source: "1958 Cessna 172 Owner's Manual, Section IV — loading graph and CG envelope (pp. 37–38)",
+  source: "1958 Cessna 172 Owner's Manual, Section IV — loading graph and CG envelope (pp. 37–38), with the envelope's exact corners from FAA type certificate 3A12",
   maxGrossLbs: 2200,
 
-  // The CG envelope is printed as a graph of weight against moment, with the
-  // forward limit tapering forward at lighter weights. It is modelled here as
-  // the limits at GROSS, held constant all the way down:
+  // The CG envelope, printed on p.37 as a graph of weight against moment. A
+  // graph can only be read to about a line's width, so the corners are the
+  // exact figures from the FAA type certificate (3A12, section I, Model 172,
+  // which covers this airplane's 1958 serials), each checked against the page:
   //
-  //   • the aft limit is constant on the real envelope anyway, and
-  //   • holding the forward limit at its strictest value can only ever be
-  //     conservative — the tool may call a very light, very nose-heavy load
-  //     out of limits when the tapered envelope would still allow it, and can
-  //     never do the reverse.
+  //                     certificate        p.37, thousand lb-in
+  //   fwd at 2200 lb    40.8 in  = 89.8    about 89.6
+  //   fwd at 1733 lb    36.4 in  = 63.1    corner at about 63.1, 1733 lb
+  //   fwd at 1500 lb    36.4 in  = 54.6    about 54.9
+  //   aft at 2200 lb    46.4 in  = 102.1   about 101.8
+  //   aft at 1500 lb    46.4 in  = 69.6    about 69.6
   //
-  // Erring in that direction is the whole point. If the club wants the taper,
-  // it belongs here as a weight → limits function, not as a looser constant.
-  forwardCgIn: 35.0,
-  aftCgIn: 45.5,
+  // The forward limit climbs steeply above 1733 lb, so a heavy front row with
+  // full tanks and nobody behind can be nose-heavy while well under gross.
+  forwardLimit: [
+    { weightLbs: 1733, cgIn: 36.4 },
+    { weightLbs: 2200, cgIn: 40.8 },
+  ],
+  aftCgIn: 46.4,
   envelopeFloorLbs: 1500,
 
   stations: [
@@ -234,13 +245,51 @@ export interface WeightBalanceResult {
   withinLimits: boolean;
 }
 
-/** The CG limits at a given weight. A function so a tapered envelope is data. */
+/**
+ * The forward limit as lines of moment = offset + slope × weight: one through
+ * the origin (constant CG) up to the first corner, then one per segment.
+ */
+function forwardLines(
+  profile: WeightBalanceProfile
+): { offset: number; slope: number }[] {
+  const corners = profile.forwardLimit;
+  const lines = [{ offset: 0, slope: corners[0].cgIn }];
+  for (let i = 1; i < corners.length; i++) {
+    const a = corners[i - 1];
+    const b = corners[i];
+    const momentA = a.weightLbs * a.cgIn;
+    const slope = (b.weightLbs * b.cgIn - momentA) / (b.weightLbs - a.weightLbs);
+    lines.push({ offset: momentA - slope * a.weightLbs, slope });
+  }
+  return lines;
+}
+
+/**
+ * The CG limits at a given weight, unrounded.
+ *
+ * Interpolated in moment rather than in inches, because that is the straight
+ * line the POH prints. It is also the stricter of the two readings, by up to a
+ * quarter of an inch. Above gross the last corner's CG is held: there is no
+ * envelope up there, and OVER_GROSS already says so.
+ */
 export function cgLimitsAt(
   profile: WeightBalanceProfile,
-  _weightLbs: number
+  weightLbs: number
 ): { forwardIn: number; aftIn: number } {
-  return { forwardIn: profile.forwardCgIn, aftIn: profile.aftCgIn };
+  const corners = profile.forwardLimit;
+  const last = corners[corners.length - 1];
+  let forwardIn = last.cgIn;
+  if (weightLbs <= corners[0].weightLbs) {
+    forwardIn = corners[0].cgIn;
+  } else if (weightLbs < last.weightLbs) {
+    const line = forwardLines(profile)[corners.findIndex((c) => weightLbs <= c.weightLbs)];
+    forwardIn = line.offset / weightLbs + line.slope;
+  }
+  return { forwardIn, aftIn: profile.aftCgIn };
 }
+
+/** Binary-float dust, so a load exactly on a limit counts as on it. */
+const CG_EPSILON = 1e-9;
 
 /** Pounds aboard at one station, from what the pilot typed. */
 export function stationWeightLbs(station: Station, amount: number): number {
@@ -293,10 +342,12 @@ export function computeWeightBalance(
   }
 
   if (cgIn !== null) {
+    // Judged on the exact CG, so rounding for display can't wave a load through.
     const { forwardIn, aftIn } = cgLimitsAt(profile, totalWeightLbs);
-    if (cgIn < forwardIn) {
-      problems.push({ kind: "FORWARD_OF_LIMIT", cgIn, limitIn: forwardIn });
-    } else if (cgIn > aftIn) {
+    const exactCgIn = totalMomentLbIn / totalWeightLbs;
+    if (exactCgIn < forwardIn - CG_EPSILON) {
+      problems.push({ kind: "FORWARD_OF_LIMIT", cgIn, limitIn: round(forwardIn, 2) });
+    } else if (exactCgIn > aftIn + CG_EPSILON) {
       problems.push({ kind: "AFT_OF_LIMIT", cgIn, limitIn: aftIn });
     }
   }
@@ -363,11 +414,17 @@ export interface StationHeadroom {
  * where the station is relative to each one:
  *
  *   aft limit      M + a·w ≤ aft·(W + w)   binds only when a > aft
- *   forward limit  M + a·w ≥ fwd·(W + w)   binds only when a < fwd
+ *   forward limit  M + a·w ≥ b + s·(W + w) for each of its lines, binds only
+ *                                          when a < s
  *   gross          W + w ≤ maxGross        always binds
  *
- * Baggage at 95 in is far aft of the 45.5 in aft limit, which is why the
- * compartment's real limit is almost always the CG rather than its placard.
+ * Baggage at 95 in is far aft of the 46.4 in aft limit, which is why the
+ * compartment's real limit is often the CG rather than its placard. The forward
+ * limit's upper line climbs at about 57 lb-in per pound, so above 1733 lb even
+ * fuel at 48 in uses up forward margin.
+ *
+ * Checking every forward line at once is right because the limit only steepens:
+ * the highest line at any weight is the one that applies there.
  */
 export function stationHeadroom(
   profile: WeightBalanceProfile,
@@ -381,7 +438,7 @@ export function stationHeadroom(
   const current = computeWeightBalance(profile, basis, loading);
   const W = current.totalWeightLbs;
   const M = current.totalMomentLbIn;
-  const { forwardIn, aftIn } = cgLimitsAt(profile, W);
+  const aftIn = profile.aftCgIn;
 
   const bounds: { lbs: number; blockedBy: Blocker }[] = [
     { lbs: profile.maxGrossLbs - W, blockedBy: "gross" },
@@ -390,11 +447,13 @@ export function stationHeadroom(
   if (station.arm > aftIn) {
     bounds.push({ lbs: (aftIn * W - M) / (station.arm - aftIn), blockedBy: "aft-cg" });
   }
-  if (station.arm < forwardIn) {
-    bounds.push({
-      lbs: (M - forwardIn * W) / (forwardIn - station.arm),
-      blockedBy: "forward-cg",
-    });
+  for (const { offset, slope } of forwardLines(profile)) {
+    if (station.arm < slope) {
+      bounds.push({
+        lbs: (M - offset - slope * W) / (slope - station.arm),
+        blockedBy: "forward-cg",
+      });
+    }
   }
 
   const tightest = bounds.reduce((a, b) => (b.lbs < a.lbs ? b : a));
@@ -412,7 +471,12 @@ export function stationHeadroom(
     }
   }
 
-  return { station, maxAdditional: round(maxAdditional, 1), blockedBy };
+  // Rounded DOWN: loading exactly the figure shown must still be legal.
+  return {
+    station,
+    maxAdditional: Math.floor(maxAdditional * 10 + 1e-6) / 10,
+    blockedBy,
+  };
 }
 
 /** Every station's headroom, for the "room left" panel. */
@@ -433,17 +497,35 @@ export function allHeadroom(
  * are stated in inches, so a chart with inches along the bottom can be checked
  * against the printed numbers by eye. The POH's own graph trades that away for
  * the convenience of not dividing, which a computer doesn't need.
+ *
+ * The sloping part of the forward limit is straight in moment, so it is very
+ * slightly curved here and is drawn in 25 lb steps.
  */
 export function envelopePolygon(
   profile: WeightBalanceProfile
 ): { cgIn: number; weightLbs: number }[] {
-  const { forwardCgIn, aftCgIn, envelopeFloorLbs, maxGrossLbs } = profile;
+  const { forwardLimit, aftCgIn, envelopeFloorLbs, maxGrossLbs } = profile;
+  const weights = [envelopeFloorLbs];
+  for (let w = forwardLimit[0].weightLbs; w < maxGrossLbs; w += 25) weights.push(w);
+  weights.push(maxGrossLbs);
   return [
-    { cgIn: forwardCgIn, weightLbs: envelopeFloorLbs },
-    { cgIn: forwardCgIn, weightLbs: maxGrossLbs },
+    ...weights.map((weightLbs) => ({
+      cgIn: cgLimitsAt(profile, weightLbs).forwardIn,
+      weightLbs,
+    })),
     { cgIn: aftCgIn, weightLbs: maxGrossLbs },
     { cgIn: aftCgIn, weightLbs: envelopeFloorLbs },
   ];
+}
+
+/** "36.4 in up to 1,733 lb, rising to 40.8 in at 2,200 lb", for the page. */
+export function describeForwardLimit(profile: WeightBalanceProfile): string {
+  const [first, ...rest] = profile.forwardLimit;
+  const at = (c: { weightLbs: number }) => `${c.weightLbs.toLocaleString("en-US")} lb`;
+  return [
+    `${first.cgIn} in up to ${at(first)}`,
+    ...rest.map((c) => `rising to ${c.cgIn} in at ${at(c)}`),
+  ].join(", ");
 }
 
 /** One line of plain English per problem, for the verdict banner. */

@@ -66,7 +66,9 @@ test("it starts from the airplane's own weighing, not a default", async ({ page 
   await expect(page.getByText("1,353.5 lb at 38.72 in")).toBeVisible();
   await expect(page.getByText("846.5 lb")).toBeVisible();
   await expect(page.getByText("2,200 lb (normal category)")).toBeVisible();
-  await expect(page.getByText("35 to 45.5 in aft of datum")).toBeVisible();
+  await expect(
+    page.getByText("36.4 in up to 1,733 lb, rising to 40.8 in at 2,200 lb", { exact: true })
+  ).toBeVisible();
   // A basis with no date is how a superseded one goes unnoticed, so the date
   // is on the page next to the result.
   await expect(page.getByText("November 27, 2021")).toBeVisible();
@@ -128,17 +130,19 @@ test("it answers how much more each station will take", async ({ page }) => {
   await page.getByLabel("Front passenger", { exact: true }).fill("150");
   await page.getByLabel("Baggage", { exact: true }).fill("20");
 
-  // The front seat is at 36 in, inside both CG limits, so only gross can stop
-  // it — 2200 − 1915.48. Four stations share that answer at this load (both
-  // front seats, and both rear ones where gross bites before the aft limit),
-  // so the assertion is on the row rather than on the number alone.
+  // The front seat is at 36 in, so the forward CG limit stops it well before
+  // gross does. The rear seats run out of gross first: 2200 − 1915.48. Both
+  // seats in a row share an answer, so the assertion is on the row rather than
+  // on the number alone.
   // Anchored regex, not a bare string: Playwright's `hasText` matches
   // substrings case-insensitively, and "baggage" also appears in the
   // utility-category note further down the page.
   const roomFor = (station: RegExp) =>
     page.getByRole("listitem").filter({ hasText: station });
-  await expect(roomFor(/^Front passenger/)).toContainText("+284.5 lb");
-  await expect(roomFor(/^Front passenger/)).toContainText("gross weight");
+  await expect(roomFor(/^Front passenger/)).toContainText("+140.8 lb");
+  await expect(roomFor(/^Front passenger/)).toContainText("the forward CG limit");
+  await expect(roomFor(/^Rear left/)).toContainText("+284.5 lb");
+  await expect(roomFor(/^Rear left/)).toContainText("gross weight");
 
   // Baggage has 100 lb of its 120 lb placard left, and here the placard is
   // what binds before the CG does.
@@ -161,7 +165,7 @@ test("it catches the load that is legal on the scales but too far aft", async ({
   await page.getByLabel("Baggage", { exact: true }).fill("60");
 
   await expect(page.getByText("Out of limits", { exact: true })).toBeVisible();
-  await expect(page.getByText(/aft of the 45.5 in limit/)).toBeVisible();
+  await expect(page.getByText(/aft of the 46.4 in limit/)).toBeVisible();
   await expect(page.getByText(/Move weight forward/)).toBeVisible();
 
   // Nothing more fits anywhere while it's out of limits.
@@ -171,6 +175,19 @@ test("it catches the load that is legal on the scales but too far aft", async ({
   await page.getByLabel("Baggage", { exact: true }).fill("0");
   await page.getByLabel("Rear right", { exact: true }).fill("0");
   await expect(page.getByText("Within limits", { exact: true })).toBeVisible();
+});
+
+test("it catches a heavy front row that is under gross but nose-heavy", async ({
+  page,
+}) => {
+  await gotoTab(page, "/tools/weight-balance", "Weight & Balance");
+
+  await page.getByLabel("Fuel", { exact: true }).fill("37");
+  await page.getByLabel("Pilot", { exact: true }).fill("215");
+  await page.getByLabel("Front passenger", { exact: true }).fill("215");
+
+  await expect(page.getByText("Out of limits", { exact: true })).toBeVisible();
+  await expect(page.getByText(/forward of the 39.22 in limit/)).toBeVisible();
 });
 
 test("it catches an over-gross load", async ({ page }) => {
