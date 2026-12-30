@@ -283,6 +283,9 @@ export async function postflightTachStart(page: Page): Promise<string> {
  * full pull on a phone is well past `commitDistance` (40% of the width).
  */
 export async function swipeLeft(page: Page, distance = 260): Promise<void> {
+  // Wait out the loading screen. A swipe that starts on it loses its target when
+  // the page arrives, and the rest of the gesture never reaches the pager.
+  await expect(page.locator("main")).not.toHaveAttribute("aria-busy", "true", { timeout: 60_000 });
   await page.evaluate(async (travel) => {
     const startX = Math.min(window.innerWidth - 20, 40 + travel);
     const y = Math.round(window.innerHeight / 2);
