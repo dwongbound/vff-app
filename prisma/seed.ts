@@ -45,6 +45,8 @@ import {
   type Answers,
   type Values,
 } from "../lib/checkouts";
+import { clubDateKey } from "../lib/dates";
+import { cyclesAround } from "../lib/ifr";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required to seed.");
@@ -1494,6 +1496,30 @@ async function main() {
       },
     });
   }
+
+  // The IFR paperwork: a passing check with room left on it, an older one, and
+  // one that came out over its limit (kept, and never counted).
+  if ((await prisma.vorCheck.count({ where: { aircraftId: aircraft.id } })) === 0) {
+    const dayBefore = (n: number) =>
+      new Date(clubDateKey(new Date(Date.now() - n * 86_400_000)));
+    await prisma.vorCheck.createMany({
+      data: [
+        { by: "alex@vffclub.test", ago: 11, kind: "GROUND" as const, place: "KTOA run-up area", errorDeg: 2 },
+        { by: "sam@vffclub.test", ago: 38, kind: "GROUND" as const, place: "KTOA run-up area", errorDeg: 1 },
+        { by: "alex@vffclub.test", ago: 65, kind: "AIRBORNE" as const, place: "Over Point Vicente", errorDeg: 3 },
+        { by: "sam@vffclub.test", ago: 66, kind: "GROUND" as const, place: "KTOA run-up area", errorDeg: 5 },
+      ].map(({ by, ago, ...check }) => ({
+        ...check,
+        aircraftId: aircraft.id,
+        userId: memberBy(by).id,
+        checkedOn: dayBefore(ago),
+      })),
+    });
+  }
+  await prisma.aircraft.updateMany({
+    where: { id: aircraft.id, navDatabaseFrom: null },
+    data: { navDatabaseFrom: new Date(cyclesAround(clubDateKey(new Date()))[1].from) },
+  });
 
   // Fuel that went in with no flight attached — the before-you-fly and
   // nobody-flew-today cases. One on a member's own card (which is what a

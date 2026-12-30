@@ -283,6 +283,9 @@ export async function postflightTachStart(page: Page): Promise<string> {
  * full pull on a phone is well past `commitDistance` (40% of the width).
  */
 export async function swipeLeft(page: Page, distance = 260): Promise<void> {
+  // Wait out the loading screen. A swipe that starts on it loses its target when
+  // the page arrives, and the rest of the gesture never reaches the pager.
+  await expect(page.locator("main")).not.toHaveAttribute("aria-busy", "true", { timeout: 60_000 });
   await page.evaluate(async (travel) => {
     const startX = Math.min(window.innerWidth - 20, 40 + travel);
     const y = Math.round(window.innerHeight / 2);
@@ -478,6 +481,18 @@ export async function expectFormsFitTouchScreen(page: Page) {
   await expect(page.getByRole("dialog")).toBeVisible();
   await check("add-flight sheet");
 
+  await page.goto("/status");
+  await page.getByRole("button", { name: "VOR log" }).click();
+  await page.getByRole("dialog", { name: "VOR log" }).getByRole("button", { name: "Log check" }).click();
+  const form = page.getByRole("dialog", { name: "Log VOR check" });
+  const place = form.getByLabel("Place", { exact: true });
+  await expect(place).toBeVisible();
+  await check("VOR check sheet");
+  // Date and Error share a row, where iOS once drew one over the other.
+  const date = (await form.getByLabel("Date", { exact: true }).boundingBox())!;
+  const degrees = (await form.getByLabel("Error", { exact: true }).boundingBox())!;
+  expect(date.x + date.width, "Date overlaps Error").toBeLessThanOrEqual(degrees.x);
+
   expect(problems, problems.join("\n")).toEqual([]);
 }
 
@@ -536,4 +551,15 @@ export async function expectStatusPagesReadable(page: Page, device: string) {
   expect(await widerThanTheScreen(page)).toEqual([]);
   await expectRowsNotSqueezed(sheet.locator(":scope > li"), "maintenance");
   await page.screenshot({ path: `test-results/maintenance-${device}.png` });
+
+  await page.goto("/status");
+  await page.getByRole("button", { name: "VOR log" }).click();
+  const drawer = page.getByRole("dialog", { name: "VOR log" });
+  const checks = drawer.getByRole("list", { name: "VOR checks" });
+  await expect(checks).toBeVisible({ timeout: 60_000 });
+  // It slides in from past the right edge: measure it once it has arrived.
+  await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  expect(await widerThanTheScreen(page)).toEqual([]);
+  await expectRowsNotSqueezed(checks.locator(":scope > li"), "VOR log");
+  await page.screenshot({ path: `test-results/vor-${device}.png` });
 }

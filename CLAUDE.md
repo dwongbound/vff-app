@@ -161,6 +161,12 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   morning after it's written. `requiredByReg` is the sheet's own column and is
   the whole difference between "overdue" and "grounded": only a legally
   required item stops dispatch.
+- **VorCheck** — one signed VOR check (14 CFR 91.171: day, how, place, error in
+  degrees; `userId` is the signature). ANY member may log one. One over its limit
+  is kept but never restarts the 30 days. No edit: delete (signer or admin) and
+  sign again. `checkedOn` is `@db.Date`, "YYYY-MM-DD" on the wire, so no time zone
+  can move it. `Aircraft.navDatabaseFrom` is the other half of IFR status: the
+  first day of the GPS database cycle loaded; its name and expiry are derived.
 - **Squawk** — ONE status enum, the club's own sheet vocabulary:
   `NEW | REVIEWED_OK_TO_FLY | REVIEWED_IN_WORK | REVIEWED_GROUNDED | CLOSED`.
   There is deliberately no separate `severity`: "reviewed, aircraft grounded"
@@ -340,7 +346,7 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
 
 ## Pages (`app/*/page.tsx`)
 
-`login` · `quick-log` · `status` (+ `status/squawks`) · `preflight` · `runway` ·
+`login` · `quick-log` · `status` (+ `status/squawks`, `status/maintenance`) · `preflight` · `runway` ·
 `postflight` · `servicing` (Checkouts › Add Fuel) · `tools/my-plane` ·
 `tools/weight-balance` (that order in the nav — My plane first) ·
 `log` · `reservations` · `members` ·
@@ -695,6 +701,10 @@ owns the only splash in the app.
   mails twice) · `squawks/[id]` (PATCH; the WHOLE route needs
   `squawk:manage`, wording included, because the description is what the next
   pilot reads to decide whether to fly).
+- `vor-checks` (GET `?aircraftId=`, newest first; POST = sign one) ·
+  `vor-checks/[id]` (DELETE, signer or admin) · `aircraft/[id]/database` (PUT
+  `{ from }`, a real 28-day cycle's first day, at most one ahead). Any member:
+  its own route because the rest of `aircraft/[id]` is admin-only.
 - `servicing` (GET window, POST — one fill-up, no flight; refuses a row that
   records nothing at all, since "something happened but not what" is worse
   than no row).
@@ -868,6 +878,14 @@ owns the only splash in the app.
   would rank an annual with 300 days left above an oil change with 3 hours left.
   Hours are a spent budget (0 left ⇒ overdue); a calendar month is good THROUGH
   its last day (0 days left ⇒ due today, still legal). ✅tested
+- `ifr.ts` — IFR status: `vorStatus` (30 days from the newest check that PASSED;
+  ±4°, airborne ±6°), `databaseStatus`, `cyclesAround`/`cycleFrom` (28-day cycles
+  off one anchor date), `ifrSummary` (the preflight card's `consumables.ifr`
+  line, which the app TICKS while both are green and leaves blank otherwise —
+  Dylan, 2026-12-29). Amber at a week left or run out, NEVER a grounding: the
+  airplane still flies VFR. `OFFERED_VOR_KINDS` leaves out "Dual VOR" because
+  N8318B has one receiver as far as the club knows (Dylan, 2026-12-29); add it
+  there if that's wrong. ✅tested
 - `operatingRules.ts` — VFF-OR-A as data: `pilotTier`, `ruleFor`,
   `landingCurrency`, `hoursInLastYear`, the mnemonics. ✅tested
 - `members.ts` — `MEMBER_SELECT` (roster columns; deliberately no paperwork),
@@ -1316,7 +1334,9 @@ reviewed" — plus a link to `/status/squawks` for the wording. RED IS RESERVED
 FOR GROUNDED there; in-work and untriaged are amber, because "reviewed — in
 work" is a flyable airplane and painting it like a grounding teaches members to
 read past the colour that stops a flight. With anything open the item is still
-TICKED by the pilot: the app knows the list, it can't know you read it),
+TICKED by the pilot: the app knows the list, it can't know you read it. The IFR line is the other
+`derived` row, and always one: blank is `tone: "amber"`, never red, and an
+optional line the app left blank drops out of its section's count),
 `CollapsibleSection`
 (the numbered, collapsible shell EVERY section on a checkout page is drawn in —
 `CheckoutList` uses it for a card's sections, and the post-flight form uses it
@@ -1345,6 +1365,12 @@ depend on how far down the page you'd scrolled; the narrowing rules are
 `exportPeriods`/`selectLines` in `lib/ledgerView.ts`, which also holds the
 by-person grouping (`statementsFor`, `CLUB_ACCOUNT`) the page and the export
 share),
+`status/IfrCard` (Overview: VOR check | Database, with `VorCheckModal` and
+`NavDatabaseModal`; its "VOR log" row opens `status/VorLogDrawer`, a full-page
+drawer that scrolls within itself — Dylan, 2026-12-29: not a page. It is `Modal`
+`size="drawer"`: up from the bottom on a phone, a full-height panel docked right
+from `sm` up. A window opened over it is a sibling, and the drawer's `onClose`
+stands down meanwhile, or one Escape closes both),
 `GoogleCalendarPanel` (Club settings: connect the account, pick each
 airplane's calendar, sync status), `SquawkDraftModal`, `SignupCodesPanel` (org settings' two code lists, side by
 side because which list a code is on is the only thing about it that matters
