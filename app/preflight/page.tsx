@@ -17,7 +17,7 @@ import Badge from "@/components/common/Badge";
 import Button from "@/components/common/Button";
 import Card from "@/components/common/Card";
 import Textarea from "@/components/common/Textarea";
-import CheckoutList, { type ItemNote } from "@/components/CheckoutList";
+import CheckoutList, { type DerivedItem, type ItemNote } from "@/components/CheckoutList";
 import PhotoUploader from "@/components/PhotoUploader";
 import CheckoutDraftBar from "@/components/CheckoutDraftBar";
 import CompleteCheckoutButton from "@/components/CompleteCheckoutButton";
@@ -47,14 +47,17 @@ import { soloEligibility } from "@/lib/operatingRules";
 import { useMe } from "@/components/MeProvider";
 import type { ApiCheckout, ApiFlightSummary, ApiSquawk, ApiVorCheck } from "@/lib/types";
 
+const IFR_ITEM = "consumables.ifr";
+
 /**
  * Items this page answers on the pilot's behalf (see CheckoutList's
- * DerivedItem) — and only while it CAN: the open-squawks row is the app's to
- * answer on an airplane with a clean sheet and the pilot's the moment anything
- * is filed. Module-level so its identity is stable across renders, since the
- * autosave hook holds it in a ref.
+ * DerivedItem). The IFR line always is; the open-squawks row only on an
+ * airplane with a clean sheet, and it's the pilot's the moment anything is
+ * filed. Module-level so their identity is stable across renders, since the
+ * autosave hook holds them in a ref.
  */
-const DERIVED_ITEM_IDS = ["homework.squawks"] as const;
+const DERIVED_ITEM_IDS = [IFR_ITEM] as const;
+const DERIVED_WITH_SQUAWKS = ["homework.squawks", IFR_ITEM] as const;
 
 export default function PreflightPage() {
   const router = useRouter();
@@ -201,9 +204,25 @@ export default function PreflightPage() {
    */
   const noOpenSquawks = squawkSummary.loaded && squawkSummary.open === 0;
 
+  /**
+   * The IFR line: ticked while the VOR check and the database are both current,
+   * blank otherwise (Dylan, 2026-12-29). Null until the VOR log has arrived.
+   */
+  const ifr = useMemo(
+    () =>
+      vorChecks && selected
+        ? ifrSummary(vorChecks, selected.navDatabaseFrom, clubDateKey(new Date()))
+        : null,
+    [vorChecks, selected]
+  );
+  const ifrCurrent = ifr === null ? null : ifr.tone === "green";
+
   /** A clean card — carrying whatever the app answers for itself. */
   function freshAnswers(): Answers {
-    return noOpenSquawks ? { "homework.squawks": true } : {};
+    return {
+      ...(noOpenSquawks && { "homework.squawks": true }),
+      ...(ifrCurrent && { [IFR_ITEM]: true }),
+    };
   }
 
   // Autosave. Every tick lands on the device immediately and reaches the club's
@@ -221,7 +240,7 @@ export default function PreflightPage() {
     // like any other; on a clean-sheet airplane it's written by the effect
     // above, and counting it would create a server row — and a resume prompt —
     // for somebody who has done nothing but open the page.
-    derivedIds: noOpenSquawks ? DERIVED_ITEM_IDS : undefined,
+    derivedIds: noOpenSquawks ? DERIVED_WITH_SQUAWKS : DERIVED_ITEM_IDS,
     onResume: useCallback((picked) => {
       setAnswers(picked.answers);
       // Saved values win, but anything the run never recorded keeps its
@@ -477,32 +496,34 @@ export default function PreflightPage() {
     };
   }, [noOpenSquawks, squawkSummary, eligibility.tier]);
 
-  /** The IFR line's two dates, so nobody has to go and look them up. */
-  const itemNotes = useMemo((): Record<string, ItemNote> => {
-    if (!vorChecks || !selected) return squawkNote;
-    const ifr = ifrSummary(vorChecks, selected.navDatabaseFrom, clubDateKey(new Date()));
-    return { ...squawkNote, "consumables.ifr": { tone: ifr.tone, children: ifr.text } };
-  }, [squawkNote, vorChecks, selected]);
-
   /**
-   * The clean-sheet case, ticked by the app. See `noOpenSquawks`.
+   * The rows the app answers: the clean-sheet squawk row (see `noOpenSquawks`)
+   * and the IFR line, with its two dates so nobody has to go and look them up.
    *
-   * `satisfied` is always true because this row only exists when it is: the
+   * The squawk row's `satisfied` is always true because this row only exists when it is: the
    * moment a squawk is filed the row goes back to being the pilot's, note and
    * all, rather than turning into a red derived row nobody can clear.
    */
-  const squawkRow = useMemo(
-    () =>
-      noOpenSquawks
-        ? {
-            "homework.squawks": {
-              satisfied: true,
-              message: `Nothing open on ${selected?.tailNumber ?? "this airplane"}.`,
-            },
-          }
-        : undefined,
-    [noOpenSquawks, selected?.tailNumber]
-  );
+  const derivedRows = useMemo((): Record<string, DerivedItem> => {
+    const rows: Record<string, DerivedItem> = {};
+    if (noOpenSquawks) {
+      rows["homework.squawks"] = {
+        satisfied: true,
+        message: `Nothing open on ${selected?.tailNumber ?? "this airplane"}.`,
+      };
+    }
+    if (ifr) {
+      rows[IFR_ITEM] = {
+        satisfied: ifr.tone === "green",
+        // Never red: it stops an IFR flight, not a flight.
+        tone: "amber",
+        message: ifr.text,
+        href: "/status",
+        linkLabel: "Update",
+      };
+    }
+    return rows;
+  }, [noOpenSquawks, selected?.tailNumber, ifr]);
 
   // The app's own answer, written into `answers` so it counts toward the
   // sign-off exactly like a ticked item. Deliberately one-way: if a squawk is
@@ -521,6 +542,19 @@ export default function PreflightPage() {
         : { ...current, "homework.squawks": true }
     );
   }, [noOpenSquawks, answers]);
+
+  // The IFR line goes both ways: a walk resumed after the check or the database
+  // ran out comes back blank.
+  useEffect(() => {
+    if (ifrCurrent === null) return;
+    setAnswers((current) => {
+      if (Boolean(current[IFR_ITEM]) === ifrCurrent) return current;
+      const next = { ...current };
+      if (ifrCurrent) next[IFR_ITEM] = true;
+      else delete next[IFR_ITEM];
+      return next;
+    });
+  }, [ifrCurrent, answers]);
 
   // Everything above this line is a hook, and everything below it may not be.
   //
@@ -597,8 +631,8 @@ export default function PreflightPage() {
         values={values}
         onValuesChange={setValues}
         hints={fieldHints}
-        derived={squawkRow}
-        itemNotes={itemNotes}
+        derived={derivedRows}
+        itemNotes={squawkNote}
         // Everything about the SAVED STATE of this walk, including Reset. It
         // rides in the sticky progress bar so it travels down the card with the
         // step counts rather than scrolling off the top of the page.

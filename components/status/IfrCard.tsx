@@ -2,7 +2,6 @@
 // Plane Status › Overview's IFR card: is the VOR check in date, is the GPS
 // database, and the button that renews each. Never a grounding: an airplane
 // with both run out still flies VFR, so the worst it gets is amber.
-import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { notifyAircraftChanged } from "@/components/AircraftProvider";
 import Badge from "@/components/common/Badge";
@@ -11,6 +10,7 @@ import Card from "@/components/common/Card";
 import IfrGauge from "@/components/status/IfrGauge";
 import NavDatabaseModal from "@/components/status/NavDatabaseModal";
 import VorCheckModal from "@/components/status/VorCheckModal";
+import VorLogDrawer from "@/components/status/VorLogDrawer";
 import { clubDateKey } from "@/lib/dates";
 import { VOR_KINDS, databaseStatus, shortDay, vorStatus, type IfrStatus } from "@/lib/ifr";
 import type { ApiAircraft, ApiVorCheck } from "@/lib/types";
@@ -25,10 +25,11 @@ export default function IfrCard({
   aircraft: ApiAircraft;
   /** Newest first. */
   checks: ApiVorCheck[];
-  /** A check was signed: read the log again. */
+  /** A check was signed or taken off: read the log again. */
   onLogged: () => void;
 }) {
   const [open, setOpen] = useState<"check" | "database" | null>(null);
+  const [logOpen, setLogOpen] = useState(false);
   const today = clubDateKey(new Date());
   const vor = vorStatus(checks, today);
   const database = databaseStatus(aircraft.navDatabaseFrom, today);
@@ -71,9 +72,10 @@ export default function IfrCard({
           </div>
         </div>
       </div>
-      <Link
-        href="/status/vor"
-        className="flex min-h-11 items-center justify-between border-t border-gray-200 px-4 text-sm font-medium transition-colors hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700/50"
+      <button
+        type="button"
+        onClick={() => setLogOpen(true)}
+        className="flex min-h-11 w-full items-center justify-between border-t border-gray-200 px-4 text-sm font-medium transition-colors hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700/50"
       >
         VOR log
         <svg
@@ -86,8 +88,19 @@ export default function IfrCard({
         >
           <path d="M6 3l5 5-5 5" />
         </svg>
-      </Link>
+      </button>
 
+      {/* First, so the check form opens on top of it. */}
+      <VorLogDrawer
+        open={logOpen}
+        checks={checks}
+        status={vor}
+        today={today}
+        covered={open !== null}
+        onClose={() => setLogOpen(false)}
+        onAdd={() => setOpen("check")}
+        onChanged={onLogged}
+      />
       <VorCheckModal
         open={open === "check"}
         aircraftId={aircraft.id}

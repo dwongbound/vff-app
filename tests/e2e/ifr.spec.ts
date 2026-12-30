@@ -31,18 +31,27 @@ test("a member signs a VOR check, and one over the limit doesn't count", async (
   await expect(card.getByText("19 days left")).toBeVisible();
 
   // The same error in the air is inside its limit of 6.
-  await card.getByRole("link", { name: "VOR log" }).click();
-  await expect(page).toHaveURL(/\/status\/vor$/);
-  const log = page.getByRole("list", { name: "VOR checks" });
+  // The log is a drawer over the Overview, not a page of its own.
+  const openLog = () => card.getByRole("button", { name: "VOR log" }).click();
+  await openLog();
+  await expect(page).toHaveURL(/\/status$/);
+  const drawer = page.getByRole("dialog", { name: "VOR log" });
+  const log = drawer.getByRole("list", { name: "VOR checks" });
   await expect(log.getByRole("listitem").filter({ hasText: "E2E run-up" })).toContainText("Over 4°");
-  await page.getByRole("button", { name: "Log VOR check" }).click();
-  await form.getByRole("radio", { name: "Airborne" }).check();
-  await form.getByLabel("Error", { exact: true }).fill("5");
-  await form.getByLabel("Place", { exact: true }).fill("E2E airborne");
-  await form.getByRole("button", { name: "Sign" }).click();
+  await drawer.getByRole("button", { name: "Log check" }).click();
+  const check = page.getByRole("dialog", { name: "Log VOR check" });
+  // Escape closes the form on top and leaves the drawer.
+  await page.keyboard.press("Escape");
+  await expect(check).toHaveCount(0);
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("button", { name: "Log check" }).click();
+  await check.getByRole("radio", { name: "Airborne" }).check();
+  await check.getByLabel("Error", { exact: true }).fill("5");
+  await check.getByLabel("Place", { exact: true }).fill("E2E airborne");
+  await check.getByRole("button", { name: "Sign" }).click();
   const airborne = log.getByRole("listitem").filter({ hasText: "E2E airborne" });
   await expect(airborne).toContainText("Pass");
-  await expect(page.getByRole("main").getByText("30 days left")).toBeVisible();
+  await expect(drawer.getByText("30 days left")).toBeVisible();
 
   // Nobody else can take it off; whoever signed it can.
   const rows = await page.request
@@ -56,13 +65,17 @@ test("a member signs a VOR check, and one over the limit doesn't count", async (
   expect((await page.request.delete(`/api/vor-checks/${mine[0].id}`)).status()).toBe(403);
 
   await signIn(page, ALEX);
-  await page.goto("/status/vor");
+  await page.goto("/status");
+  await openLog();
   for (const place of ["E2E airborne", "E2E run-up"]) {
     await log.getByRole("button").filter({ hasText: place }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "Delete VOR check" })
+      .getByRole("button", { name: "Delete", exact: true })
+      .click();
     await expect(log.getByText(place)).toHaveCount(0);
   }
-  await expect(page.getByRole("main").getByText("19 days left")).toBeVisible();
+  await expect(drawer.getByText("19 days left")).toBeVisible();
 });
 
 test("recording an old database makes the airplane not current, on the card and the preflight", async ({
@@ -88,9 +101,19 @@ test("recording an old database makes the airplane not current, on the card and 
 
   await page.goto("/preflight");
   await page.getByRole("button", { name: /Consumables.*\d+\/\d+$/ }).click();
+  // The app answers the line: blank while either has run out, ticked once both
+  // are current, and never the pilot's to tap.
+  const line = page.getByRole("button", { name: /^IFR only/ });
   await expect(page.getByText(/VOR: good through .* · Database: ran out/)).toBeVisible();
+  await expect(line).toBeDisabled();
+  await expect(line).toHaveAttribute("aria-pressed", "false");
 
   await page.goto("/status");
   await pick(/Current/);
   await expect(card.getByText("Current", { exact: true })).toBeVisible();
+
+  await page.goto("/preflight");
+  await page.getByRole("button", { name: /Consumables.*\d+\/\d+$/ }).click();
+  await expect(line).toHaveAttribute("aria-pressed", "true");
+  await expect(line).toBeDisabled();
 });

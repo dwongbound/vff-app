@@ -481,14 +481,16 @@ export async function expectFormsFitTouchScreen(page: Page) {
   await expect(page.getByRole("dialog")).toBeVisible();
   await check("add-flight sheet");
 
-  await page.goto("/status/vor");
-  await page.getByRole("button", { name: "Log VOR check" }).click();
-  const place = page.getByRole("dialog").getByLabel("Place", { exact: true });
+  await page.goto("/status");
+  await page.getByRole("button", { name: "VOR log" }).click();
+  await page.getByRole("dialog", { name: "VOR log" }).getByRole("button", { name: "Log check" }).click();
+  const form = page.getByRole("dialog", { name: "Log VOR check" });
+  const place = form.getByLabel("Place", { exact: true });
   await expect(place).toBeVisible();
   await check("VOR check sheet");
   // Date and Error share a row, where iOS once drew one over the other.
-  const date = (await page.getByRole("dialog").getByLabel("Date", { exact: true }).boundingBox())!;
-  const degrees = (await page.getByRole("dialog").getByLabel("Error", { exact: true }).boundingBox())!;
+  const date = (await form.getByLabel("Date", { exact: true }).boundingBox())!;
+  const degrees = (await form.getByLabel("Error", { exact: true }).boundingBox())!;
   expect(date.x + date.width, "Date overlaps Error").toBeLessThanOrEqual(degrees.x);
 
   expect(problems, problems.join("\n")).toEqual([]);
@@ -550,8 +552,9 @@ export async function expectStatusPagesReadable(page: Page, device: string) {
   await expectRowsNotSqueezed(sheet.locator(":scope > li"), "maintenance");
   await page.screenshot({ path: `test-results/maintenance-${device}.png` });
 
-  await page.goto("/status/vor");
-  const checks = main.getByRole("list", { name: "VOR checks" });
+  await page.goto("/status");
+  await page.getByRole("button", { name: "VOR log" }).click();
+  const checks = page.getByRole("dialog", { name: "VOR log" }).getByRole("list", { name: "VOR checks" });
   await expect(checks).toBeVisible({ timeout: 60_000 });
   expect(await widerThanTheScreen(page)).toEqual([]);
   await expectRowsNotSqueezed(checks.locator(":scope > li"), "VOR log");

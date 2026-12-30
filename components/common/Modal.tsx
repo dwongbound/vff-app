@@ -34,7 +34,7 @@
 // to close, up to grow to nearly the whole screen, and back down again. Only the
 // grip: the body is for scrolling, and stays the one thing that scrolls however
 // tall the sheet is (`useSheetDrag`, rules in lib/sheetDrag.ts).
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useSheetDrag } from "./useSheetDrag";
 import { useScrollLock } from "../useScrollLock";
 
@@ -48,14 +48,18 @@ interface ModalProps {
   /** Muted text under the title (e.g. the booking's date). */
   subtitle?: ReactNode;
   children: ReactNode;
-  size?: "lg" | "full";
+  /** `drawer` = the whole screen on a phone, a full-height panel docked to the
+   *  right edge from `sm` up. */
+  size?: "lg" | "full" | "drawer";
   /** Action bar pinned to the bottom, outside the scroll area. */
   footer?: ReactNode;
 }
 
 const SIZE_CLASSES: Record<NonNullable<ModalProps["size"]>, string> = {
-  lg: "sm:max-w-lg max-h-[88dvh]",
-  full: "sm:max-w-5xl h-[92dvh]",
+  lg: "rounded-t-2xl sm:rounded-xl sm:max-w-lg max-h-[88dvh]",
+  full: "rounded-t-2xl sm:rounded-xl sm:max-w-5xl h-[92dvh]",
+  drawer:
+    "modal-drawer rounded-t-2xl h-[calc(100dvh-env(safe-area-inset-top)-0.5rem)] sm:h-full sm:max-w-md sm:rounded-none sm:rounded-l-2xl",
 };
 
 export default function Modal({
@@ -67,6 +71,8 @@ export default function Modal({
   size = "lg",
   footer,
 }: ModalProps) {
+  const titleId = useId();
+
   // Close on Escape while open.
   useEffect(() => {
     if (!open) return;
@@ -82,7 +88,7 @@ export default function Modal({
   // Mounted from the moment it opens until its exit has played.
   const panel = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
-  const sheet = useSheetDrag({ panel, backdrop, canExpand: size !== "full", onClose });
+  const sheet = useSheetDrag({ panel, backdrop, canExpand: size === "lg", onClose });
 
   const [rendered, setRendered] = useState(open);
   if (open && !rendered) {
@@ -106,9 +112,9 @@ export default function Modal({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4 ${
-        closing ? "pointer-events-none" : ""
-      }`}
+      className={`fixed inset-0 z-50 flex items-end ${
+        size === "drawer" ? "justify-center sm:justify-end" : "justify-center sm:items-center sm:p-4"
+      } ${closing ? "pointer-events-none" : ""}`}
       aria-hidden={closing || undefined}
     >
       {/* backdrop */}
@@ -124,9 +130,10 @@ export default function Modal({
         ref={panel}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={titleId}
         data-closing={closing || undefined}
-        className={`modal-panel relative flex w-full flex-col overflow-hidden rounded-t-2xl bg-white
-          shadow-xl dark:bg-gray-800 sm:rounded-xl ${SIZE_CLASSES[size]}`}
+        className={`modal-panel relative flex w-full flex-col overflow-hidden bg-white
+          shadow-xl dark:bg-gray-800 ${SIZE_CLASSES[size]}`}
       >
         {/* The grip: the handle and the title row. `touch-none` below `sm` so
             the browser hands the drag to us rather than scrolling the page. */}
@@ -136,7 +143,7 @@ export default function Modal({
 
         <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-4 sm:px-6 sm:pt-6">
           <div className="min-w-0">
-            <h2 className="text-lg font-semibold">{view.title}</h2>
+            <h2 id={titleId} className="text-lg font-semibold">{view.title}</h2>
             {view.subtitle && (
               <p className="mt-0.5 text-sm text-gray-600 dark:text-gray-400">
                 {view.subtitle}
