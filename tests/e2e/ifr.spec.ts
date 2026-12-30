@@ -76,7 +76,9 @@ test("recording an old database makes the airplane not current, on the card and 
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("radio", { name: which }).check();
     await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(dialog).toHaveCount(0);
+    // Gone from the page, not just hidden: while it animates out, its "Current"
+    // option is a second match for the card's badge.
+    await expect(card.locator("fieldset")).toHaveCount(0);
   };
 
   await pick(/Expired/);
