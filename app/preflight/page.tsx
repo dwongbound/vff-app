@@ -28,7 +28,7 @@ import { notifyAircraftChanged, useAircraft } from "@/components/AircraftProvide
 import { usePageLoading } from "@/components/LoadingProvider";
 import { useOutbox, useOutboxSent } from "@/components/OutboxProvider";
 import { usePrefetchRoutes } from "@/components/usePrefetchRoutes";
-import { fetchJsonArray } from "@/lib/api";
+import { fetchJsonArray, fetchJsonList } from "@/lib/api";
 import { QUEUED_NOTICE } from "@/lib/offline";
 import { attachmentsJob, checkoutSignOffJob } from "@/lib/outbox";
 import {
@@ -39,12 +39,13 @@ import {
   type Answers,
   type Values,
 } from "@/lib/checkouts";
-import { formatDay } from "@/lib/dates";
+import { clubDateKey, formatDay } from "@/lib/dates";
+import { ifrSummary } from "@/lib/ifr";
 import { engineWord, latestOilReading } from "@/lib/oilLevel";
 import { isAwaitingReview, isGrounding, isInMaintenance } from "@/lib/squawks";
 import { soloEligibility } from "@/lib/operatingRules";
 import { useMe } from "@/components/MeProvider";
-import type { ApiCheckout, ApiFlightSummary, ApiSquawk } from "@/lib/types";
+import type { ApiCheckout, ApiFlightSummary, ApiSquawk, ApiVorCheck } from "@/lib/types";
 
 /**
  * Items this page answers on the pilot's behalf (see CheckoutList's
@@ -78,6 +79,8 @@ export default function PreflightPage() {
   const [openSquawks, setOpenSquawks] = useState<ApiSquawk[] | null>(null);
   // The airplane's last few flights, for a dipstick reading from Quick Log.
   const [lastFlights, setLastFlights] = useState<ApiFlightSummary[]>([]);
+  // Null until it lands, or when it can't: no note beats a wrong one.
+  const [vorChecks, setVorChecks] = useState<ApiVorCheck[] | null>(null);
   // My own flights, for the experience/currency half of the operating rules.
   const [myFlights, setMyFlights] = useState<ApiFlightSummary[]>([]);
   const { me } = useMe();
@@ -106,18 +109,20 @@ export default function PreflightPage() {
     if (!aircraftId) return;
     // They're always shown together, so they go out together rather
     // than one after the other.
-    const [runs, squawks, flights, latest] = await Promise.all([
+    const [runs, squawks, flights, latest, vor] = await Promise.all([
       fetchJsonArray<ApiCheckout>(
         `/api/checkouts?aircraftId=${aircraftId}&kind=PREFLIGHT&limit=5`
       ),
       fetchJsonArray<ApiSquawk>(`/api/squawks?aircraftId=${aircraftId}&status=open`),
       fetchJsonArray<ApiFlightSummary>(`/api/flights?aircraftId=${aircraftId}&mine=1&limit=300`),
       fetchJsonArray<ApiFlightSummary>(`/api/flights?aircraftId=${aircraftId}&limit=5`),
+      fetchJsonList<ApiVorCheck>(`/api/vor-checks?aircraftId=${aircraftId}`),
     ]);
     setRecent(runs);
     setOpenSquawks(squawks);
     setMyFlights(flights);
     setLastFlights(latest);
+    setVorChecks(vor);
   }, [aircraftId]);
 
   useEffect(() => {
@@ -472,6 +477,13 @@ export default function PreflightPage() {
     };
   }, [noOpenSquawks, squawkSummary, eligibility.tier]);
 
+  /** The IFR line's two dates, so nobody has to go and look them up. */
+  const itemNotes = useMemo((): Record<string, ItemNote> => {
+    if (!vorChecks || !selected) return squawkNote;
+    const ifr = ifrSummary(vorChecks, selected.navDatabaseFrom, clubDateKey(new Date()));
+    return { ...squawkNote, "consumables.ifr": { tone: ifr.tone, children: ifr.text } };
+  }, [squawkNote, vorChecks, selected]);
+
   /**
    * The clean-sheet case, ticked by the app. See `noOpenSquawks`.
    *
@@ -586,7 +598,7 @@ export default function PreflightPage() {
         onValuesChange={setValues}
         hints={fieldHints}
         derived={squawkRow}
-        itemNotes={squawkNote}
+        itemNotes={itemNotes}
         // Everything about the SAVED STATE of this walk, including Reset. It
         // rides in the sticky progress bar so it travels down the card with the
         // step counts rather than scrolling off the top of the page.
