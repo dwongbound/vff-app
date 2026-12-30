@@ -75,7 +75,6 @@ function statusKeys(aircraftId: string | null) {
     flights: `status-flights:${aircraftId}`,
     bookings: `status-bookings:${aircraftId}`,
     squawks: `status-squawks:${aircraftId}`,
-    // Shared with the VOR log, which reads the same rows.
     vorChecks: `vor-checks:${aircraftId}`,
   };
 }

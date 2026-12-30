@@ -334,7 +334,7 @@ const PREFLIGHT_SECTIONS: CheckoutSection[] = [
         id: "consumables.ifr",
         label: "IFR only — VOR check (30 days), GPS database current",
         optional: true,
-        why: "Only if you're going IFR: a VOR check inside 30 days and a current database are what make the navigation legal to fly an approach with. Skip it on a VFR day.",
+        why: "Only if you're going IFR: a VOR check inside 30 days and a current database are what make the navigation legal to fly an approach with. The app ticks it while both are good; blank doesn't stop a VFR flight.",
       },
     ],
   },

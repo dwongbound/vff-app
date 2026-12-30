@@ -346,7 +346,7 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
 
 ## Pages (`app/*/page.tsx`)
 
-`login` · `quick-log` · `status` (+ `status/squawks`, `status/maintenance`, `status/vor`) · `preflight` · `runway` ·
+`login` · `quick-log` · `status` (+ `status/squawks`, `status/maintenance`) · `preflight` · `runway` ·
 `postflight` · `servicing` (Checkouts › Add Fuel) · `tools/my-plane` ·
 `tools/weight-balance` (that order in the nav — My plane first) ·
 `log` · `reservations` · `members` ·
@@ -880,8 +880,9 @@ owns the only splash in the app.
   its last day (0 days left ⇒ due today, still legal). ✅tested
 - `ifr.ts` — IFR status: `vorStatus` (30 days from the newest check that PASSED;
   ±4°, airborne ±6°), `databaseStatus`, `cyclesAround`/`cycleFrom` (28-day cycles
-  off one anchor date), `ifrSummary` (the preflight card's live note on
-  `consumables.ifr`). Amber at a week left or run out, NEVER a grounding: the
+  off one anchor date), `ifrSummary` (the preflight card's `consumables.ifr`
+  line, which the app TICKS while both are green and leaves blank otherwise —
+  Dylan, 2026-12-29). Amber at a week left or run out, NEVER a grounding: the
   airplane still flies VFR. `OFFERED_VOR_KINDS` leaves out "Dual VOR" because
   N8318B has one receiver as far as the club knows (Dylan, 2026-12-29); add it
   there if that's wrong. ✅tested
@@ -1333,7 +1334,9 @@ reviewed" — plus a link to `/status/squawks` for the wording. RED IS RESERVED
 FOR GROUNDED there; in-work and untriaged are amber, because "reviewed — in
 work" is a flyable airplane and painting it like a grounding teaches members to
 read past the colour that stops a flight. With anything open the item is still
-TICKED by the pilot: the app knows the list, it can't know you read it),
+TICKED by the pilot: the app knows the list, it can't know you read it. The IFR line is the other
+`derived` row, and always one: blank is `tone: "amber"`, never red, and an
+optional line the app left blank drops out of its section's count),
 `CollapsibleSection`
 (the numbered, collapsible shell EVERY section on a checkout page is drawn in —
 `CheckoutList` uses it for a card's sections, and the post-flight form uses it
@@ -1363,7 +1366,11 @@ depend on how far down the page you'd scrolled; the narrowing rules are
 by-person grouping (`statementsFor`, `CLUB_ACCOUNT`) the page and the export
 share),
 `status/IfrCard` (Overview: VOR check | Database, with `VorCheckModal` and
-`NavDatabaseModal`; `IfrGauge` is shared with the VOR log page),
+`NavDatabaseModal`; its "VOR log" row opens `status/VorLogDrawer`, a full-page
+drawer that scrolls within itself — Dylan, 2026-12-29: not a page. It is `Modal`
+`size="drawer"`: up from the bottom on a phone, a full-height panel docked right
+from `sm` up. A window opened over it is a sibling, and the drawer's `onClose`
+stands down meanwhile, or one Escape closes both),
 `GoogleCalendarPanel` (Club settings: connect the account, pick each
 airplane's calendar, sync status), `SquawkDraftModal`, `SignupCodesPanel` (org settings' two code lists, side by
 side because which list a code is on is the only thing about it that matters
