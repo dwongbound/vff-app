@@ -554,8 +554,11 @@ export async function expectStatusPagesReadable(page: Page, device: string) {
 
   await page.goto("/status");
   await page.getByRole("button", { name: "VOR log" }).click();
-  const checks = page.getByRole("dialog", { name: "VOR log" }).getByRole("list", { name: "VOR checks" });
+  const drawer = page.getByRole("dialog", { name: "VOR log" });
+  const checks = drawer.getByRole("list", { name: "VOR checks" });
   await expect(checks).toBeVisible({ timeout: 60_000 });
+  // It slides in from past the right edge: measure it once it has arrived.
+  await drawer.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   expect(await widerThanTheScreen(page)).toEqual([]);
   await expectRowsNotSqueezed(checks.locator(":scope > li"), "VOR log");
   await page.screenshot({ path: `test-results/vor-${device}.png` });
