@@ -49,6 +49,12 @@ import {
  */
 export interface DerivedItem {
   satisfied: boolean;
+  /**
+   * How an unsatisfied row reads. `red` (the default) is a problem to fix before
+   * flying; `amber` is left blank with its reason and tints nothing, for a line
+   * that doesn't stop the flight (IFR paperwork on a VFR day).
+   */
+  tone?: "red" | "amber";
   /** What's missing, and where to go — shown on the row when unsatisfied. */
   message: ReactNode;
   /** Where to fix it. Rendered as a link on the row. */
@@ -250,7 +256,12 @@ export default function CheckoutList({
   // the same numbers is how they end up disagreeing.
   const sectionState = checkout.sections.map((section) => {
     const done = countSectionChecked(section, answers);
-    return { section, done, complete: done === section.items.length };
+    // An optional line the app has left blank is nobody's to tick, so it isn't
+    // work left in the section either.
+    const count = section.items.filter(
+      (item) => !(item.optional && derived?.[item.id]?.satisfied === false)
+    ).length;
+    return { section, done, count, complete: done === count };
   });
 
   // Coming back to a half-walked card, open the section that still has work in
@@ -362,7 +373,7 @@ export default function CheckoutList({
             {current.section.title}
           </span>
           <span className="shrink-0 tabular text-gray-500 dark:text-gray-400">
-            {current.done}/{current.section.items.length}
+            {current.done}/{current.count}
           </span>
         </div>
 
@@ -377,11 +388,11 @@ export default function CheckoutList({
             hide a row of buttons from a keyboard or a screen reader — and each
             one carries the name and count that its shape is drawing. */}
         <nav className="mt-1.5 flex gap-1" aria-label={`${checkout.title} sections`}>
-          {sectionState.map(({ section, done, complete: sectionComplete }) => {
+          {sectionState.map(({ section, done, count, complete: sectionComplete }) => {
             const fill =
-              section.items.length === 0
+              count === 0
                 ? 100
-                : Math.round((done / section.items.length) * 100);
+                : Math.round((done / count) * 100);
             const here = section.id === current.section.id;
             return (
               <button
@@ -399,7 +410,7 @@ export default function CheckoutList({
                 // the bare title makes `getByLabel(/^Left wing/)` — which is
                 // how anything finds that box — ambiguous. The prefix says
                 // what the control does and keeps the two apart.
-                aria-label={`Go to ${section.title} — ${done} of ${section.items.length} checked`}
+                aria-label={`Go to ${section.title} — ${done} of ${count} checked`}
                 aria-current={here ? "step" : undefined}
                 title={section.title}
               >
@@ -452,7 +463,7 @@ export default function CheckoutList({
       <div className="space-y-3">
         {/* Same tallies the sticky bar above is drawn from, so a section header
             and the gauge can never report different numbers for one section. */}
-        {sectionState.map(({ section, done, complete: sectionComplete }, sectionIndex) => {
+        {sectionState.map(({ section, done, count, complete: sectionComplete }, sectionIndex) => {
           const expanded = openSection === section.id;
 
           return (
@@ -474,7 +485,7 @@ export default function CheckoutList({
                 ) : undefined
               }
               subtitle={section.subtitle}
-              meta={`${done}/${section.items.length}`}
+              meta={`${done}/${count}`}
               complete={sectionComplete}
               open={expanded}
               onToggle={() => setOpenSection(expanded ? "" : section.id)}
@@ -493,7 +504,7 @@ export default function CheckoutList({
                       // A red NOTE tints the row the same way, and means the
                       // same thing: this row is a problem, not work left to do.
                       const blocked =
-                        Boolean(fact && !fact.satisfied) || note?.tone === "red";
+                        Boolean(fact && !fact.satisfied && fact.tone !== "amber") || note?.tone === "red";
                       // The row's tick target and its (i) are SIBLINGS, not
                       // nested: a button inside a button is invalid HTML and
                       // React refuses to hydrate it. The tick target still
@@ -571,7 +582,7 @@ export default function CheckoutList({
                                   className={`mt-1 block text-xs ${
                                     fact.satisfied
                                       ? "text-green-700 dark:text-green-400"
-                                      : "font-medium text-red-700 dark:text-red-400"
+                                      : NOTE_INK[fact.tone ?? "red"]
                                   }`}
                                 >
                                   {fact.message}
@@ -596,7 +607,7 @@ export default function CheckoutList({
                           {fact && !fact.satisfied && fact.href && (
                             <Link
                               href={fact.href}
-                              className="mt-3 shrink-0 text-xs font-semibold text-red-700 underline dark:text-red-400"
+                              className={`mt-3 shrink-0 text-xs font-semibold underline ${NOTE_INK[fact.tone ?? "red"]}`}
                             >
                               {fact.linkLabel ?? "Fix this"} →
                             </Link>

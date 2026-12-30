@@ -5,6 +5,7 @@
 import type { ApiFlightCharge } from "./flightCharges";
 import type { CheckoutKind, Values } from "./checkouts";
 import type { Purpose } from "./constants";
+import type { VorCheckKind } from "./ifr";
 import type { MaintenanceCategory } from "./maintenance";
 import type { SquawkStatus } from "./squawks";
 import type { ChargeKind } from "./finance";
@@ -39,6 +40,8 @@ export interface ApiAircraft {
   emptyWeightLbs: number | null;
   emptyMomentLbIn: number | null;
   weighedOn: string | null;
+  /** First day ("YYYY-MM-DD") of the GPS database cycle loaded; see lib/ifr.ts. */
+  navDatabaseFrom: string | null;
   /** Squawks at REVIEWED_GROUNDED — non-empty means the airplane is down. */
   groundingSquawks: ApiSquawkSummary[];
   /** Squawks at REVIEWED_IN_WORK — the airplane is in the shop. */
@@ -61,6 +64,19 @@ export interface ApiAircraft {
    * lib/maintenance.ts — nothing here is a stored "days remaining".
    */
   maintenance: ApiMaintenanceItem[];
+}
+
+/** One signed VOR check. Whether it passed is derived (lib/ifr.ts). */
+export interface ApiVorCheck {
+  id: string;
+  aircraftId: string;
+  /** A calendar day, "YYYY-MM-DD". */
+  checkedOn: string;
+  kind: VorCheckKind;
+  place: string;
+  errorDeg: number;
+  signedBy: ApiUserSummary;
+  mine: boolean;
 }
 
 /** One row of the airplane's maintenance sheet. */

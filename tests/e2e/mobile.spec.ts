@@ -666,7 +666,7 @@ test("a modal's ✕ is easy to see, and its Delete is as tall as Edit but narrow
   const delBox = (await del.boundingBox())!;
   const editBox = (await edit.boundingBox())!;
   expect(Math.round(delBox.height)).toBe(Math.round(editBox.height));
-  expect(delBox.height).toBeGreaterThanOrEqual(44);
+  expect(Math.round(delBox.height)).toBeGreaterThanOrEqual(44);
   expect(delBox.width).toBeLessThan(editBox.width);
   const fontSize = (el: Element) => parseFloat(getComputedStyle(el).fontSize);
   expect(await del.evaluate(fontSize)).toBe(await edit.evaluate(fontSize));

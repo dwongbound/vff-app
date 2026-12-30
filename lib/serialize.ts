@@ -7,6 +7,7 @@
 // generated client: that keeps this file compiling before `prisma generate`
 // has ever run, and documents precisely which columns each route must select.
 import { parseAnswers, parseValues, type CheckoutKind } from "./checkouts";
+import type { VorCheckKind } from "./ifr";
 import type { MaintenanceCategory } from "./maintenance";
 import type {
   ApiAircraft,
@@ -23,6 +24,7 @@ import type {
   ApiSignupCode,
   ApiSquawk,
   ApiUserSummary,
+  ApiVorCheck,
 } from "./types";
 import type { Purpose } from "./constants";
 import { isGrounding, isInMaintenance, isOpen, type SquawkStatus } from "./squawks";
@@ -210,6 +212,7 @@ interface AircraftRow {
   emptyWeightLbs: number | null;
   emptyMomentLbIn: number | null;
   weighedOn: Date | null;
+  navDatabaseFrom: Date | null;
   squawks?: { id: string; title: string; status: string }[];
   maintenance?: MaintenanceItemRow[];
 }
@@ -257,6 +260,35 @@ export function serializeMaintenanceItem(m: MaintenanceItemRow): ApiMaintenanceI
   };
 }
 
+/** A `@db.Date` column as "YYYY-MM-DD". Prisma reads one as UTC midnight. */
+function dayOf(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+interface VorCheckRow {
+  id: string;
+  aircraftId: string;
+  user: UserRow;
+  userId: string;
+  checkedOn: Date;
+  kind: string;
+  place: string;
+  errorDeg: number;
+}
+
+export function serializeVorCheck(c: VorCheckRow, viewerId: string): ApiVorCheck {
+  return {
+    id: c.id,
+    aircraftId: c.aircraftId,
+    checkedOn: dayOf(c.checkedOn),
+    kind: c.kind as VorCheckKind,
+    place: c.place,
+    errorDeg: c.errorDeg,
+    signedBy: serializeUser(c.user),
+    mine: c.userId === viewerId,
+  };
+}
+
 export function serializeAircraft(a: AircraftRow): ApiAircraft {
   const summary = (s: { id: string; title: string; status: string }) => ({
     id: s.id,
@@ -280,6 +312,7 @@ export function serializeAircraft(a: AircraftRow): ApiAircraft {
     emptyWeightLbs: a.emptyWeightLbs,
     emptyMomentLbIn: a.emptyMomentLbIn,
     weighedOn: a.weighedOn?.toISOString() ?? null,
+    navDatabaseFrom: a.navDatabaseFrom ? dayOf(a.navDatabaseFrom) : null,
     groundingSquawks: open
       .filter((s) => isGrounding(s.status as SquawkStatus))
       .map(summary),
