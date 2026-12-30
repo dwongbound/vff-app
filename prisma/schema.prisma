@@ -241,6 +241,7 @@ model User {
   flights         Flight[]
   checkouts       Checkout[]
   servicing       Servicing[]
+  vorChecks       VorCheck[]
   squawksReported Squawk[]   @relation("SquawkReporter")
   squawksResolved Squawk[]   @relation("SquawkResolver")
   squawkNotes     Squawk[]   @relation("SquawkNoteAuthor")
@@ -310,6 +311,11 @@ model Aircraft {
   emptyMomentLbIn Float?
   weighedOn       DateTime?
 
+  // The navigation database loaded in the GPS, as the day its 28-day cycle took
+  // effect. The cycle's name and the day it runs out are both arithmetic on
+  // this (lib/ifr.ts). Null = nobody has said.
+  navDatabaseFrom DateTime? @db.Date
+
   // Retired airplanes stay for their history but stop showing up in pickers.
   active Boolean @default(true)
   notes  String?
@@ -321,6 +327,7 @@ model Aircraft {
   squawks      Squawk[]
   servicing    Servicing[]
   maintenance  MaintenanceItem[]
+  vorChecks    VorCheck[]
 
   createdAt DateTime @default(now())
 
@@ -386,6 +393,39 @@ model MaintenanceItem {
   // The one query: "everything still tracked on this airplane".
   @@index([aircraftId, active])
   @@map("maintenance_items")
+}
+
+// How a VOR receiver was checked. Each method has its own limit (lib/ifr.ts).
+// DUAL_VOR compares two receivers, so it isn't offered for an airplane with one.
+enum VorCheckKind {
+  VOT
+  GROUND
+  AIRBORNE
+  DUAL_VOR
+}
+
+// One VOR check, as 14 CFR 91.171(d) wants it written down: the date, the
+// place, the bearing error, and who signed. A check that came out over its
+// limit is kept, because it happened, but doesn't count as a pass.
+model VorCheck {
+  id String @id @default(cuid())
+
+  aircraft   Aircraft @relation(fields: [aircraftId], references: [id], onDelete: Cascade)
+  aircraftId String
+  // Whoever logged it is whoever signed it.
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String
+
+  // A calendar day, not an instant: the rule counts days.
+  checkedOn DateTime     @db.Date
+  kind      VorCheckKind
+  place     String
+  errorDeg  Float
+
+  createdAt DateTime @default(now())
+
+  @@index([aircraftId, checkedOn])
+  @@map("vor_checks")
 }
 
 // A booking of one airplane for one block of time. Overlap is rejected by the

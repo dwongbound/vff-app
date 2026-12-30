@@ -28,6 +28,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Badge from "@/components/common/Badge";
 import Card from "@/components/common/Card";
+import IfrCard from "@/components/status/IfrCard";
 import MaintenanceGauges from "@/components/status/MaintenanceGauges";
 import Meter from "@/components/status/Meter";
 import UtilisationChart from "@/components/status/UtilisationChart";
@@ -52,6 +53,7 @@ import type {
   ApiFlightSummary,
   ApiReservation,
   ApiSquawk,
+  ApiVorCheck,
 } from "@/lib/types";
 
 /** How much history the utilisation chart shows. Half a year fits a phone. */
@@ -73,6 +75,8 @@ function statusKeys(aircraftId: string | null) {
     flights: `status-flights:${aircraftId}`,
     bookings: `status-bookings:${aircraftId}`,
     squawks: `status-squawks:${aircraftId}`,
+    // Shared with the VOR log, which reads the same rows.
+    vorChecks: `vor-checks:${aircraftId}`,
   };
 }
 
@@ -87,10 +91,25 @@ export default function StatusPage() {
   const [flights, setFlights] = useState<ApiFlightSummary[] | null>(() => recall(keys.flights));
   const [bookings, setBookings] = useState<ApiReservation[] | null>(() => recall(keys.bookings));
   const [squawks, setSquawks] = useState<ApiSquawk[] | null>(() => recall(keys.squawks));
+  const [vorChecks, setVorChecks] = useState<ApiVorCheck[] | null>(() => recall(keys.vorChecks));
 
   const loaded =
-    preflights !== null && flights !== null && bookings !== null && squawks !== null;
+    preflights !== null &&
+    flights !== null &&
+    bookings !== null &&
+    squawks !== null &&
+    vorChecks !== null;
   usePageLoading(fleetLoading || (selected !== null && !loaded));
+
+  const loadVorChecks = useCallback(async () => {
+    if (!aircraftId) return;
+    setVorChecks(
+      await fetchRemembered<ApiVorCheck>(
+        statusKeys(aircraftId).vorChecks,
+        `/api/vor-checks?aircraftId=${aircraftId}`
+      )
+    );
+  }, [aircraftId]);
 
   const load = useCallback(async () => {
     if (!aircraftId) return;
@@ -129,8 +148,9 @@ export default function StatusPage() {
         keys.squawks,
         `/api/squawks?aircraftId=${aircraftId}&status=open`
       ).then(setSquawks),
+      loadVorChecks(),
     ]);
-  }, [aircraftId]);
+  }, [aircraftId, loadVorChecks]);
 
   useEffect(() => {
     load();
@@ -298,6 +318,9 @@ export default function StatusPage() {
           }
         />
       </div>
+
+      {/* Whether it may be flown IFR today. */}
+      <IfrCard aircraft={selected} checks={vorChecks} onLogged={loadVorChecks} />
 
       {/* How hard the airplane is being worked — the one figure here with a
           time axis, and the only reason to draw anything. */}
