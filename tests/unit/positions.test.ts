@@ -20,6 +20,11 @@ describe("positions", () => {
     }
   });
 
+  it("keeps the audit to admins, whatever office somebody holds", () => {
+    expect(can({ isAdmin: true, positions: [] }, "club:audit")).toBe(true);
+    expect(can({ isAdmin: false, positions: POSITIONS }, "club:audit")).toBe(false);
+  });
+
   it("gives the Finance Officer the books, not the Secretary", () => {
     const officer = { isAdmin: false, positions: ["FINANCE_OFFICER" as const] };
     expect(can(officer, "finance:read-all")).toBe(true);

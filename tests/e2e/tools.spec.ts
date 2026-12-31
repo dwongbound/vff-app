@@ -39,8 +39,8 @@ test("Tools lists My plane first, and its speeds lead with the manual's MPH", as
   page,
 }) => {
   await page.getByRole("button", { name: "Tools" }).click();
-  const tools = page.getByRole("link", { name: /^(My plane|Weight & Balance)$/ });
-  await expect(tools).toHaveText(["My plane", "Weight & Balance"]);
+  const tools = page.getByRole("link", { name: /^(My plane|Weight & Balance|Add Fuel)$/ });
+  await expect(tools).toHaveText(["My plane", "Weight & Balance", "Add Fuel"]);
 
   await tools.first().click();
   await expect(page.getByRole("heading", { name: "My plane", exact: true })).toBeVisible({

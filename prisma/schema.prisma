@@ -242,6 +242,7 @@ model User {
   checkouts       Checkout[]
   servicing       Servicing[]
   vorChecks       VorCheck[]
+  auditOks        AuditOk[]
   squawksReported Squawk[]   @relation("SquawkReporter")
   squawksResolved Squawk[]   @relation("SquawkResolver")
   squawkNotes     Squawk[]   @relation("SquawkNoteAuthor")
@@ -328,6 +329,7 @@ model Aircraft {
   servicing    Servicing[]
   maintenance  MaintenanceItem[]
   vorChecks    VorCheck[]
+  auditOks     AuditOk[]
 
   createdAt DateTime @default(now())
 
@@ -426,6 +428,25 @@ model VorCheck {
 
   @@index([aircraftId, checkedOn])
   @@map("vor_checks")
+}
+
+/// Something on the Audit tab an admin looked at and marked OK. `key` names the
+/// finding AND the figures it was about (lib/audit.ts), so correcting the entry
+/// brings the finding back.
+model AuditOk {
+  id String @id @default(cuid())
+
+  aircraft   Aircraft @relation(fields: [aircraftId], references: [id], onDelete: Cascade)
+  aircraftId String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String
+
+  key String
+
+  createdAt DateTime @default(now())
+
+  @@unique([aircraftId, key])
+  @@map("audit_oks")
 }
 
 // A booking of one airplane for one block of time. Overlap is rejected by the

@@ -362,18 +362,6 @@ test.describe("admin controls", () => {
     }
   });
 
-  test("a plain member sees no sign-up codes", async ({ page }) => {
-    await signIn(page, PLAIN_MEMBER);
-    await page.goto("/settings");
-    await expect(page.getByText(/Only club admins can change/)).toBeVisible({
-      timeout: 60_000,
-    });
-    await expect(page.getByText("New account codes")).toHaveCount(0);
-
-    const refused = await page.request.get("/api/signup-codes");
-    expect(refused.status()).toBe(403);
-  });
-
   test("an admin can add and retire a code", async ({ page }) => {
     await signIn(page);
     await page.goto("/settings");

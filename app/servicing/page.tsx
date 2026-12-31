@@ -1,5 +1,5 @@
 "use client";
-// Checkouts › Add Fuel — servicing the airplane, with no flight attached.
+// Tools › Add Fuel — servicing the airplane, with no flight attached.
 //
 // The post-flight form already asks what you put in AFTER you landed, which
 // covers the common case. It doesn't cover the other half of the club's

@@ -1,4 +1,4 @@
-// Checkouts › Add Fuel — servicing filed on its own, with no flight attached.
+// Tools › Add Fuel — servicing filed on its own, with no flight attached.
 //
 // The thing worth covering is that it's genuinely independent: it reaches the
 // airplane without a flight, it doesn't touch the log or the tach, and it
@@ -11,10 +11,10 @@ test.beforeEach(async ({ page }) => {
   await signIn(page);
 });
 
-test("Add Fuel lives with the checkouts and files without a flight", async ({
+test("Add Fuel lives under Tools and files without a flight", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: "Checkouts" }).click();
+  await page.getByRole("button", { name: "Tools" }).click();
   await page.getByRole("link", { name: "Add Fuel" }).click();
   await expect(
     page.getByRole("heading", { name: "Add Fuel", exact: true })

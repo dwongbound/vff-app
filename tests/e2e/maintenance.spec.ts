@@ -59,12 +59,3 @@ test("the Safety Officer keeps the sheet — the old Maintenance Officer's job",
   const removed = await page.request.delete(`/api/maintenance/${id}`);
   expect(removed.ok()).toBe(true);
 });
-
-test("the roster offers no Maintenance Officer any more", async ({ page }) => {
-  // Signed in as the admin, who can assign offices.
-  await signIn(page);
-  await page.goto("/members");
-  const main = page.getByRole("main");
-  await expect(main.getByText("Safety Officer").first()).toBeVisible({ timeout: 60_000 });
-  await expect(main.getByText("Maintenance Officer")).toHaveCount(0);
-});

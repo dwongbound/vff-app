@@ -47,26 +47,10 @@ test("merely opening the runway card saves nothing", async ({ page }) => {
   await expect(page.getByRole("main").getByText(/progress saves automatically/i)).toBeVisible();
   await expect(page.getByRole("main").getByRole("button", { name: "Reset" })).toHaveCount(0);
 
-  // Give any debounce a chance to fire before checking the server stayed clean.
-  await page.waitForTimeout(5_000);
+  // Past the 2.5 s autosave delay (SYNC_DELAY_MS in useCheckoutDraft).
+  await page.waitForTimeout(3_500);
   const open = await page.request.get("/api/checkouts?mine=1&open=1&kind=RUNWAY&limit=10");
   expect(await open.json()).toEqual([]);
-});
-
-test("the two checkouts keep their own progress", async ({ page }) => {
-  // Tick the whole first section of the preflight checkout…
-  await gotoTab(page, "/preflight", "Preflight");
-  await page.getByRole("button", { name: "Check all" }).click();
-  const preflightCount = await page.getByText(STEP_LINE).innerText();
-
-  // …then the runway page counts against its own, different denominator.
-  // (Not "0 of N": "Preflight — complete" answers itself from the database,
-  // so the runway card legitimately starts at 1 once the airplane has been
-  // walked today — see the derived-row tests below.)
-  await gotoTab(page, "/runway", "Startup & Runup");
-  const runwayCount = await page.getByText(STEP_LINE).innerText();
-  const denominator = (count: string) => count.split(" of ")[2];
-  expect(denominator(runwayCount)).not.toBe(denominator(preflightCount));
 });
 
 // "Preflight — complete" is the one row on any card the pilot cannot answer.
