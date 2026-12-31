@@ -162,10 +162,8 @@ describe("fuel", () => {
     // 42 typed + 10 worked out, over 8 hours.
     expect(fuel.figure).toBe("6.5");
     expect(fuel.bars).toEqual([{ label: "Dec", value: 6.5, logged: 5.3, empty: null }]);
-    expect(fuel.findings[0]).toMatchObject({
-      title: "1 fill-up with no gallons",
-      sub: "$70.00, Alex, Dec 8",
-    });
+    // Leaving gallons out is fine, so there is nothing to look at.
+    expect(fuel.findings).toEqual([]);
   });
 
   it("questions a price far from the usual, and guesses the wrong box", () => {

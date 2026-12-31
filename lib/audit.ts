@@ -624,37 +624,6 @@ function checkFuel(all: Fuelling[], oks: OkBook) {
   return { counted, usual, findings };
 }
 
-function noGallons(items: Fuelling[], oks: OkBook): Dated[] {
-  return grouped(items, (f) => `fuel-nogal:${f.id}:${f.cents}`, oks, (group) => {
-    const total = formatMoney(sum(group, (f) => f.cents ?? 0));
-    const names = new Map<string, number>();
-    for (const f of group) names.set(first(f.who), (names.get(first(f.who)) ?? 0) + 1);
-    const [name, most] = [...names].sort((a, b) => b[1] - a[1])[0];
-    const whose =
-      names.size === 1
-        ? group.length === 1
-          ? `, ${name}, ${auditDay(group[0].on)}`
-          : `, all ${name}’s`
-        : most > group.length / 2
-          ? ` in all. ${most} are ${name}’s.`
-          : " in all";
-    return finding(
-      {
-        tone: "amber",
-        on: group[group.length - 1].on,
-        title: `${count(group.length, "fill-up")} with no gallons`,
-        sub: `${total}${whose}`,
-        chip: "No gallons",
-        heading: `${count(group.length, "fill-up")} with no gallons`,
-        intro: "Gallons are worked out from the cost",
-        rows: [...group].reverse().map(fuellingRow),
-        keys: group.map((f) => `fuel-nogal:${f.id}:${f.cents}`),
-      },
-      oks
-    );
-  });
-}
-
 interface Month {
   period: string;
   flights: AuditFlight[];
@@ -742,13 +711,14 @@ function fuelCard(
   const gal = sum(totals, (m) => m.gal);
   const known = hours >= MIN_HOURS_FOR_BAR && gal > 0;
   const dollars = Math.round(sum(totals, (m) => m.cents) / hours / 100);
-  const missing = counted.filter((f) => f.gal == null && inRange(f.on));
   return {
     figure: known ? (gal / hours).toFixed(1) : null,
     unit: known ? "gal per tach hour" : "Not enough flying yet",
     note: known ? `$${dollars} of fuel per tach hour ${overMonths(months)}` : "",
     bars: known ? bars : [],
-    ...split([...findings.sort(byUrgency), ...noGallons(missing, oks)]),
+    // A fill-up with a cost and no gallons is fine (Dylan, 2026-12-31): the
+    // gallons are worked out above and nothing is flagged.
+    ...split(findings.sort(byUrgency)),
   };
 }
 
