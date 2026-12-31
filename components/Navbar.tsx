@@ -161,12 +161,6 @@ const NAV: NavItem[] = [
       { href: "/preflight", label: "Preflight", mobileLabel: "Preflight", icon: CLIPBOARD_ICON },
       { href: "/runway", label: "Startup & Runup", mobileLabel: "Runup", icon: RUNWAY_ICON },
       { href: "/postflight", label: "Post-flight", mobileLabel: "Post", icon: GAUGE_ICON },
-      // Not a checkout — nothing is ticked and nothing is signed off — but it
-      // belongs here anyway: it's the other thing you do standing at the
-      // airplane, and a member looking for "where do I record the fuel I just
-      // put in" looks where the before/after-flight jobs are. It files on its
-      // own, without a flight (see app/servicing/page.tsx).
-      { href: "/servicing", label: "Add Fuel", mobileLabel: "Fuel", icon: FUEL_ICON },
     ],
   },
   // Tools sits between getting ready and writing it up because that's when it
@@ -198,6 +192,10 @@ const NAV: NavItem[] = [
         mobileLabel: "W&B",
         icon: SCALE_ICON,
       },
+      // Here rather than under Checkouts (Dylan, 2026-12-31): nothing is ticked
+      // or signed off, and it files on its own, without a flight. The path
+      // stays /servicing so saved links and the offline cache still work.
+      { href: "/servicing", label: "Add Fuel", mobileLabel: "Fuel", icon: FUEL_ICON },
     ],
   },
   { href: "/log", label: "Flight Log", mobileLabel: "Log", icon: BOOK_ICON },

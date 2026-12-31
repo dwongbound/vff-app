@@ -12,7 +12,7 @@ signed off on its own, in the order a flight actually happens:
 | **Preflight**     | The preflight card: I'M SAFE, homework, consumables, cockpit, and the walk around the airplane |
 | **Startup & Runup** | The in-cockpit card: passengers, before start, pre-lube, start, runup, pre-takeoff, 5 Ps |
 | **Post-flight**   | Tach/Hobbs in-out, landings, fuel, oil, and the turn-off checkout — one line of the club log |
-| **Tools**         | Weight & balance for this airframe — its own empty weight already in it, checked at takeoff *and* on landing |
+| **Tools**         | Weight & balance for this airframe — its own empty weight already in it, checked at takeoff *and* on landing — plus the airplane's own numbers, and Add Fuel for a fill-up with no flight |
 | **Flight Log**    | Club view: the airplane's hours, everyone's flights, squawks. Mine: your totals and currency |
 | **Reservations**  | Month calendar on desktop; upcoming list + a "+" button on phones |
 | **Members**       | The club roster and how to reach people; admins promote other admins here |
