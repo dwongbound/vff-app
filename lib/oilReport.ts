@@ -4,7 +4,7 @@
 //
 // Oil goes in two ways and both count: after a flight, on the post-flight
 // form (`Flight.oilAddedQts`, filed flights only), and on its own from
-// Checkouts › Add Fuel (`Servicing.oilAddedQts`). Pure: the route reads the
+// Tools › Add Fuel (`Servicing.oilAddedQts`). Pure: the route reads the
 // rows, this shapes them.
 import { currentPeriod, periodOf, shiftPeriod, type Period } from "./finance";
 
