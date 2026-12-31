@@ -14,6 +14,9 @@
 //      last-known meter readings, which is what lets the next pilot's form
 //      prefill "tach start" instead of guessing.
 //
+//      `pilotId` (admins, and only with `standalone`) files it as somebody
+//      else's flight: the one the Audit tab found that they never logged.
+//
 // A log row is created by whichever of the three cards is walked FIRST, so
 // "file a flight" here means "stamp filedAt on the row and fill in the end of
 // it" at least as often as it means "insert". Both paths run the same
@@ -64,7 +67,7 @@ import { oilLevelFromBody } from "@/lib/oilLevel";
  * collision is a client bug, and answering it with another member's flight
  * would be a leak.
  */
-async function alreadyFiled(requestId: string, userId: string) {
+async function alreadyFiled(requestId: string, userId: string, viewerId: string) {
   const row = await prisma.flight.findUnique({
     where: { clientRequestId: requestId },
     include: FLIGHT_DETAIL_INCLUDE,
@@ -76,7 +79,23 @@ async function alreadyFiled(requestId: string, userId: string) {
       { status: 409 }
     );
   }
-  return NextResponse.json(serializeFlight(row, userId), { status: 200 });
+  return NextResponse.json(serializeFlight(row, viewerId), { status: 200 });
+}
+
+/** Whose flight this is: the caller's, unless an admin is adding a missed one. */
+async function pilotFor(
+  user: { id: string; isAdmin: boolean },
+  body: { pilotId?: unknown; standalone?: unknown }
+): Promise<{ id: string } | { error: string; status: number }> {
+  if (body.pilotId == null || body.pilotId === user.id) return { id: user.id };
+  if (!user.isAdmin) return { error: "Only an admin can log someone else's flight.", status: 403 };
+  // Closing out a flight in progress is the pilot's own business.
+  if (body.standalone !== true) return { error: "Add it as a new entry.", status: 400 };
+  const member = await prisma.user.findFirst({
+    where: { id: String(body.pilotId), removedAt: null },
+    select: { id: true },
+  });
+  return member ?? { error: "Pick a member as the pilot.", status: 400 };
 }
 
 /** Number, or null for "" / null / undefined / unparseable. */
@@ -200,13 +219,18 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   if (!body) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
 
+  const pilot = await pilotFor(user, body);
+  if ("error" in pilot) {
+    return NextResponse.json({ error: pilot.error }, { status: pilot.status });
+  }
+
   // A retry of a filing that already landed gets that flight back, before
   // anything else is looked at. It has to be first: the original closed out
   // the open session, so letting a retry reach `resolveSession` would find
   // nothing open and insert a duplicate — the exact bug the key exists for.
   const requestId = requestIdFrom(body.requestId);
   if (requestId) {
-    const replay = await alreadyFiled(requestId, user.id);
+    const replay = await alreadyFiled(requestId, pilot.id, user.id);
     if (replay) return replay;
   }
 
@@ -440,7 +464,7 @@ export async function POST(req: Request) {
           include: FLIGHT_DETAIL_INCLUDE,
         })
       : await prisma.flight.create({
-          data: { ...data, aircraftId, userId: user.id, reservationId },
+          data: { ...data, aircraftId, userId: pilot.id, reservationId },
           include: FLIGHT_DETAIL_INCLUDE,
         });
   } catch (error) {
@@ -448,7 +472,7 @@ export async function POST(req: Request) {
     // lookup above, and this one lost the insert. The winner's row is the
     // answer to both.
     if (requestId && isUniqueViolation(error)) {
-      const replay = await alreadyFiled(requestId, user.id);
+      const replay = await alreadyFiled(requestId, pilot.id, user.id);
       if (replay) return replay;
     }
     throw error;

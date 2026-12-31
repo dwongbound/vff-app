@@ -84,6 +84,10 @@ const ID_CARD_ICON =
 const SCALE_ICON =
   "M12 3v17.25m0 0c-1.472 0-2.882.265-4.185.75M12 20.25c1.472 0 2.882.265 4.185.75M18.75 4.97A48.416 48.416 0 0 0 12 4.5c-2.291 0-4.545.16-6.75.47m13.5 0c1.01.143 2.01.317 3 .52m-3-.52 2.62 10.726c.122.499-.106 1.028-.589 1.202a5.988 5.988 0 0 1-2.031.352 5.988 5.988 0 0 1-2.031-.352c-.483-.174-.711-.703-.59-1.202L18.75 4.971Zm-16.5.52c.99-.203 1.99-.377 3-.52m0 0 2.62 10.726c.122.499-.106 1.028-.589 1.202a5.989 5.989 0 0 1-2.031.352 5.989 5.989 0 0 1-2.031-.352c-.483-.174-.711-.703-.59-1.202L5.25 4.971Z";
 
+// A shield, for the tab only admins have.
+export const SHIELD_ICON =
+  "M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z";
+
 interface NavLeaf {
   href: string;
   label: string;
@@ -110,6 +114,8 @@ interface NavLeaf {
    * hunted for.
    */
   action?: boolean;
+  /** Yellow, and set apart from the members' tabs: only admins see this one. */
+  adminOnly?: boolean;
 }
 
 interface NavGroup {
@@ -218,6 +224,15 @@ const NAV: NavItem[] = [
     icon: BOLT_ICON,
     action: true,
   },
+  // After everything a member has, so an admin's swipe order is a member's
+  // plus one. The rail draws it under the menu, above Quick Log.
+  {
+    href: "/audit",
+    label: "Audit",
+    mobileLabel: "Audit",
+    icon: SHIELD_ICON,
+    adminOnly: true,
+  },
 ];
 
 /**
@@ -228,6 +243,7 @@ const NAV: NavItem[] = [
  */
 const NAV_REQUIRES: Record<string, Capability> = {
   "/finances": "finance:read-own",
+  "/audit": "club:audit",
 };
 
 /** The nav as this member sees it, with the tabs they can't use removed. */
@@ -433,8 +449,11 @@ export default function Navbar() {
   // The nav this member actually gets. While `me` is still loading we show the
   // full set: a tab that appears a beat after the rest is a flicker, whereas
   // one that's briefly there and then vanishes looks like a bug — and the
-  // pages behind them re-check on the server anyway.
-  const nav = me ? navFor(me.capabilities) : NAV;
+  // pages behind them re-check on the server anyway. The admins' tab is the
+  // exception: most people never get it, so for them it WOULD vanish.
+  const nav = me
+    ? navFor(me.capabilities)
+    : NAV.filter((item) => isGroup(item) || !item.adminOnly);
   const routes = nav.flatMap((item) => (isGroup(item) ? item.children : [item]));
   // The rail draws these in two blocks: the menu, and the action buttons
   // pinned under it. `routes` above is deliberately built from the WHOLE nav
@@ -442,7 +461,10 @@ export default function Navbar() {
   // happens to be drawn.
   const isAction = (item: NavItem): item is NavLeaf =>
     !isGroup(item) && item.action === true;
-  const menuItems = nav.filter((item) => !isAction(item));
+  const isAdminOnly = (item: NavItem): item is NavLeaf =>
+    !isGroup(item) && item.adminOnly === true;
+  const menuItems = nav.filter((item) => !isAction(item) && !isAdminOnly(item));
+  const adminItems = nav.filter(isAdminOnly);
   const actionItems = nav.filter(isAction);
 
   // Shared by both nav bars: is this tab the highlighted one, and what to do
@@ -655,6 +677,23 @@ export default function Navbar() {
               );
             })}
           </div>
+          {adminItems.length > 0 && (
+            <div className="-mx-3 mt-3 border-t border-gray-200 px-3 pt-3 dark:border-gray-700">
+              {adminItems.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => handleTabClick(item.href)}
+                  data-tour={tourKey(item.href)}
+                  aria-current={isActive(item.href) ? "page" : undefined}
+                  className={railAdminClassName(isActive(item.href))}
+                >
+                  <TabIcon d={item.icon} />
+                  <span className="flex-1 text-left">{item.label}</span>
+                </Link>
+              ))}
+            </div>
+          )}
         </nav>
 
         {/* ── Pinned actions ────────────────────────────────────────────────
@@ -881,7 +920,7 @@ export default function Navbar() {
                   handleTabClick(item.href);
                 }}
                 data-tour={tourKey(item.href)}
-                className={bottomTabClassName(active, item.action)}
+                className={bottomTabClassName(active, item)}
               >
                 <TabIcon d={item.icon} />
                 {label}
@@ -1155,6 +1194,19 @@ function railClassName(active: boolean): string {
   return `${base} text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700`;
 }
 
+// The admins' tab is yellow whether or not you're on it (Dylan, 2026-12-31: "so
+// its clear its admin only"); being on it is the full-strength yellow.
+const ADMIN_ACTIVE = "bg-yellow-400 text-yellow-950 shadow-sm";
+const ADMIN_RESTING =
+  "bg-yellow-200 text-yellow-900 dark:bg-yellow-400/20 dark:text-yellow-200";
+
+function railAdminClassName(active: boolean): string {
+  const base =
+    "flex items-center gap-3 rounded-lg border px-3 py-2 text-sm font-medium transition-colors focus:outline-none";
+  if (active) return `${base} border-yellow-500 ${ADMIN_ACTIVE}`;
+  return `${base} border-yellow-400 hover:bg-yellow-300 dark:border-yellow-400/50 dark:hover:bg-yellow-400/30 ${ADMIN_RESTING}`;
+}
+
 /**
  * A pinned action at the foot of the rail — Quick Log today.
  *
@@ -1196,9 +1248,15 @@ function railChildClassName(active: boolean): string {
 
 // Bottom-bar tab styling: stacked icon + label, evenly sharing the pill's
 // width. `rounded-full` matches the surrounding pill.
-function bottomTabClassName(active: boolean, action = false): string {
+function bottomTabClassName(
+  active: boolean,
+  { action = false, adminOnly = false }: Pick<NavLeaf, "action" | "adminOnly"> = {}
+): string {
   const base =
     "flex flex-1 flex-col items-center gap-0.5 rounded-full px-1 py-1.5 transition-colors focus:outline-none";
+  if (adminOnly) {
+    return `${base} font-semibold ${active ? ADMIN_ACTIVE : ADMIN_RESTING}`;
+  }
   if (active) {
     return `${base} bg-indigo-600 text-white shadow-sm`;
   }
