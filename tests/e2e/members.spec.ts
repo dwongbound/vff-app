@@ -126,4 +126,6 @@ test("a plain member is refused org settings", async ({ page }) => {
     timeout: 60_000,
   });
   await expect(page.getByLabel("Tail number", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("New account codes")).toHaveCount(0);
+  expect((await page.request.get("/api/signup-codes")).status()).toBe(403);
 });

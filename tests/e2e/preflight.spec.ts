@@ -288,35 +288,26 @@ test("a walk saves itself and comes back after a reload", async ({ page }) => {
   await expect(step).toHaveText(/^Step 2 of /);
 });
 
-// Reset is destructive and irreversible, so it asks — and taking the "no" has
+// Reset is destructive and irreversible, so it asks, and taking the "no" has
 // to actually mean no.
-test("reset confirms first, and backing out changes nothing", async ({ page }) => {
+test("reset confirms first, then clears the walk on the device and on the server", async ({ page }) => {
   await gotoTab(page, "/preflight", "Preflight");
   const main = page.getByRole("main");
 
   await main.getByRole("button", { name: "Check all" }).click();
-  const step = main.getByText(/^Step \d+ of \d+ · \d+ of \d+ checked$/);
-  const ticked = await step.textContent();
   await waitForCheckoutSaved(page);
 
-  await main.getByRole("button", { name: "Reset" }).click();
+  const step = main.getByText(/^Step \d+ of \d+ · \d+ of \d+ checked$/);
+  const ticked = await step.textContent();
   const dialog = page.getByRole("dialog");
+  await main.getByRole("button", { name: "Reset" }).click();
   await expect(dialog.getByText(/can't be undone/i)).toBeVisible();
-
   await dialog.getByRole("button", { name: "Keep it" }).click();
   await expect(dialog).toBeHidden();
   await expect(step).toHaveText(ticked!);
-});
-
-test("reset clears the walk on the device and on the server", async ({ page }) => {
-  await gotoTab(page, "/preflight", "Preflight");
-  const main = page.getByRole("main");
-
-  await main.getByRole("button", { name: "Check all" }).click();
-  await waitForCheckoutSaved(page);
 
   await main.getByRole("button", { name: "Reset" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Reset checkout" }).click();
+  await dialog.getByRole("button", { name: "Reset checkout" }).click();
   await expect(page.getByRole("dialog")).toBeHidden({ timeout: 30_000 });
 
   // Back to a blank card, opened at section one.
