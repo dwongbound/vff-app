@@ -26,6 +26,7 @@ function flight(on: string, start: number | null, end: number | null, more: Part
     fuelGal: null,
     fuelCents: null,
     oilAdded: 0,
+    creditGone: false,
     ...more,
   };
 }
@@ -38,6 +39,7 @@ const fill = (on: string, more: Partial<AuditFill>): AuditFill => ({
   fuelGal: null,
   fuelCents: null,
   oilAdded: null,
+  creditGone: false,
   ...more,
 });
 
@@ -162,10 +164,8 @@ describe("fuel", () => {
     // 42 typed + 10 worked out, over 8 hours.
     expect(fuel.figure).toBe("6.5");
     expect(fuel.bars).toEqual([{ label: "Dec", value: 6.5, logged: 5.3, empty: null }]);
-    expect(fuel.findings[0]).toMatchObject({
-      title: "1 fill-up with no gallons",
-      sub: "$70.00, Alex, Dec 8",
-    });
+    // Leaving gallons out is fine, so there is nothing to look at.
+    expect(fuel.findings).toEqual([]);
   });
 
   it("questions a price far from the usual, and guesses the wrong box", () => {
@@ -185,6 +185,14 @@ describe("fuel", () => {
     const { fuel } = audit({ flights: twice, fills: [fill("12-08", { fuelGal: 10, fuelCents: 7000 })] }).all;
     expect(fuel.figure).toBe(alone.figure);
     expect(fuel.findings.map((f) => f.chip)).toEqual(["Twice"]);
+
+    // Its extra credit was taken back: still counted once, nothing to look at.
+    const sorted = audit({
+      flights: twice,
+      fills: [fill("12-08", { fuelGal: 10, fuelCents: 7000, creditGone: true })],
+    }).all.fuel;
+    expect(sorted.figure).toBe(alone.figure);
+    expect(sorted.findings).toEqual([]);
   });
 
   it("flags a whole month outside the usual band once it's over", () => {

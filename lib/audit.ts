@@ -44,6 +44,8 @@ export interface AuditFlight {
   fuelGal: number | null;
   fuelCents: number | null;
   oilAdded: number | null;
+  /** Its fuel credit was written, then deleted or voided by an officer. */
+  creditGone: boolean;
 }
 
 /** Fuel or oil put in with no flight attached. */
@@ -55,6 +57,8 @@ export interface AuditFill {
   fuelGal: number | null;
   fuelCents: number | null;
   oilAdded: number | null;
+  /** Its fuel credit was written, then deleted or voided by an officer. */
+  creditGone: boolean;
 }
 
 export interface AuditBooking {
@@ -513,6 +517,7 @@ interface Fuelling {
   on: Date;
   gal: number | null;
   cents: number | null;
+  creditGone: boolean;
   source: "flight" | "servicing";
 }
 
@@ -524,6 +529,7 @@ function fuellings(input: AuditInput): Fuelling[] {
     on: r.on,
     gal: r.fuelGal != null && r.fuelGal > 0 ? r.fuelGal : null,
     cents: r.fuelCents != null && r.fuelCents > 0 ? r.fuelCents : null,
+    creditGone: r.creditGone,
     source,
   });
   return [...input.flights.map(of("flight")), ...input.fills.map(of("servicing"))]
@@ -570,6 +576,9 @@ function checkFuel(all: Fuelling[], oks: OkBook) {
     const twin = all.find((o) => o !== f && !repeats.has(o) && sameFuelling(f, o));
     if (twin) {
       repeats.add(f.gal == null || f.cents == null ? f : twin);
+      // One credit taken back, the other left: already sorted out (Dylan,
+      // 2026-12-31). Still counted once, but nothing to look at.
+      if (f.creditGone !== twin.creditGone) continue;
       const pair = f.source === "flight" ? [f, twin] : [twin, f];
       const gal = f.gal ?? twin.gal;
       const amount = gal != null ? `${gallons(gal)} gal` : formatMoney((f.cents ?? twin.cents)!);
@@ -622,37 +631,6 @@ function checkFuel(all: Fuelling[], oks: OkBook) {
     );
   }
   return { counted, usual, findings };
-}
-
-function noGallons(items: Fuelling[], oks: OkBook): Dated[] {
-  return grouped(items, (f) => `fuel-nogal:${f.id}:${f.cents}`, oks, (group) => {
-    const total = formatMoney(sum(group, (f) => f.cents ?? 0));
-    const names = new Map<string, number>();
-    for (const f of group) names.set(first(f.who), (names.get(first(f.who)) ?? 0) + 1);
-    const [name, most] = [...names].sort((a, b) => b[1] - a[1])[0];
-    const whose =
-      names.size === 1
-        ? group.length === 1
-          ? `, ${name}, ${auditDay(group[0].on)}`
-          : `, all ${name}’s`
-        : most > group.length / 2
-          ? ` in all. ${most} are ${name}’s.`
-          : " in all";
-    return finding(
-      {
-        tone: "amber",
-        on: group[group.length - 1].on,
-        title: `${count(group.length, "fill-up")} with no gallons`,
-        sub: `${total}${whose}`,
-        chip: "No gallons",
-        heading: `${count(group.length, "fill-up")} with no gallons`,
-        intro: "Gallons are worked out from the cost",
-        rows: [...group].reverse().map(fuellingRow),
-        keys: group.map((f) => `fuel-nogal:${f.id}:${f.cents}`),
-      },
-      oks
-    );
-  });
 }
 
 interface Month {
@@ -742,13 +720,14 @@ function fuelCard(
   const gal = sum(totals, (m) => m.gal);
   const known = hours >= MIN_HOURS_FOR_BAR && gal > 0;
   const dollars = Math.round(sum(totals, (m) => m.cents) / hours / 100);
-  const missing = counted.filter((f) => f.gal == null && inRange(f.on));
   return {
     figure: known ? (gal / hours).toFixed(1) : null,
     unit: known ? "gal per tach hour" : "Not enough flying yet",
     note: known ? `$${dollars} of fuel per tach hour ${overMonths(months)}` : "",
     bars: known ? bars : [],
-    ...split([...findings.sort(byUrgency), ...noGallons(missing, oks)]),
+    // A fill-up with a cost and no gallons is fine (Dylan, 2026-12-31): the
+    // gallons are worked out above and nothing is flagged.
+    ...split(findings.sort(byUrgency)),
   };
 }
 

@@ -7,6 +7,7 @@ import { NextResponse } from "next/server";
 import { auditKeysFromBody, auditReports, type AuditDipstick } from "@/lib/audit";
 import { getSessionUser } from "@/lib/auth";
 import { can } from "@/lib/positions";
+import type { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 
 type Refusal = { refused: NextResponse };
@@ -21,6 +22,12 @@ async function requireAdmin(): Promise<{ id: string } | Refusal> {
   if (!can(user, "club:audit")) return refuse("Admins only.", 403);
   return user;
 }
+
+/** Any fuel credit an officer deleted or voided; see `creditGone`. */
+const CREDIT_GONE = {
+  where: { kind: "FUEL_CREDIT", OR: [{ voided: true }, { deletedAt: { not: null } }] },
+  select: { id: true },
+} satisfies Prisma.Flight$chargesArgs;
 
 const NAME = { select: { name: true } } as const;
 
@@ -82,6 +89,7 @@ export async function GET(req: Request) {
         fuelAddedGal: true,
         fuelCostCents: true,
         oilAddedQts: true,
+        charges: CREDIT_GONE,
       },
     }),
     prisma.servicing.findMany({
@@ -94,6 +102,7 @@ export async function GET(req: Request) {
         fuelAddedGal: true,
         fuelCostCents: true,
         oilAddedQts: true,
+        charges: CREDIT_GONE,
       },
     }),
     prisma.reservation.findMany({
@@ -118,13 +127,14 @@ export async function GET(req: Request) {
 
   return NextResponse.json(
     auditReports({
-      flights: flights.map(({ pilot, flownOn, fuelAddedGal, fuelCostCents, oilAddedQts, ...f }) => ({
+      flights: flights.map(({ pilot, flownOn, fuelAddedGal, fuelCostCents, oilAddedQts, charges, ...f }) => ({
         ...f,
         who: pilot.name,
         on: flownOn,
         fuelGal: fuelAddedGal,
         fuelCents: fuelCostCents,
         oilAdded: oilAddedQts,
+        creditGone: charges.length > 0,
       })),
       fills: fills.map((s) => ({
         id: s.id,
@@ -134,6 +144,7 @@ export async function GET(req: Request) {
         fuelGal: s.fuelAddedGal,
         fuelCents: s.fuelCostCents,
         oilAdded: s.oilAddedQts,
+        creditGone: s.charges.length > 0,
       })),
       bookings: bookings.map(({ user, flight, ...b }) => ({
         ...b,
