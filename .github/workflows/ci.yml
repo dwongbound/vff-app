@@ -302,7 +302,9 @@ jobs:
     name: All tests passed
     runs-on: ubuntu-latest
     needs: [plan, unit, build, e2e, migrations]
-    if: always()
+    # Not always(): a run cancelled by a newer push has nothing to say, and would
+    # leave a red X on a commit nobody is waiting for.
+    if: ${{ !cancelled() }}
     steps:
       # A job the plan left out is "skipped", which is fine; the plan itself
       # has to have worked.
