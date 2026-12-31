@@ -29,6 +29,14 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   4 CPUs three shards (three builds at once) were SLOWER than
   one — give Docker ~2 CPUs per shard. CI splits the desktop leg into three
   shards on separate runners, where there's no such contention.
+  CI tests a given set of files ONCE (Dylan, 2026-12-31): the `plan` job
+  (`scripts/test-plan.mjs` ✅tested) looks through past runs, and code that
+  already passed everything runs nothing again on dev, staging or main. On top of
+  code that passed, a docs-only change runs nothing and a tests-only change runs
+  the unit tests plus the specs that changed. Anything else runs everything, as
+  does "Run workflow" by hand. It finds a pass by the job name "All tests
+  passed". So rebase onto dev BEFORE the last push of a branch: merging then
+  changes no files and costs no second run.
   They are NOT all the same browser engine: desktop is Chromium, but the iPad
   and iPhone presets are Safari device profiles and run on **webkit**. CI runs
   the three as parallel matrix jobs, each installing only its own engine.
@@ -167,6 +175,9 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   sign again. `checkedOn` is `@db.Date`, "YYYY-MM-DD" on the wire, so no time zone
   can move it. `Aircraft.navDatabaseFrom` is the other half of IFR status: the
   first day of the GPS database cycle loaded; its name and expiry are derived.
+- **AuditOk** — one audit finding an admin marked OK: `aircraftId` + `key`
+  (unique). The key carries the figures it was OK'd at, so correcting the entry
+  brings the finding back; Undo OK deletes the row.
 - **Squawk** — ONE status enum, the club's own sheet vocabulary:
   `NEW | REVIEWED_OK_TO_FLY | REVIEWED_IN_WORK | REVIEWED_GROUNDED | CLOSED`.
   There is deliberately no separate `severity`: "reviewed, aircraft grounded"
@@ -383,6 +394,13 @@ address is held back client-side, not sent) ·
 `settings` (org settings, admin-only, reached from the avatar menu — the fleet,
 its Google Calendar link, Airports and their landing fees, then the sign-up
 code lists).
+`audit` (admins only, Dylan 2026-12-31): did anybody fly without logging it,
+and do fuel and oil look right. Three cards (Tach strip, Fuel and Oil bars) over
+Month / 3 months / All, each with its findings; tapping one opens
+`FindingModal` (its entries, any booking inside the gap nobody logged, Add
+flight, Mark OK). Pieces in `components/audit/`. Its tab is YELLOW with a
+shield at rest and when current (`NavLeaf.adminOnly`), under the menu in the
+rail and last in the pill, and stays hidden until `me` says you're an admin.
 An instructor-only account gets Plane Status, the checkouts, Tools and the
 flight log, a READ-ONLY reservations calendar (no New, no per-day "+", every
 booking opens the read-only view the modal already had for somebody else's),
@@ -675,7 +693,8 @@ owns the only splash in the app.
   rather than trusting the client's `flightId`, because the walk may have been
   done on the clubhouse iPad and the form filled in on a phone. With nothing
   open it inserts, which is the post-flight-without-preflight entry. Requires
-  `tachEnd` and not `tachStart`. Also advances the aircraft's meters; both
+  `tachEnd` and not `tachStart`. An admin may add `pilotId` to a `standalone`
+  entry: the audit's Add flight files (and bills) it to whoever flew. Also advances the aircraft's meters; both
   routes read `turnoffAnswers` and re-derive the put-away flags) ·
   `flights/active` (GET — the caller's newest OPEN (unfiled) flight on any
   airplane, of ANY age, with the cards signed against it; feeds
@@ -701,6 +720,9 @@ owns the only splash in the app.
   mails twice) · `squawks/[id]` (PATCH; the WHOLE route needs
   `squawk:manage`, wording included, because the description is what the next
   pilot reads to decide whether to fly).
+- `audit` (GET `?aircraftId=`, all three ranges at once; POST / DELETE
+  `{ aircraftId, keys }` = mark OK / undo). All need `club:audit`, which only
+  admins hold: no office lists it.
 - `vor-checks` (GET `?aircraftId=`, newest first; POST = sign one) ·
   `vor-checks/[id]` (DELETE, signer or admin) · `aircraft/[id]/database` (PUT
   `{ from }`, a real 28-day cycle's first day, at most one ahead). Any member:
@@ -886,6 +908,12 @@ owns the only splash in the app.
   airplane still flies VFR. `OFFERED_VOR_KINDS` leaves out "Dual VOR" because
   N8318B has one receiver as far as the club knows (Dylan, 2026-12-29); add it
   there if that's wrong. ✅tested
+- `audit.ts` — `auditReports`: flights walked in TACH order (a gap is a start
+  past the highest end so far; red from 0.1 hr), fill-ups against the club's
+  median price, the same fuel typed on the flight and in Add Fuel (counted
+  once), gallons worked out from cost where nobody typed them, tach hours per
+  quart of oil, blanks. What counts as usual is the constants at the top.
+  Dates are the club's, whatever the machine's zone. ✅tested
 - `operatingRules.ts` — VFF-OR-A as data: `pilotTier`, `ruleFor`,
   `landingCurrency`, `hoursInLastYear`, the mnemonics. ✅tested
 - `members.ts` — `MEMBER_SELECT` (roster columns; deliberately no paperwork),
@@ -1983,7 +2011,7 @@ hover: brushing past a control that changes a stored value shouldn't open it.
   the engines from its first `playwright install`. Webkit is also the RIGHT
   engine rather than a chore: an iPhone member is on Safari, and a phone-shaped
   Chromium would miss exactly the bugs those legs exist to catch. The e2e job is
-  a matrix over the three projects (`fail-fast: false`, its own Postgres service
+  a matrix over the three projects (legs listed in `scripts/test-plan.mjs`; `fail-fast: false`, its own Postgres service
   per leg, artifact names suffixed per leg), so they run in parallel and one
   shape failing still reports the others.
 - **The post-flight form's fields are behind an accordion now.** The flight,

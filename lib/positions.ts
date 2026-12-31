@@ -127,7 +127,10 @@ export type Capability =
    * recurring charges, the rate, paying/voiding/deleting lines and
    * reimbursing anyone but yourself, which all stay `finance:manage`.
    */
-  | "finance:charge";
+  | "finance:charge"
+  /** The Audit tab: gaps in the tach, odd fuel and oil. Admins only, so no
+   *  office lists it. */
+  | "club:audit";
 
 const POSITION_CAPABILITIES: Record<Position, Capability[]> = {
   // Reads the club's books (the Finances Club view) but never changes them:
@@ -168,6 +171,7 @@ export const ALL_CAPABILITIES: Capability[] = [
   "finance:read-own",
   "finance:claim-own",
   "finance:charge",
+  "club:audit",
 ];
 
 /** The minimum a permission check needs to know about someone. */

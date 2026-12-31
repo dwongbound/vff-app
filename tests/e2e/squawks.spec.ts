@@ -72,6 +72,13 @@ async function fileSquawk(page: Page, title: string) {
     .toBe(true);
 }
 
+/** The same squawk without the walk, for tests about what happens to it NEXT. */
+async function postSquawk(page: Page, title: string) {
+  const [aircraft] = await (await page.request.get("/api/aircraft")).json();
+  const res = await page.request.post("/api/squawks", { data: { aircraftId: aircraft.id, title } });
+  expect(res.ok()).toBe(true);
+}
+
 /**
  * The Squawks-tab row for one squawk.
  *
@@ -179,7 +186,7 @@ test("grounding a squawk stops the club until it is closed", async ({ page }) =>
   // The seeded admin holds every capability, squawk:manage included.
   await signIn(page);
   const title = "E2E vacuum pump failed";
-  await fileSquawk(page, title);
+  await postSquawk(page, title);
 
   // Filing alone must NOT ground the airplane — scoped to this squawk's own
   // row rather than the global banner, so the assertion says what it means
@@ -213,7 +220,7 @@ test("grounding a squawk stops the club until it is closed", async ({ page }) =>
 test("in work reads as maintenance, not as a grounding", async ({ page }) => {
   await signIn(page);
   const title = "E2E nose strut over extended";
-  await fileSquawk(page, title);
+  await postSquawk(page, title);
 
   try {
     await setStatus(page, title, /in work/);

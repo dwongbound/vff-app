@@ -448,6 +448,10 @@ export async function expectFormsFitTouchScreen(page: Page) {
   });
   await check("/quick-log");
 
+  await page.goto("/audit");
+  await page.getByRole("button", { name: /^Gap of/ }).first().waitFor({ timeout: 60_000 });
+  await check("/audit");
+
   // The profile saves itself, so its status line (not a button) says it's up.
   await page.goto("/profile");
   await expect(main.getByTestId("autosave-status")).toBeVisible({ timeout: 60_000 });
