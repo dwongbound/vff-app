@@ -19,8 +19,9 @@ import Button from "@/components/common/Button";
 import Input from "@/components/common/Input";
 import LoadingDots from "@/components/common/LoadingDots";
 import Modal from "@/components/common/Modal";
+import Select from "@/components/common/Select";
 import Textarea from "@/components/common/Textarea";
-import { sendJson } from "@/lib/api";
+import { fetchJsonArray, sendJson } from "@/lib/api";
 import {
   FuelFold,
   InstructorField,
@@ -51,23 +52,40 @@ import { useMe } from "@/components/MeProvider";
 import { useOutbox } from "@/components/OutboxProvider";
 import { newRequestId, receiptJob } from "@/lib/outbox";
 import { useInstructors } from "@/components/useInstructors";
-import type { ApiAircraft, ApiFlight } from "@/lib/types";
+import type { ApiAircraft, ApiFlight, ApiMember } from "@/lib/types";
 import { FlightTypeSelect } from "@/components/FlightType";
 import type { Purpose } from "@/lib/constants";
+
+/** A flight an admin is adding for whoever forgot to log it. */
+export interface MissedFlight {
+  /** "YYYY-MM-DD" */
+  day: string;
+  tachStart: number;
+  tachEnd: number;
+  hobbsStart: number | null;
+  hobbsEnd: number | null;
+  pilotId: string | null;
+}
+
+const boxText = (value: number | null | undefined) => (value == null ? "" : String(value));
 
 export default function FlightEntryModal({
   open,
   aircraft,
   onClose,
   onSaved,
+  missed,
 }: {
   open: boolean;
   aircraft: ApiAircraft;
   onClose: () => void;
   /** The flight that was just written, so the page can fold it in. */
   onSaved: (flight: ApiFlight) => void;
+  /** Filling a gap the Audit tab found. Read once, as the form mounts. */
+  missed?: MissedFlight;
 }) {
-  const [flownOn, setFlownOn] = useState(() => toDateInputValue(new Date()));
+  const [flownOn, setFlownOn] = useState(() => missed?.day ?? toDateInputValue(new Date()));
+  const [pilotId, setPilotId] = useState(missed?.pilotId ?? "");
   // One idempotency key per ENTRY, reused if Save is pressed again after a
   // failure: a press whose reply was lost has already added the flight, and
   // the retry must get that row back rather than add it twice. A fresh key
@@ -77,12 +95,12 @@ export default function FlightEntryModal({
   // catching up the most recent flight — but unlike the post-flight form it is
   // NOT re-synced as the airplane moves: you're transcribing a specific entry,
   // and having the box change under you would be worse than typing it.
-  const [meterText, setMeterText] = useState<MeterStrings>({
-    tachStart: aircraft.lastTach == null ? "" : String(aircraft.lastTach),
-    tachEnd: "",
-    hobbsStart: "",
-    hobbsEnd: "",
-  });
+  const [meterText, setMeterText] = useState<MeterStrings>(() => ({
+    tachStart: boxText(missed ? missed.tachStart : aircraft.lastTach),
+    tachEnd: boxText(missed?.tachEnd),
+    hobbsStart: boxText(missed?.hobbsStart),
+    hobbsEnd: boxText(missed?.hobbsEnd),
+  }));
   // The "Landed at" line — see components/LandedAtInput.tsx.
   const [landedAt, setLandedAt] = useState("");
   const [nightLandings, setNightLandings] = useState("0");
@@ -97,6 +115,12 @@ export default function FlightEntryModal({
   // rather than on mount: most hand-entered flights aren't lessons, and the
   // log otherwise never asks for the roster.
   const instructors = useInstructors(open);
+  // Everyone, for the pilot picker, which only a missed flight has.
+  const [members, setMembers] = useState<ApiMember[]>([]);
+  const picksPilot = missed !== undefined;
+  useEffect(() => {
+    if (picksPilot) fetchJsonArray<ApiMember>("/api/members").then(setMembers);
+  }, [picksPilot]);
   // Gallons, price and total — any two give the third (lib/fuel.ts).
   const [fuel, setFuel] = useState(EMPTY_FUEL);
   // Whose card. The member's own is the case that needs paying back.
@@ -145,10 +169,11 @@ export default function FlightEntryModal({
   const missing = (value: number | null) =>
     tried && value == null ? "Needed to file the flight." : null;
   const landedAtError = requiredLandingAirportsError(landedAt);
+  const needsPilot = picksPilot && pilotId === "";
 
   /** "1.2 tach hr · $168.00 with the landing fee", once the hours are known. */
   function costLine(): string {
-    if (hours == null) return "Billed to you by tach hours.";
+    if (hours == null) return `Billed to ${picksPilot ? "the pilot" : "you"} by tach hours.`;
     const flying = flightCostCents(meters, aircraft.hourlyRateCents);
     const hoursText = `${formatHours(hours)} tach hours`;
     if (flying == null) return hoursText;
@@ -160,7 +185,7 @@ export default function FlightEntryModal({
   async function save() {
     setError(null);
     setTried(true);
-    if (!bothTach || meterError || landedAtError || flownOn === "") {
+    if (!bothTach || meterError || landedAtError || flownOn === "" || needsPilot) {
       setError("Fix the boxes marked in red first.");
       return;
     }
@@ -172,6 +197,7 @@ export default function FlightEntryModal({
       // and exactly wrong here: this is a flight from last month, and the
       // airplane the member has out right now is a different one.
       standalone: true,
+      ...(picksPilot ? { pilotId } : {}),
       requestId,
       aircraftId: aircraft.id,
       // Noon, not midnight: `flownOn` is a calendar day, and midnight local
@@ -242,6 +268,22 @@ export default function FlightEntryModal({
       }
     >
       <div className="space-y-4">
+        {picksPilot && (
+          <Select
+            label="Pilot"
+            required
+            value={pilotId}
+            onChange={(e) => setPilotId(e.target.value)}
+            error={tried && needsPilot ? "Pick who flew." : null}
+          >
+            <option value="">Pick who flew</option>
+            {members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </Select>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <Input
             label="Date flown"
