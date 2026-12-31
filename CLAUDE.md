@@ -911,8 +911,9 @@ owns the only splash in the app.
 - `audit.ts` — `auditReports`: flights walked in TACH order (a gap is a start
   past the highest end so far; red from 0.1 hr), fill-ups against the club's
   median price, the same fuel typed on the flight and in Add Fuel (counted
-  once), gallons worked out from cost where nobody typed them (never flagged), tach hours per
-  quart of oil, blanks. What counts as usual is the constants at the top.
+  once; not flagged when an officer already took back one of the two credits,
+  `creditGone`), gallons worked out from cost where nobody typed them (never
+  flagged), tach hours per quart of oil, blanks. What counts as usual is the constants at the top.
   Dates are the club's, whatever the machine's zone. ✅tested
 - `operatingRules.ts` — VFF-OR-A as data: `pilotTier`, `ruleFor`,
   `landingCurrency`, `hoursInLastYear`, the mnemonics. ✅tested

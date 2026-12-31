@@ -44,6 +44,8 @@ export interface AuditFlight {
   fuelGal: number | null;
   fuelCents: number | null;
   oilAdded: number | null;
+  /** Its fuel credit was written, then deleted or voided by an officer. */
+  creditGone: boolean;
 }
 
 /** Fuel or oil put in with no flight attached. */
@@ -55,6 +57,8 @@ export interface AuditFill {
   fuelGal: number | null;
   fuelCents: number | null;
   oilAdded: number | null;
+  /** Its fuel credit was written, then deleted or voided by an officer. */
+  creditGone: boolean;
 }
 
 export interface AuditBooking {
@@ -513,6 +517,7 @@ interface Fuelling {
   on: Date;
   gal: number | null;
   cents: number | null;
+  creditGone: boolean;
   source: "flight" | "servicing";
 }
 
@@ -524,6 +529,7 @@ function fuellings(input: AuditInput): Fuelling[] {
     on: r.on,
     gal: r.fuelGal != null && r.fuelGal > 0 ? r.fuelGal : null,
     cents: r.fuelCents != null && r.fuelCents > 0 ? r.fuelCents : null,
+    creditGone: r.creditGone,
     source,
   });
   return [...input.flights.map(of("flight")), ...input.fills.map(of("servicing"))]
@@ -570,6 +576,9 @@ function checkFuel(all: Fuelling[], oks: OkBook) {
     const twin = all.find((o) => o !== f && !repeats.has(o) && sameFuelling(f, o));
     if (twin) {
       repeats.add(f.gal == null || f.cents == null ? f : twin);
+      // One credit taken back, the other left: already sorted out (Dylan,
+      // 2026-12-31). Still counted once, but nothing to look at.
+      if (f.creditGone !== twin.creditGone) continue;
       const pair = f.source === "flight" ? [f, twin] : [twin, f];
       const gal = f.gal ?? twin.gal;
       const amount = gal != null ? `${gallons(gal)} gal` : formatMoney((f.cents ?? twin.cents)!);
