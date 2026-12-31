@@ -111,6 +111,18 @@ test("each step highlights the control it is describing", async ({ page }) => {
         await surrounds(spotlight, target),
         `the ${key} spotlight does not surround the ${key} control`
       ).toBe(true);
+      // Nor may the card sit on top of what it's pointing at.
+      if (checked === 0) {
+        const hole = (await spotlight.boundingBox())!;
+        const box = (await card(page).boundingBox())!;
+        expect(
+          hole.x < box.x + box.width &&
+            hole.x + hole.width > box.x &&
+            hole.y < box.y + box.height &&
+            hole.y + hole.height > box.y,
+          "the card is sitting on top of its own highlight"
+        ).toBe(false);
+      }
       checked++;
     }
 
@@ -125,32 +137,4 @@ test("each step highlights the control it is describing", async ({ page }) => {
 
   // The opening and closing cards have no target; everything between does.
   expect(checked, "no step highlighted anything").toBeGreaterThanOrEqual(5);
-});
-
-test("the highlighted control is never hidden behind the card", async ({
-  page,
-}) => {
-  await openTour(page);
-  // Walk to the first spotlit step.
-  for (let i = 0; i < 4; i++) {
-    const spotlight = page.locator("[data-tour-spotlight]");
-    if (await spotlight.isVisible().catch(() => false)) {
-      const hole = await spotlight.boundingBox();
-      const box = await card(page).boundingBox();
-      expect(hole).not.toBeNull();
-      expect(box).not.toBeNull();
-      const overlaps =
-        hole!.x < box!.x + box!.width &&
-        hole!.x + hole!.width > box!.x &&
-        hole!.y < box!.y + box!.height &&
-        hole!.y + hole!.height > box!.y;
-      expect(overlaps, "the card is sitting on top of its own highlight").toBe(
-        false
-      );
-      return;
-    }
-    await card(page).getByRole("button", { name: "Next" }).click();
-    await page.waitForTimeout(250);
-  }
-  throw new Error("never reached a step with a highlight");
 });

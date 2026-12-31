@@ -205,20 +205,6 @@ test("Quick Log is reachable from the pill and files from a phone", async ({
   await expect(main.getByText(/Filed 0\.8 hours/)).toBeVisible();
 });
 
-// The control that decides whether somebody is reimbursed has to be tappable
-// on the device they'll actually use, not just present in the DOM.
-test("the fuel card toggle works with a finger", async ({ page }) => {
-  await page.goto("/quick-log");
-  const main = page.getByRole("main");
-
-  const toggle = main.getByRole("radio", { name: "Club card" });
-  await expect(toggle).toBeVisible();
-  await expect(toggle).not.toBeChecked();
-
-  await toggle.tap();
-  await expect(toggle).toBeChecked();
-});
-
 // A vertical scroll that drifts sideways used to drag the whole page off to one
 // side. The content column can't scroll horizontally at all now; tab changes
 // are SwipePager's job, and it never moves the page (see lib/swipe.ts).

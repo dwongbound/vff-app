@@ -29,6 +29,14 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   4 CPUs three shards (three builds at once) were SLOWER than
   one — give Docker ~2 CPUs per shard. CI splits the desktop leg into three
   shards on separate runners, where there's no such contention.
+  CI tests a given set of files ONCE (Dylan, 2026-12-31): the `plan` job
+  (`scripts/test-plan.mjs` ✅tested) looks through past runs, and code that
+  already passed everything runs nothing again on dev, staging or main. On top of
+  code that passed, a docs-only change runs nothing and a tests-only change runs
+  the unit tests plus the specs that changed. Anything else runs everything, as
+  does "Run workflow" by hand. It finds a pass by the job name "All tests
+  passed". So rebase onto dev BEFORE the last push of a branch: merging then
+  changes no files and costs no second run.
   They are NOT all the same browser engine: desktop is Chromium, but the iPad
   and iPhone presets are Safari device profiles and run on **webkit**. CI runs
   the three as parallel matrix jobs, each installing only its own engine.
@@ -2003,7 +2011,7 @@ hover: brushing past a control that changes a stored value shouldn't open it.
   the engines from its first `playwright install`. Webkit is also the RIGHT
   engine rather than a chore: an iPhone member is on Safari, and a phone-shaped
   Chromium would miss exactly the bugs those legs exist to catch. The e2e job is
-  a matrix over the three projects (`fail-fast: false`, its own Postgres service
+  a matrix over the three projects (legs listed in `scripts/test-plan.mjs`; `fail-fast: false`, its own Postgres service
   per leg, artifact names suffixed per leg), so they run in parallel and one
   shape failing still reports the others.
 - **The post-flight form's fields are behind an accordion now.** The flight,

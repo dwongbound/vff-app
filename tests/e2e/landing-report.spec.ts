@@ -85,18 +85,13 @@ test("a listed airport that isn't one is refused, naming it", async ({ page }) =
   expect(((await res.json()) as { error: string }).error).toMatch(/PRACTICE/);
 });
 
-test("the post-flight form's Landed at line says what it counted", async ({ page }) => {
+test("the post-flight form's Landed at line says what it counted, and + KTOA adds one", async ({ page }) => {
   await gotoTab(page, "/postflight", "Post-flight");
   const main = page.getByRole("main");
   await openPostflightSection(page, /The flight/);
   await main.getByLabel("Landed at", { exact: true }).fill("KTOA, KSMO, KTOA");
   await expect(main.getByText("3 landings · ends at KTOA")).toBeVisible();
-});
 
-test("+ KTOA adds a landing at home without typing it", async ({ page }) => {
-  await gotoTab(page, "/postflight", "Post-flight");
-  const main = page.getByRole("main");
-  await openPostflightSection(page, /The flight/);
   const landedAt = main.getByLabel("Landed at", { exact: true });
   await landedAt.fill("KSMO");
   await main.getByRole("button", { name: "Add KTOA landing" }).click();
