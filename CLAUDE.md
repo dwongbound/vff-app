@@ -347,8 +347,8 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
 ## Pages (`app/*/page.tsx`)
 
 `login` · `quick-log` · `status` (+ `status/squawks`, `status/maintenance`) · `preflight` · `runway` ·
-`postflight` · `servicing` (Checkouts › Add Fuel) · `tools/my-plane` ·
-`tools/weight-balance` (that order in the nav — My plane first) ·
+`postflight` · `servicing` (Tools › Add Fuel) · `tools/my-plane` ·
+`tools/weight-balance` (nav order under Tools: My plane, W&B, Add Fuel) ·
 `log` · `reservations` · `members` ·
 `finances` (every month in one scroll, sticky month headers carrying "Mark
 all paid" for officers, older months lazy-loaded off an IntersectionObserver
