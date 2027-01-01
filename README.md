@@ -108,8 +108,10 @@ When the Safety Officer revises the rules, edit that one file and bump
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push to `main`, every PR, and on
-demand:
+`.github/workflows/ci.yml` runs when something lands on `dev`, `staging` or
+`main`, and on demand. Feature branches and PRs run nothing, so run the tests
+locally before merging. Code that already passed on `dev` isn't tested again on
+its way to `staging` and `main`:
 
 - **Typecheck & unit tests** — `tsc --noEmit` then `vitest run`.
 - **End-to-end** — a real Postgres service, `prisma db push`, then the full
