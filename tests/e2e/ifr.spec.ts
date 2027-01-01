@@ -13,7 +13,9 @@ test("a member signs a VOR check, and one over the limit doesn't count", async (
   await page.goto("/status");
   const card = page.getByTestId("ifr-card");
   await expect(card.getByText("Current", { exact: true })).toBeVisible();
-  await expect(card.getByText("19 days left")).toBeVisible();
+  // By its meter: some days the database has 19 days left too.
+  const vor = card.getByRole("meter", { name: "VOR check: 19 days left" });
+  await expect(vor).toBeVisible();
 
   // Pressing Sign on an empty form says what's missing, at the box.
   await card.getByRole("button", { name: "Log check" }).click();
@@ -28,7 +30,7 @@ test("a member signs a VOR check, and one over the limit doesn't count", async (
   await form.getByLabel("Place", { exact: true }).fill("E2E run-up");
   await form.getByRole("button", { name: "Sign" }).click();
   await expect(form).toHaveCount(0);
-  await expect(card.getByText("19 days left")).toBeVisible();
+  await expect(vor).toBeVisible();
 
   // The same error in the air is inside its limit of 6.
   // The log is a drawer over the Overview, not a page of its own.
