@@ -29,14 +29,18 @@ Next **16** (App Router) · React **19** · TypeScript **6** · Tailwind **4**
   4 CPUs three shards (three builds at once) were SLOWER than
   one — give Docker ~2 CPUs per shard. CI splits the desktop leg into three
   shards on separate runners, where there's no such contention.
-  CI tests a given set of files ONCE (Dylan, 2026-12-31): the `plan` job
-  (`scripts/test-plan.mjs` ✅tested) looks through past runs, and code that
-  already passed everything runs nothing again on dev, staging or main. On top of
+  CI runs only when something lands on dev, staging or main (Dylan, 2027-01-01);
+  feature branches and PRs run NOTHING, so run the tests locally before merging
+  to dev ("Run workflow" in the Actions tab runs the whole suite on any branch).
+  It tests a given set of files ONCE (Dylan, 2026-12-31): the `plan` job
+  (`scripts/test-plan.mjs` ✅tested) looks through past runs and compares FILES
+  (the git tree), not commit ids, so staging and main skip what passed on dev. If
+  dev's run hasn't finished, staging runs it again. On top of
   code that passed, a docs-only change runs nothing and a tests-only change runs
-  the unit tests plus the specs that changed. Anything else runs everything, as
-  does "Run workflow" by hand. It finds a pass by the job name "All tests
-  passed". So rebase onto dev BEFORE the last push of a branch: merging then
-  changes no files and costs no second run.
+  the unit tests plus the specs that changed. Anything else runs everything. It
+  finds a pass by the job name "All tests passed". A run in flight is never
+  cancelled; of the pushes landing meanwhile only the newest waits. Migrations are
+  not CI's: Vercel's build applies them on staging and main, tests or no tests.
   They are NOT all the same browser engine: desktop is Chromium, but the iPad
   and iPhone presets are Safari device profiles and run on **webkit**. CI runs
   the three as parallel matrix jobs, each installing only its own engine.

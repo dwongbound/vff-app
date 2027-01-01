@@ -2,33 +2,24 @@ name: CI
 
 # The same three gates a developer runs locally: typecheck, unit tests, then the
 # e2e suite against a real Postgres and a real Next server. The whole of it runs
-# ONCE for a given set of files: code that passed on its branch isn't tested
-# again on its way through dev, staging and main (the `plan` job, and
-# scripts/test-plan.mjs, which decides). Nothing here is mocked — the e2e job seeds the database exactly
-# the way `docker compose --profile test` does.
+# ONCE for a given set of files: code that passed on dev isn't tested again on
+# staging or main (the `plan` job, and scripts/test-plan.mjs, which decides).
+# Nothing here is mocked — the e2e job seeds the database exactly the way
+# `docker compose --profile test` does.
 on:
-  # EVERY branch, not just main: a feature branch that only gets tested once a
-  # PR is opened is a branch you've already built on top of. `publish` is the
-  # job that stays main-only, and it guards itself (see its `if:`).
-  #
-  # Push ONLY — no `pull_request` trigger. With both, opening a PR right after
-  # pushing started a second run for the same commit, and the concurrency
-  # group below cancelled the first one, which GitHub then drew on the PR as a
-  # red "cancelled" X beside the green run. The push run already reports its
-  # checks on the PR's head commit, so the PR loses nothing. The one thing it
-  # gives up is CI on a PR from a FORK (a fork's branch fires no push here);
-  # this repo takes no fork PRs, and if it ever does, a maintainer can run the
-  # suite on that branch with workflow_dispatch.
+  # Only once something has landed (Dylan, 2027-01-01): feature branches and PRs
+  # run nothing here, so run the tests locally before merging to dev.
   push:
-  # Lets you re-run the suite from the Actions tab without pushing anything.
+    branches: [dev, staging, main]
+  # Runs the whole suite on any branch, from the Actions tab.
   workflow_dispatch:
 
-# A second push to the same branch cancels the run already in flight; the old
-# result would be thrown away anyway. `ref_name` is the bare branch name
-# ("add-widget"); a workflow_dispatch run joins the same group as the pushes.
+# A run in flight always finishes, since its pass is what lets staging skip. Of
+# the pushes that land meanwhile GitHub keeps only the newest waiting, and drops
+# the ones before it.
 concurrency:
   group: ci-${{ github.ref_name }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   # Reservation and flight dates are interpreted in the club's zone (see
@@ -302,8 +293,8 @@ jobs:
     name: All tests passed
     runs-on: ubuntu-latest
     needs: [plan, unit, build, e2e, migrations]
-    # Not always(): a run cancelled by a newer push has nothing to say, and would
-    # leave a red X on a commit nobody is waiting for.
+    # Not always(): a run somebody cancelled has nothing to say, and would leave a
+    # red X on the commit.
     if: ${{ !cancelled() }}
     steps:
       # A job the plan left out is "skipped", which is fine; the plan itself
@@ -317,14 +308,13 @@ jobs:
   # live site down with it.
   #
   # `needs` is what makes this safe — an image only exists for a commit whose
-  # typecheck, unit tests and e2e suite all passed, there or on an earlier branch.
+  # typecheck, unit tests and e2e suite all passed, there or on dev.
   publish:
     name: Build & push image
     runs-on: ubuntu-latest
     needs: passed
-    # Only real merges to main get an image. Now that `push` fires on every
-    # branch, this guard is doing more work than it used to: feature branches,
-    # PRs and manual re-runs all run the test jobs above and stop here. The
+    # Only real merges to main get an image: dev, staging and manual runs all run
+    # the test jobs above and stop here. The
     # `github.ref` half is the load-bearing part — don't reduce it to an
     # event_name check.
     # `!cancelled()` because GitHub otherwise skips a job when anything upstream

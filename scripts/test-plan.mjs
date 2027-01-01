@@ -1,8 +1,8 @@
 // What CI needs to run for this push. The rule: the whole suite runs ONCE for a
 // given set of files, not once per branch they pass through (Dylan, 2026-12-31).
 //
-//   exactly this code already passed        → nothing (a merge or rebase on the
-//                                             way to dev, staging and main)
+//   exactly this code already passed        → nothing (a merge on the way from
+//                                             dev to staging and main)
 //   only docs changed since code that did   → nothing
 //   only tests changed since code that did  → typecheck, unit tests, and just
 //                                             the browser specs that changed
